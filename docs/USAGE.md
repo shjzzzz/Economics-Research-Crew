@@ -96,10 +96,10 @@ claude
 |---|---|---|
 | `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数与未填 `Meta/purpose.md` 提示（无活跃项目且已填时静默） |
 | `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 阻止覆盖/修改 `06-Data/raw` 与 `03-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
-| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本；对 `gate` 与 `cite confirm` 强制弹权限确认 |
+| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本；对 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令一律 exit 2 拦截 AI 代跑（研究者用输入框 `!` 前缀或终端自己执行） |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
-| `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 前要求同目录 `paper/outline.md` 存在且主张清单已填写：缺失或空模板则阻止并提示先 `/paper-outline`；大纲仍为 `status: draft` 时首次创建全文会弹出确认；研究者可用环境变量 `ERC_ALLOW_NO_OUTLINE=1` 跳过；异常输入 fail-open |
+| `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 前要求同目录 `paper/outline.md` 存在且主张清单已填写：缺失或空模板则阻止并提示先 `/paper-outline`；大纲仍为 `status: draft` 时首次创建全文同样被拦截（定稿后把 status 改为 approved）；研究者可用环境变量 `ERC_ALLOW_NO_OUTLINE=1` 跳过；异常输入 fail-open |
 | `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示（不阻断） |
 | `orchestrator_record.py` | SubagentStart / SubagentStop | 将 Agent 派出起止追加记录至 `Meta/run-ledger.jsonl`（不存消息正文） |
 
@@ -111,7 +111,7 @@ claude
   - `python .claude/scripts/orchestrator.py next`（当前阶段缺口、重试额度与上次失败原因）
   - `python .claude/scripts/orchestrator.py verify`（检查退出条件与机械检查项）
   - `python .claude/scripts/orchestrator.py log -n 20`（最近派出与关卡记录）
-- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 会触发权限确认；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭拦截用 `enforce off`。
+- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 只能由研究者自己执行（AI 代跑被 hook 拦截）；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭拦截用 `enforce off`。
 
 ## 9. 论文写作工具链（`paper_tools.py`）
 1. **大纲（S8）**：`/paper-outline` 生成含主张清单与 6 步引言蓝图的 `paper/outline.md`。
@@ -119,14 +119,14 @@ claude
 3. **引文管理（S9）**：
    - 从知识库文献卡直接桥接：`paper_tools.py cite from-note 03-Literature/<卡片>.md`；
    - 手动新增：`paper_tools.py cite add --key k --title "…" --year Y --locator "p.12, Table 2" --claim-scope "…" [--doi D | --type chinese | --type legal --doc-no … --effective …]`；
-   - 人工确认：`paper_tools.py cite confirm --key k --note "…"`（触发权限提示）；导出 BibTeX：`cite bib -o paper/citations.bib`。
+   - 人工确认：`paper_tools.py cite confirm --key k --note "…"`（只能由研究者自己执行）；导出 BibTeX：`cite bib -o paper/citations.bib`。
    - **EndNote / Zotero 互通**（引文表仍是唯一依据，导入条目一律 `unverified`，中文条目为 `manual`）：
      - 导入：EndNote 选 *Reference Manager (RIS)* 或 BibTeX 导出，Zotero 选 RIS / BibTeX / CSL JSON 导出，然后 `paper_tools.py cite import 文件 [--dry-run] [--attach] [--pdf-dir DIR]`；同一 DOI 或同标题同年份自动跳过重复，`--replace` 才覆盖；GBK 编码的导出文件自动识别。
      - 每条新条目自动生成 `03-Literature/<key>.md` 文献笔记（含 `cite_key`、摘要、`verification: unverified`），并登记到 `Meta/index.md` 与 `Meta/log.md`；`--attach` 把 PDF **复制**到 `03-Literature/_sources/` 并写入 `sha256`（EndNote 的 PDF 在 `库名.Data/PDF`，用 `--pdf-dir` 指向它；Zotero 导出时勾选 *Export Files* 即可按相对路径找到）。
      - 本机 Zotero 实时拉取：Zotero 7 勾选 *设置 → 高级 → 允许此计算机上的其他应用程序与 Zotero 通信*，运行 `paper_tools.py cite zotero [--collection KEY] [--limit N]`（只含元数据，仅发 GET 请求）；网络库用 `--user ID` 或 `--group ID`，API 密钥只放环境变量 `ZOTERO_API_KEY`，不写进笔记；`--offline` / `ERC_OFFLINE=1` 下只允许本机。
      - 搜索与单条：`cite zotero --query "关键词" --list` 只列出匹配项；`--query` 去掉 `--list` 即导入匹配项；`--item KEY` 拉取单条；加 `--notes` 把该条目在 Zotero 里的笔记以引用块追加到文献笔记（只读来源）。导入的条目会记录 `zotero_key`。
      - 打开 PDF：`cite open KEY` 用系统阅读器打开 `_sources/KEY.pdf`（`--print` 只打印路径）。
-     - 回写笔记：`cite zotero-note KEY --user ID` 先预览，确认后加 `--yes`，把文献笔记里**已填写**的各节作为一条**新的子笔记**写进 Zotero（标签 `erc-exported`；需有写权限的 `ZOTERO_API_KEY`；只新增，不改、不删已有条目；同一文献已回写过则跳过；`--yes` 会触发权限确认）。
+     - 回写笔记：`cite zotero-note KEY --user ID` 先预览，确认后加 `--yes`，把文献笔记里**已填写**的各节作为一条**新的子笔记**写进 Zotero（标签 `erc-exported`；需有写权限的 `ZOTERO_API_KEY`；只新增，不改、不删已有条目；同一文献已回写过则跳过；`--yes` 只能由研究者自己执行）。
      - 上述 Zotero 命令行思路参考 jbaiter/zotero-cli（MIT；query / read / add-note），本项目以标准库重写，未复制其代码，也不依赖 pyzotero 与 pandoc。
      - 导出：`cite ris -o refs.ris`（EndNote / Zotero 导入，带 BOM 以保证中文）、`cite csl -o refs.json`（Zotero / Word / Pandoc）、`cite bib -o refs.bib`。
      - 法规类条目需要文号与生效日期，导入时会跳过并提示改用 `cite add --type legal`。

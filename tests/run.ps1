@@ -424,8 +424,8 @@ Orc @("recover") | Out-Null
 1..3 | ForEach-Object { Orc @("fail","--agent","literature-agent","--reason","timeout") | Out-Null }
 Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=2") "retry budget used up -> blocked"
 Ok ((Orc @("gate","--decision","revise","--note","研究者要求重做")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "researcher revise resets retry budget"
-Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "permissionDecision.*ask") "gate via Bash forces a permission prompt"
-Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "permissionDecision.*ask") "gate via PowerShell forces a permission prompt"
+Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "rc=2") "gate via Bash is blocked (exit 2)"
+Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "rc=2") "gate via PowerShell is blocked (exit 2)"
 Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py status"}) -match "^\|rc=0") "status via Bash not prompted"
 Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=2") "direct edit of STATE.json blocked"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=2") "direct write of run-ledger blocked"
@@ -611,11 +611,11 @@ function G2([string]$Tool, [hashtable]$In) { $ErrorActionPreference = "Continue"
     $out = $json | & $py (Join-Path $v12 ".claude\hooks\orchestrator_guard.py") 2>$null; return "$(($out -join ' '))|rc=$LASTEXITCODE" }
 Ok ((G2 "Write" @{file_path=(Join-Path $v12 "Meta\citation-map.json")}) -match "rc=2") "direct write of citation-map.json blocked"
 Ok ((G2 "Edit" @{file_path=(Join-Path $v12 "Meta\results-ledger.json")}) -match "rc=2") "direct edit of results-ledger.json blocked"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite confirm --key a --note x"}) -match "permissionDecision.*ask") "cite confirm via Bash forces a permission prompt"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results confirm --id r --note x"}) -match "permissionDecision.*ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results waive --id r --reason x"}) -match "permissionDecision.*ask") "results confirm / waive via Bash force a permission prompt"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -match "permissionDecision.*ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all"}) -notmatch "permissionDecision") "results verify --rerun --yes prompts; plain verify does not"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1 --yes"}) -match "permissionDecision.*ask") "zotero-note --yes (write to Zotero) forces a permission prompt"
-Ok (-not ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1"}) -match "permissionDecision")) "zotero-note preview (no --yes) does not prompt"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite confirm --key a --note x"}) -match "rc=2") "cite confirm via Bash is blocked (exit 2)"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results confirm --id r --note x"}) -match "rc=2" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results waive --id r --reason x"}) -match "rc=2") "results confirm / waive via Bash are blocked (exit 2)"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -match "rc=2" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all"}) -notmatch "rc=2") "results verify --rerun --yes is blocked; plain verify is not"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1 --yes"}) -match "rc=2") "zotero-note --yes (write to Zotero) is blocked (exit 2)"
+Ok (-not ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1"}) -match "rc=2")) "zotero-note preview (no --yes) is not blocked"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite list"}) -match "^\|rc=0") "cite list not prompted"
 function VP([string]$File) { $ErrorActionPreference = "Continue"
     $json = @{tool_name="Write"; tool_input=@{file_path=$File}; cwd=$v12} | ConvertTo-Json -Depth 5 -Compress
@@ -862,8 +862,20 @@ Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v16; tool_input=@{command="c
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Destination 06-Data/raw/a.csv -Path x.csv"}}) -eq 2) "protect_raw blocks Copy-Item -Destination raw"
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Path 06-Data/raw/a.csv -Destination 06-Data/processed/a.csv"}}) -eq 0) "protect_raw allows Copy-Item FROM raw to processed"
 # 16b. orchestrator_guard spaced --vault paths
-Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "permissionDecision.*ask") "guard prompts for gate with spaced --vault"
-Ok ((G16 "Bash" @{command='python .claude/scripts/paper_tools.py --vault "D:\My Vault" cite confirm --key k1 --note ok'}) -match "permissionDecision.*ask") "guard prompts for cite confirm with spaced --vault"
+Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "rc=2") "guard blocks gate with spaced --vault"
+Ok ((G16 "Bash" @{command='python .claude/scripts/paper_tools.py --vault "D:\My Vault" cite confirm --key k1 --note ok'}) -match "rc=2") "guard blocks cite confirm with spaced --vault"
+# 16b. require_outline: first draft needs an approved outline; exit 2 like every other blocking hook
+$olp = Join-Path $v16 "olcheck\paper"; New-Item -ItemType Directory -Force -Path $olp | Out-Null
+$olTxt = "---" + [char]10 + "status: draft" + [char]10 + "---" + [char]10 + "| C1 | claim one | causal | ATT | res:r1 | none | limits |" + [char]10 + ("x" * 260)
+$olIn = @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=(Join-Path $olp "draft.md")}}
+Ok ((Hook "require_outline.py" $olIn) -eq 2) "require_outline blocks a draft when no outline exists (exit 2)"
+[IO.File]::WriteAllText((Join-Path $olp "outline.md"), $olTxt, (New-Object System.Text.UTF8Encoding($false)))
+Ok ((Hook "require_outline.py" $olIn) -eq 2) "require_outline blocks the first draft while the outline is status: draft (exit 2)"
+[IO.File]::WriteAllText((Join-Path $olp "outline.md"), $olTxt.Replace("status: draft","status: approved"), (New-Object System.Text.UTF8Encoding($false)))
+Ok ((Hook "require_outline.py" $olIn) -eq 0) "require_outline allows the draft once the outline is approved"
+Remove-Item -Force (Join-Path $olp "outline.md")
+$env:ERC_ALLOW_NO_OUTLINE = "1"; $olRc = Hook "require_outline.py" $olIn; Remove-Item Env:ERC_ALLOW_NO_OUTLINE
+Ok ($olRc -eq 0) "ERC_ALLOW_NO_OUTLINE=1 skips the outline check"
 # 16c. validate_frontmatter & validate_paper boundaries
 $agBad = Join-Path $v16 ".agents\bad.md"; [IO.File]::WriteAllText($agBad, "---`nx: 1`n# unclosed`n", $enc)
 Ok ((Hook "validate_frontmatter.py" @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=$agBad}}) -eq 0) "validate_frontmatter skips .agents/"

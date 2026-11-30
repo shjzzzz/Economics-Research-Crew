@@ -44,12 +44,6 @@ def block(msg):
     sys.exit(2)
 
 
-def ask(msg):
-    sys.stdout.write(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": msg}}) + "\n")
-    sys.exit(0)
-
-
 def main():
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))
@@ -88,7 +82,7 @@ def main():
             import orchestrator as orc
             if not orc.find_vault(data.get("cwd")):
                 return
-            ask(reason)
+            block(reason + "（此类命令只能由研究者本人执行：在输入框用 ! 前缀或在终端运行；AI 不得代跑。）")
 
         if tool not in ("Agent", "Task"):
             return

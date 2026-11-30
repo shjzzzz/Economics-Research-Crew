@@ -53,16 +53,6 @@ def block(msg):
     sys.exit(2)
 
 
-def ask(msg):
-    msg = "require_outline hook: " + msg
-    if AGY:
-        out_json({"decision": "ask", "reason": msg})
-    else:
-        out_json({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
-                                         "permissionDecisionReason": msg}})
-    sys.exit(0)
-
-
 def normalize(data):
     """Return (tool, file_path) in Claude Code terms for either host."""
     global AGY
@@ -115,7 +105,7 @@ def main():
         if len(text.strip()) < 200 or not filled:
             block("论文大纲 %s 还是空模板（主张清单里没有已填写的主张）。%s" % (rel, howto))
         if tool == "Write" and not os.path.exists(absp) and status_of(text) in ("", "draft"):
-            ask("大纲 %s 仍是 status: draft。确认大纲已定稿、可以开始写全文吗？（定稿后把 status 改为 approved 即不再询问。）" % rel)
+            block("大纲 %s 仍是 status: draft。请研究者确认大纲已定稿并把 status 改为 approved（或在启动 CLI 的终端设置 ERC_ALLOW_NO_OUTLINE=1），再起草全文。" % rel)
     except SystemExit:
         raise
     except Exception:

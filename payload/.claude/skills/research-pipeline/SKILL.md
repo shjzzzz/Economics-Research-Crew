@@ -40,7 +40,7 @@ task_type: open-ended
 1. `ORC next`：核查当前阶段、缺口产物与各 Agent 剩余重试额度。
 2. 需要派出 Agent 时，按 `Templates/handoff.md` 写交接单（只传产物路径，不传作者推理）。
 3. 产物写完后：`ORC artifact <路径...>` → `ORC verify`；不满足退出条件则先补齐。
-4. 汇报产物与关卡问题，**等待研究者明确表态**后运行 `ORC gate --decision pass|revise|return|stop --note "<研究者的决定与理由>"`（`return` 加 `--to Sn`；S7 加 `--fatal-resolved`）。
+4. 汇报产物与关卡问题，**等待研究者明确表态**后，请研究者自己运行（输入框 `!` 前缀或终端；AI 代跑会被 hook 以 exit 2 拦截）`ORC gate --decision pass|revise|return|stop --note "<研究者的决定与理由>"`（`return` 加 `--to Sn`；S7 加 `--fatal-resolved`）。
 5. Agent 失败：`ORC fail --agent <名> --reason "<原因>"`。每阶段每 Agent 最多重试 2 次（先说明原因再重派）；耗尽后停下报告。残留运行记录用 `ORC recover` 清理。
    - Claude Code 下 hooks 强制拦截跳阶段、超重试、超并发（默认 1，S3 为 2，硬上限 3）、手改机读文件并对 `gate` 弹确认；agy / Codex 无此层 hook，须自觉遵守。
 

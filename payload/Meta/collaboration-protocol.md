@@ -33,7 +33,7 @@ updated: 2026-11-23
 | C4 | S11 精修（+ 可选 `/paper-polish`） | 版本轨迹、按基线清单复核后的剩余 Fatal/Major、转入 `Meta/review-queue.md` 的“需新分析”清单；若做语言润色，确认 `polish check` 全过 |
 | C5 | S12 终检 | `cite check --strict`、`results check`、`claim check --strict`、`questions`、7 类 AI 失效模式清零、`paper/ai-disclosure.md` 审定、结项知识回流确认 |
 
-关卡通过 `orchestrator.py gate` 记录（Claude Code 下触发权限提示），必须附带 `--note` 写明研究者的决定与理由。
+关卡通过 `orchestrator.py gate` 记录（Claude Code 下由研究者自己执行，AI 代跑会被 hook 以 exit 2 拦截），必须附带 `--note` 写明研究者的决定与理由。
 
 ## 3. 稿内沟通与追溯标记
 - AI 提问：`⟦问：…⟧`；研究者回答：紧随其后写 `⟦答：…⟧`。存在未回答问题将阻断 S8/S12 校验。
