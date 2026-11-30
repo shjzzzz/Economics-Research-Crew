@@ -1005,6 +1005,20 @@ Ok ((SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context stays s
 & $py -X utf8 (Join-Path $v17 ".claude\scripts\orchestrator.py") --vault $v17 init 01-Research-Projects\demo17 *> $null
 $scComp = SC17 @{cwd=$v17; source="compact"}
 Ok ($scComp -match 'ERC 压缩后状态恢复' -and $scComp -match 'demo17' -and $scComp -match 'S1') "session_context restores active project stage after compaction"
+# Meta/memory: blank templates ship, rules.md + MEMORY.md entries are injected, user.md never, output is capped
+Ok ((Test-Path (Join-Path $v17 "Meta\memory\user.md")) -and (Test-Path (Join-Path $v17 "Meta\memory\submissions.md"))) "installer ships Meta/memory templates (user, rules, environment, lessons, submissions, MEMORY)"
+[IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\rules.md"), "---`ntype: memory-rules`ninject: true`n---`n# Rules`n- 回归默认用Stata规则17`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\user.md"), "---`ntype: memory-user`n---`n- 用户画像机密标记17`n", $enc)
+$scMem = SC17 @{cwd=$v17; source="startup"}
+Ok ($scMem -match '回归默认用Stata规则17' -and $scMem -notmatch '用户画像机密标记17') "session_context injects inject:true rules.md but never user.md (inject: false)"
+[IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\rules.md"), ("---`ninject: true`n---`n# Rules`n" + (("- " + ("长" * 200) + "`n") * 40)), $enc)
+$scBig = SC17 @{cwd=$v17; source="startup"}
+Ok ($scBig.Length -lt 4500 -and $scBig -match '已截断') "session_context caps Meta/memory injection at about 3 KB"
+[IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\lessons.md"), "---`ntype: memory-lessons`ninject: true`n---`n- 声明注入的经验标记17`n", $enc)
+Ok ((SC17 @{cwd=$v17; source="startup"}) -match '声明注入的经验标记17') "session_context injection follows frontmatter inject: true, not file names"
+[IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\environment.md"), "# Env`npassword: hunter2abc`n", $enc)
+$lintMem = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+Ok ($lintMem -match 'memory-secret') "wiki_lint flags credentials written into Meta/memory"
 # subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)

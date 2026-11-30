@@ -44,7 +44,13 @@
     "Meta/ai-tells.json",
     "Meta/upstream-ars.json",
     "Meta/constraints.md",
-    "Meta/aliases.csv"
+    "Meta/aliases.csv",
+    "Meta/memory/MEMORY.md",
+    "Meta/memory/user.md",
+    "Meta/memory/rules.md",
+    "Meta/memory/environment.md",
+    "Meta/memory/lessons.md",
+    "Meta/memory/submissions.md"
   ],
   "research_dirs": [
     "00-Inbox",

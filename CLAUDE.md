@@ -14,8 +14,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 验证（改动后必跑，两个宿主都要过）
 - `pwsh -NoProfile -File tests\run.ps1`
 - `powershell -NoProfile -File tests\run.ps1`
+- 若同时有别的 Claude Code 会话在清理 `%TEMP%`，测试库会在运行中途消失（报 Could not find file）；此时先把 `TMP`/`TEMP` 指到私有目录再跑。
 - 支持按节调试：`pwsh -NoProfile -File tests\run.ps1 -Section 11,17,18`（省略 `-Section` 时全量运行 `[1]`…`[20]`）。
-- 预期 498 项通过（本机安装 `claude` CLI 时为 499 项；本地放有 `payload-extras/skills` 时再加 3 项 extras 检查）。
+- 预期 503 项通过（本机安装 `claude` CLI 时为 504 项；本地放有 `payload-extras/skills` 时再加 3 项 extras 检查）。
 
 ## 规则
 - 改 `payload/` 里 Skill / Agent / Meta / Hook 的数量或名称，须先更新单一清单 `tools/manifest.json`，再同步 README、docs/USAGE.md、`tests/run.ps1` 和 PPT 的数字。
@@ -39,7 +40,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **三条安装路径**：`Install-EconomicsResearchCrew.ps1`（PS 5.1/7）与 `tools/erc_cli.py`（Python）实现同一套逻辑，行为必须一致；`install.sh` 只是 `erc_cli.py` 的封装。改安装行为须两处同改。
 - **hooks 合并**：`payload/.claude/settings.hooks.json` 是片段，经 `tools/merge_hooks.py` 幂等并入用户 `settings.json`（按脚本文件名判重，从不重复，不动其他键）；hook 命令在 Windows 优先 `py -3`（无 py 启动器时回退 `python`；避开 Microsoft Store 的 `python` 占位程序，它在 PATH 靠前时会让 hook 静默失败），macOS/Linux 自适应 `python3`。
 - **路由与流水线**：`payload/.claude/routing-triggers.json`（触发词→Skill/Agent）、`pipeline-stages.json`（阶段定义，供 `orchestrator.py` 使用）；改触发词后用 `tests/routing_cases.json` 对应的用例核对。
-- **库的内容模型**：`Meta/` 为控制面（规范、日志、索引），四层知识流与只读层（Tier 0 由 hook 拦写）见 `README.md`「核心架构」；`payload/CLAUDE.template.md` 才是装进用户库的 CLAUDE.md。
+- **库的内容模型**：`Meta/` 为控制面（规范、日志、索引）；`Meta/memory/` 是记忆层（画像、规则、环境、经验、投稿），分工、写权限（frontmatter `writer`）与注入（`inject: true`，由 `session_context` 注入，≤3 KB）只在 `Meta/memory/MEMORY.md` 定义，记忆文件只放别处没有的事实，已有正本的内容用 `[[双链]]` 指过去；四层知识流与只读层（Tier 0 由 hook 拦写）见 `README.md`「核心架构」；`payload/CLAUDE.template.md` 才是装进用户库的 CLAUDE.md。
 - **许可边界**：`Imbad0202/academic-research-skills`（CC-BY-NC-4.0）只借设计模式、原生重写，禁止拷入其代码或提示词；映射见 `Meta/upstream-ars.json`。`paper-orchestra`（Apache-2.0）、`obsidian-second-brain`（MIT）、`research-superpowers`（MIT）与 `Auto-Empirical-Research-Skills`（CC-BY-SA-4.0，拷贝即须同许可发布，故严禁拷文字）同样只借设计模式，不拷代码，清单在 `tools/upstreams/`；上游自动更新只检测并出简报，采纳须经研究者审阅。
 ## 多代理分工
 - 主会话（Opus 5.5，high）负责规划、决策、整合；子代理（Sonnet，medium）见 `.claude/agents/`：`code-analyst`（只读分析）、`code-implementer`（改代码并测试）、`docs-researcher`（查官方文档）。

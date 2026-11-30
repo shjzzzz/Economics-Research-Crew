@@ -42,6 +42,9 @@ from pathlib import Path
 
 SCOPE = ["01-Research-Projects", "02-Areas", "03-Literature", "04-Theories",
          "05-Methods", "08-Research-Notes", "09-Writing"]
+SECRET_RE = re.compile(r"(?i)(?:api[_-]?key|secret|token|password|passwd|密码|口令)\s*[:=：]\s*\S{6,}"
+                       r"|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b")
+MEMORY_INDEX_MAX = 60
 SKIP_PARTS = {"_sources", ".obsidian", ".claude", ".agents", ".codex", ".git", "node_modules",
               "_vendor", "_erc-staging", "_erc-backups", "Templates"}
 NEEDS_SOURCES = {"literature", "theory", "method", "synthesis", "query"}
@@ -496,6 +499,18 @@ def lint(vault, strict=False, against=None):
             if canon != alias and canon in wiki_stems and alias in wiki_stems:
                 add("warning", wiki_stems[alias][0].relative_to(vault).as_posix(), "alias",
                     "page [[%s]] is an alias of [[%s]] (Meta/aliases.csv); merge or link them" % (parts[1], parts[0]))
+
+    # Meta/memory: no credentials; index stays an index
+    mem = vault / "Meta" / "memory"
+    if mem.is_dir():
+        for p in sorted(mem.glob("*.md")):
+            if SECRET_RE.search(read(p)):
+                add("error", p.relative_to(vault).as_posix(), "memory-secret",
+                    "looks like a credential; memory files must not hold keys, passwords or tokens")
+        idx = mem / "MEMORY.md"
+        if idx.exists() and len(read(idx).splitlines()) > MEMORY_INDEX_MAX:
+            add("warning", "Meta/memory/MEMORY.md", "memory-size",
+                "index longer than %d lines; move detail into the linked files" % MEMORY_INDEX_MAX)
 
     for p, srcs in inbound.items():
         if not srcs:

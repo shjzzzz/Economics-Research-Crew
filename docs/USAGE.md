@@ -94,7 +94,7 @@ claude
 
 | Hook | 事件 | 作用 |
 |---|---|---|
-| `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数与未填 `Meta/purpose.md` 提示（无活跃项目且已填时静默） |
+| `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
 | `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 阻止覆盖/修改 `06-Data/raw` 与 `03-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
 | `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本；对 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令一律 exit 2 拦截 AI 代跑（研究者用输入框 `!` 前缀或终端自己执行） |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |

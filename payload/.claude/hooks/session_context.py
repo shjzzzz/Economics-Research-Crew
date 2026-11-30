@@ -13,6 +13,37 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 
 PURPOSE_PLACEHOLDER = "（一两句话：这个库为什么存在、服务哪条研究主线）"
+MEMORY_CAP = 3000  # chars injected from Meta/memory files marked inject: true
+
+
+def memory_block(vault):
+    """L0 memory: effective lines of Meta/memory/*.md whose frontmatter says inject: true (MEMORY.md first)."""
+    folder = os.path.join(vault, "Meta", "memory")
+    if not os.path.isdir(folder):
+        return ""
+    names = sorted(n for n in os.listdir(folder) if n.endswith(".md"))
+    names.sort(key=lambda n: n != "MEMORY.md")
+    parts = []
+    for name in names:
+        with open(os.path.join(folder, name), encoding="utf-8-sig", errors="replace") as fh:
+            rows = fh.read().splitlines()
+        meta = {}
+        if rows and rows[0].strip() == "---":
+            end = next((i for i in range(1, len(rows)) if rows[i].strip() == "---"), 0)
+            for r in rows[1:end]:
+                k, _, v = r.partition(":")
+                meta[k.strip()] = v.strip().lower()
+            rows = rows[end + 1:]
+        if meta.get("inject") != "true":
+            continue
+        eff = [r.rstrip() for r in rows
+               if r.strip() and not r.lstrip().startswith(("#", ">", "|", "---")) and "待填" not in r]
+        if eff:
+            parts.append("[ERC 研究者记忆 Meta/memory/%s]\n%s" % (name, "\n".join(eff)))
+    out = "\n".join(parts)
+    if len(out) > MEMORY_CAP:
+        out = out[:MEMORY_CAP] + "…（已截断，完整内容见 Meta/memory/）"
+    return out
 
 
 def main():
@@ -45,6 +76,9 @@ def main():
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
                     lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编）。")
+        mem = memory_block(vault)
+        if mem:
+            lines.append(mem)
         if not lines:
             return
         out = {
