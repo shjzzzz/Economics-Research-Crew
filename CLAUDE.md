@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `powershell -NoProfile -File tests\run.ps1`
 - 若同时有别的 Claude Code 会话在清理 `%TEMP%`，测试库会在运行中途消失（报 Could not find file）；此时先把 `TMP`/`TEMP` 指到私有目录再跑。
 - 支持按节调试：`pwsh -NoProfile -File tests\run.ps1 -Section 11,17,18`（省略 `-Section` 时全量运行 `[1]`…`[20]`）。
-- 预期 503 项通过（本机安装 `claude` CLI 时为 504 项；本地放有 `payload-extras/skills` 时再加 3 项 extras 检查）。
+- 预期 504 项通过（本机安装 `claude` CLI 时为 505 项；本地放有 `payload-extras/skills` 时再加 3 项 extras 检查）。
 
 ## 规则
 - 改 `payload/` 里 Skill / Agent / Meta / Hook 的数量或名称，须先更新单一清单 `tools/manifest.json`，再同步 README、docs/USAGE.md、`tests/run.ps1` 和 PPT 的数字。

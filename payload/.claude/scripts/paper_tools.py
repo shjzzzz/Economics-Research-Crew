@@ -95,7 +95,7 @@ KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_:\-]*$")
 ID_RE = re.compile(r"^[A-Za-z0-9_.\-:]+$")  # results-ledger and spec-ledger ids
 CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
 CITE_KEY = re.compile(r"@([A-Za-z][A-Za-z0-9_:\-]*)")
-PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?))?\}\}")
 Q_RE = re.compile(r"⟦问：(.*?)⟧", re.S)
 A_RE = re.compile(r"⟦答：(.*?)⟧", re.S)
 STAT_RE = re.compile(r"(?<![\w.])(\d+\.\d+|\d+(?:\.\d+)?\s*%)")
@@ -919,6 +919,8 @@ def render_text(text, m):
         if fmt and num is not None:
             if fmt.startswith("pct"):
                 val = ("%." + (fmt[3:] or "1") + "f") % ((math.exp(num) - 1) * 100)
+            elif fmt.startswith("c"):
+                val = ("{:,.%sf}" % (fmt[1:] or "0")).format(num)  # thousands separator, e.g. c0 -> 28,002
             else:
                 val = ("%." + fmt + "f") % num
         return val
