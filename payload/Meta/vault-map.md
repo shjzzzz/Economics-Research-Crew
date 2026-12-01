@@ -41,7 +41,7 @@ moc: MOC
      - `analysis-plan.md`、`analysis-log.md`：预设分析计划与执行日志。
      - `paper/`：该项目全部论文产物（`outline.md`、`draft.md`、`versions/`、`worklog-vN.md`、`reviews.json`、`polished.md`、`final.md`、`rebuttal-matrix.md`、`ai-disclosure.md`）。项目内部手稿与版本快照不进入全库双链图，避免多项目并行时的重名与孤立页噪音。
    - `06-Data/processed/` + `06-Data/metadata/`：衍生数据与数据卡（建议按 `<project>/` 分目录）。
-   - `07-Code/{python,R,stata}/`：模块化脚本（建议按 `<project>/01_clean..05_mechanisms` 组织）。
+   - `07-Code/{python,R,stata}/`：模块化脚本，按 `<lang>/<project>/01_clean..05_mechanisms` 组织（装了 hooks 时，新建脚本由 `route_code` 自动归入此处）。
 4. **Tier 3 独立交付与归档层（Outputs & Archive）**
    - `09-Writing/`：**仅放非完整研究项目的独立文稿**（政策简报、书评、教学讲义、审稿报告、投稿导出包），不与 `01-Research-Projects/<project>/paper/` 重叠。
    - `10-Archive/`：已结项项目归档。

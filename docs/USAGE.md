@@ -8,7 +8,7 @@
 - **18 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 16 个 S1–S12 研究写作与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
 - **单源项目规则**（`CLAUDE.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
-- **确定性脚本与 8 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示。
+- **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `07-Code/<语言>/<项目>/`。
 
 它不包含计量软件，也不会擅自运行回归；它确保每项研究遵循“识别先行、数字与引文机械可追溯、研究者把关”的纪律。
 
@@ -101,6 +101,7 @@ claude
 | `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本、AI 写入分析计划的「研究者事前预测」；对 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令一律 exit 2 拦截 AI 代跑（研究者用输入框 `!` 前缀或终端自己执行） |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
+| `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `07-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则阻止；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`06-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
 | `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 前要求同目录 `paper/outline.md` 存在且主张清单已填写：缺失或空模板则阻止并提示先 `/paper-outline`；大纲仍为 `status: draft` 时首次创建全文同样被拦截（定稿后把 status 改为 approved）；研究者可用环境变量 `ERC_ALLOW_NO_OUTLINE=1` 跳过；异常输入 fail-open |
 | `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示（不阻断） |
 | `orchestrator_record.py` | SubagentStart / SubagentStop | 将 Agent 派出起止追加记录至 `Meta/run-ledger.jsonl`（不存消息正文） |

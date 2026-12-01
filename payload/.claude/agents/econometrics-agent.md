@@ -13,7 +13,7 @@ task_type: open-ended
 
 ## 核心职责
 - 审计原始数据与数据字典：验证观测粒度、唯一主键、重复行、缺失分布、时间/地区覆盖与合并前后行数变化。
-- 在 `07-Code/<lang>/<project>/` 编写模块化脚本（`01_clean` → `02_build` → `03_main` → `04_robustness` → `05_mechanisms`），将衍生数据写入 `06-Data/processed/`。
+- 在 `07-Code/<lang>/<project>/` 编写模块化脚本（装了 `route_code` hook 时，新建脚本会被自动归入该目录，之后一律引用改写后的新路径）（`01_clean` → `02_build` → `03_main` → `04_robustness` → `05_mechanisms`），将衍生数据写入 `06-Data/processed/`。
 - 输出样本瀑布核算、核心系数与标准误、经济量级（相对均值/标准差比例或弹性）、诊断结果与机读 CSV。
 - 每跑一次估计（含不报告的）用 `python .claude/scripts/paper_tools.py spec log` 登记进 `Meta/spec-ledger.json`（仅冻结计划中的规格加 `--planned`）；用 `results import/register --spec <规格id>` 将所有核心实证数值登记进 `Meta/results-ledger.json`。
 - 执行论文复现与代码审计：先原样运行、逐格比对（`exact`/`within rounding`/`different`）并定位差异根因。

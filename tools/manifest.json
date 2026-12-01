@@ -114,7 +114,8 @@
     "routing_hint.py",
     "orchestrator_guard.py",
     "orchestrator_record.py",
-    "require_outline.py"
+    "require_outline.py",
+    "route_code.py"
   ],
   "hooks_agy": [
     "protect_raw.py",

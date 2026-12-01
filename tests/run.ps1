@@ -887,6 +887,19 @@ Ok ((Hook "require_outline.py" $olIn) -eq 0) "require_outline allows the draft o
 Remove-Item -Force (Join-Path $olp "outline.md")
 $env:ERC_ALLOW_NO_OUTLINE = "1"; $olRc = Hook "require_outline.py" $olIn; Remove-Item Env:ERC_ALLOW_NO_OUTLINE
 Ok ($olRc -eq 0) "ERC_ALLOW_NO_OUTLINE=1 skips the outline check"
+# 16b. route_code: new .do/.R/.py files are filed under 07-Code/<lang>/<project>/ (updatedInput), or blocked if no project is known
+function RouteCode([string]$Rel) {
+    $ErrorActionPreference = "Continue"; $env:CLAUDE_PROJECT_DIR = $v16
+    $j = @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=(Join-Path $v16 $Rel)}} | ConvertTo-Json -Depth 5 -Compress
+    $o = $j | & $py -X utf8 (Join-Path $payload ".claude\hooks\route_code.py") 2>$null
+    Remove-Item Env:CLAUDE_PROJECT_DIR; return "$(($o -join ' '))|rc=$LASTEXITCODE" }
+Ok ((RouteCode "01-Research-Projects\p1\reg.do") -match "07-Code[\\/]+stata[\\/]+p1[\\/]+reg\.do.*rc=0") "route_code files a project .do under 07-Code/stata/<project>/"
+Ok ((RouteCode "01-Research-Projects\p1\code\a.R") -match "07-Code[\\/]+R[\\/]+p1[\\/]+a\.R") "route_code files a project .R under 07-Code/R/<project>/"
+Ok ((RouteCode "07-Code\python\p1\a.do") -match "07-Code[\\/]+stata[\\/]+p1[\\/]+a\.do") "route_code corrects a wrong language folder"
+Ok ((RouteCode "07-Code\python\p1\a.py") -eq "|rc=0") "route_code leaves a correct 07-Code path alone"
+Ok ((RouteCode "foo.py") -match "rc=2") "route_code blocks a stray script when the project is ambiguous"
+Ok ((RouteCode ".claude\scripts\x.py") -eq "|rc=0") "route_code skips .claude/"
+Ok ((RouteCode "01-Research-Projects\p1\replication\m.do") -eq "|rc=0") "route_code skips <project>/replication/"
 # 16c. validate_frontmatter & validate_paper boundaries
 $agBad = Join-Path $v16 ".agents\bad.md"; [IO.File]::WriteAllText($agBad, "---`nx: 1`n# unclosed`n", $enc)
 Ok ((Hook "validate_frontmatter.py" @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=$agBad}}) -eq 0) "validate_frontmatter skips .agents/"

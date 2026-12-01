@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""PreToolUse hook: file new Stata / R / Python scripts under 07-Code/<lang>/<project>/ automatically.
+
+Matcher: Write (Claude Code only; Edit/Bash writes are not intercepted).
+
+When a NEW file with a code extension is written anywhere that is not already
+07-Code/<lang>/<project>/..., the call is rewritten (updatedInput) to that path and the model is told
+the new location (additionalContext), so later Bash/PowerShell runs use the right path.
+
+  language by extension : .do .ado -> stata | .R .Rmd -> R | .py .ipynb -> python
+  project, in this order : 01-Research-Projects/<project>/...  ->  that project
+                           the only active project (STATE.json active)  ->  it
+                           the only project directory                   ->  it
+                           otherwise -> BLOCK (exit 2): name the project first.
+
+Left alone: existing files (overwrites), hidden/underscore dirs (.claude, .agents, _vendor, _erc-*),
+thesis/, Meta/, Templates/, 06-Data/, 10-Archive/, <project>/replication/ and anything outside the vault.
+Escape hatch (researcher only): ERC_ALLOW_ANY_CODE_PATH=1.
+Fails open on malformed input or any unexpected error.
+"""
+import glob
+import json
+import os
+import sys
+
+LANG = {".do": "stata", ".ado": "stata", ".r": "R", ".rmd": "R", ".py": "python", ".ipynb": "python"}
+EXEMPT_TOP = {"thesis", "meta", "templates", "06-data", "10-archive"}
+PROJECTS = "01-Research-Projects"
+CODE = "07-Code"
+
+
+def out_json(obj):
+    sys.stdout.buffer.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
+def block(msg):
+    sys.stderr.buffer.write(("BLOCKED by route_code hook: " + msg + "\n").encode("utf-8"))
+    sys.stderr.buffer.flush()
+    sys.exit(2)
+
+
+def project_dirs(vault):
+    root = os.path.join(vault, PROJECTS)
+    try:
+        return sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+    except OSError:
+        return []
+
+
+def pick_project(vault):
+    """Only active project, else only project directory, else None."""
+    active = []
+    for p in glob.glob(os.path.join(vault, PROJECTS, "*", "STATE.json")):
+        try:
+            with open(p, encoding="utf-8-sig") as fh:
+                if json.load(fh).get("active"):
+                    active.append(os.path.basename(os.path.dirname(p)))
+        except (OSError, ValueError):
+            continue
+    if len(active) == 1:
+        return active[0]
+    dirs = project_dirs(vault)
+    return dirs[0] if not active and len(dirs) == 1 else None
+
+
+def route(parts, lang, vault):
+    """Target path parts under the vault, or None to leave as is; raises LookupError when no project."""
+    top = parts[0].lower()
+    if top == CODE.lower():
+        rest = parts[2:] if len(parts) > 1 and parts[1].lower() in ("python", "r", "stata") else parts[1:]
+        if len(rest) >= 2:
+            return [CODE, lang] + rest
+        project = pick_project(vault)
+        if not project:
+            raise LookupError
+        return [CODE, lang, project] + rest
+    if top == PROJECTS.lower() and len(parts) >= 3:
+        if len(parts) > 3 and parts[2].lower() == "replication":
+            return None
+        rest = parts[2:]
+        if rest[0].lower() in ("code", "scripts", "07-code") and len(rest) > 1:
+            rest = rest[1:]
+        return [CODE, lang, parts[1]] + rest
+    project = pick_project(vault)
+    if not project:
+        raise LookupError
+    return [CODE, lang, project, parts[-1]]
+
+
+def main():
+    try:
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))
+        if data.get("tool_name") != "Write":
+            return
+        ti = data.get("tool_input", {}) or {}
+        fp = ti.get("file_path") or ""
+        lang = LANG.get(os.path.splitext(fp)[1].lower())
+        if not fp or not lang or os.environ.get("ERC_ALLOW_ANY_CODE_PATH", "").strip().lower() in ("1", "true", "yes"):
+            return
+        vault = os.path.abspath(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd())
+        absp = os.path.normpath(fp if os.path.isabs(fp) else os.path.join(data.get("cwd") or vault, fp))
+        if os.path.exists(absp):
+            return
+        rel = os.path.relpath(absp, vault).replace("\\", "/")
+        parts = rel.split("/")
+        if parts[0] == "..":
+            return
+        if parts[0].startswith((".", "_")) or parts[0].lower() in EXEMPT_TOP:
+            return
+        try:
+            target = route(parts, lang, vault)
+        except LookupError:
+            block("%s 是 %s 脚本，应放在 %s/%s/<项目>/ 下，但无法判断属于哪个项目（没有唯一的进行中项目）。"
+                  "请先指明项目，把文件写到 %s/%s/<项目>/%s。" % (rel, lang, CODE, lang, CODE, lang, parts[-1]))
+            return
+        if target is None or target == parts:
+            return
+    except SystemExit:
+        raise
+    except Exception:
+        return
+    new_rel = "/".join(target)
+    new_ti = dict(ti)
+    new_ti["file_path"] = os.path.join(vault, *target)
+    note = "route_code：%s 脚本已自动归档到 %s（原路径 %s）。之后运行/引用该脚本请使用新路径。" % (lang, new_rel, rel)
+    out_json({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                     "permissionDecisionReason": note, "updatedInput": new_ti,
+                                     "additionalContext": note}})
+
+
+if __name__ == "__main__":
+    main()
