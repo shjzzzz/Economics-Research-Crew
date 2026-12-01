@@ -1022,13 +1022,16 @@ def results_problems(vault, files):
 
 def cmd_results_sample(a):
     _, m = rmap(vault_of(a))
-    if not m["entries"]:
-        print("结果登记簿为空，无可抽查。")
+    nums = {k: e for k, e in m["entries"].items() if e.get("numeric") is not None}
+    if not nums:
+        print("结果登记簿中没有数值条目，无可抽查。")
         return
-    seed, keys = sample_keys(m["entries"], a.n, a.seed)
-    print("随机抽查 %d 个结果（seed=%d，可复现）。请研究者回到源文件或输出表，亲自核对数值与口径：" % (len(keys), seed))
+    seed, keys = sample_keys(nums, a.n, a.seed)
+    skipped = len(m["entries"]) - len(nums)
+    print("随机抽查 %d 个结果（seed=%d，可复现）。请研究者回到源文件或输出表，亲自核对数值与口径：" % (len(keys), seed)
+          + ("（已跳过 %d 条非数值条目）" % skipped if skipped else ""))
     for k in keys:
-        e = m["entries"][k]
+        e = nums[k]
         print("- %s = %s %s source=%s cell=%s script=%s" % (k, e.get("value"), e.get("label", ""), e.get("source") or "-",
                                                          e.get("cell") or "-", e.get("script") or "-"))
 
