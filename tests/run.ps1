@@ -430,6 +430,13 @@ Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py status"}) -m
 Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=2") "direct edit of STATE.json blocked"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=2") "direct write of run-ledger blocked"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\note.md")}) -match "rc=0") "ordinary write not affected"
+$gPlan = Join-Path $v11 "gtest\analysis-plan.md"; New-Item -ItemType Directory -Force (Split-Path $gPlan) | Out-Null
+$blankPrior = "## 0. 研究者事前预测`n- **预期方向**：`n- **预期量级区间**：`n- **最可能推翻预测的证据**：`n`n## 1. Estimand`n"
+Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior}) -match "rc=0") "AI may create an analysis plan with the researcher prior left blank"
+Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior.Replace("预期方向**：", "预期方向**：正")}) -match "rc=2") "AI writing the researcher prior is blocked"
+[IO.File]::WriteAllText($gPlan, $blankPrior.Replace("预期方向**：", "预期方向**：负"), $enc)
+Ok ((Guard "Edit" @{file_path=$gPlan; old_string="## 1. Estimand"; new_string="## 1. Estimand ATT"}) -match "rc=0") "AI may edit other sections of the analysis plan"
+Ok ((Guard "Edit" @{file_path=$gPlan; old_string="预期方向**：负"; new_string="预期方向**：正"}) -match "rc=2") "AI changing the researcher's prior is blocked"
 # the block reason is Chinese and must reach the host as UTF-8 (default Windows stderr codec is GBK)
 $chkPy = Join-Path ([IO.Path]::GetTempPath()) ("erc-chk-" + [guid]::NewGuid().ToString("N").Substring(0,8) + ".py")
 [IO.File]::WriteAllText($chkPy, @"
@@ -465,10 +472,14 @@ Ok ((OrcOut @("status")) -match "当前阶段：S4") "S2 and S3 passed -> S4"
 [IO.File]::WriteAllText((Join-Path $v11 "Meta\design.md"), "x", $enc); [IO.File]::WriteAllText((Join-Path $v11 "Meta\other.md"), "x", $enc)
 Orc @("artifact","Meta\design.md","Meta\other.md") | Out-Null
 Ok ((Orc @("verify")) -eq 1) "S4 verify fails without an analysis-plan artifact"
-[IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "x", $enc)
+[IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "## 0. 研究者事前预测`n- **预期方向**：`n- **预期量级区间**：`n- **最可能推翻预测的证据**：`n", $enc)
 Orc @("artifact","Meta\analysis-plan.md") | Out-Null
-Ok ((Orc @("verify")) -eq 0) "S4 verify passes with analysis-plan"
-Orc @("gate","--decision","pass","--note","ok") | Out-Null
+Ok ((Orc @("verify")) -eq 1) "S4 verify fails while the researcher prior is unfilled (researcher_prior)"
+[IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "## 0. 研究者事前预测`n- **预期方向**：负`n- **预期量级区间**：-5% 至 -1%`n- **最可能推翻预测的证据**：事前趋势显著`n", $enc)
+Ok ((Orc @("verify")) -eq 0) "S4 verify passes with analysis-plan and a filled researcher prior"
+Ok ((Orc @("gate","--decision","pass","--note","ok")) -ne 0) "S4 gate pass without --unchecked refused"
+Ok ((Orc @("gate","--decision","pass","--note","ok","--unchecked","未检查溢出效应")) -eq 0) "S4 gate passes with --unchecked"
+Ok (([IO.File]::ReadAllText((Join-Path $v11 "Meta\run-ledger.jsonl"), $enc)) -match '"unchecked": "未检查溢出效应"') "gate ledger records the researcher's unchecked note"
 Orc @("gate","--decision","return","--to","S2","--note","退回补文献") | Out-Null
 $j = (OrcOut @("status","--json")) | ConvertFrom-Json
 Ok ($j.stage -eq "S2" -and $j.stages.S4.status -eq "pending" -and $j.stages.S3.status -eq "pending") "return --to S2 resets later stages"

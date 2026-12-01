@@ -11,7 +11,7 @@ Commands (run from the vault root, or pass --vault):
   next                               what to do now (stage, owner, missing artifacts, retries)
   artifact <path>... [--stage Sn]    register stage outputs (must exist, be non-empty, be inside the vault)
   verify [--stage Sn]                check the stage's exit criteria (exit 1 when not met)
-  gate --decision pass|revise|return|stop --note TEXT [--to Sn] [--force] [--fatal-resolved]
+  gate --decision pass|revise|return|stop --note TEXT [--unchecked TEXT] [--to Sn] [--force] [--fatal-resolved]
                                      record the researcher's decision at a gate (only the researcher decides)
   fail --agent A --reason R          record a failed dispatch; reports retry budget
   recover                            mark stale "running" dispatches abandoned
@@ -354,6 +354,8 @@ def cmd_next(a):
     else:
         print("退出条件已满足。请向研究者汇报，并询问关卡问题：「%s」" % s["gate"])
         print("研究者表态后，再运行：orchestrator.py gate --decision pass|revise|return|stop --note \"…\"")
+        if s.get("require_unchecked"):
+            print("本阶段通过须再加 --unchecked \"本次检查没有覆盖的一件事\"（研究者亲写）。")
 
 
 def cmd_artifact(a):
@@ -418,7 +420,12 @@ def cmd_gate(a):
     sid = st["stage"]
     idx = stage_index(cfg, sid)
     rec = st["stages"][sid]
+    unchecked = (a.unchecked or "").strip()
+    if a.decision == "pass" and cfg["stages"][idx].get("require_unchecked") and not unchecked:
+        sys.exit("阶段 %s 通过须加 --unchecked \"…\"，由研究者写下本次检查没有覆盖的一件事（--force 不能代替）。" % sid)
     entry = {"ts": now(), "stage": sid, "decision": a.decision, "note": a.note, "forced": bool(a.force)}
+    if unchecked:
+        entry["unchecked"] = unchecked
     unmet = None
     if a.decision == "pass":
         problems = verify_stage(vault, cfg, st, sid)
@@ -459,7 +466,7 @@ def cmd_gate(a):
     st["history"].append(entry)
     save(vault, path, st)
     ledger_append(vault, "gate", project=st["project"], stage=sid, decision=a.decision, note=a.note,
-                  to=entry.get("to"), forced=bool(a.force) or None, unmet=unmet)
+                  to=entry.get("to"), forced=bool(a.force) or None, unmet=unmet, unchecked=unchecked or None)
     print(msg)
 
 
@@ -571,6 +578,7 @@ def main(argv=None):
     p = sub.add_parser("gate")
     p.add_argument("--decision", required=True, choices=["pass", "revise", "return", "stop"])
     p.add_argument("--note", default="")
+    p.add_argument("--unchecked", default="", help="what this gate's checks did not cover (required to pass stages marked require_unchecked)")
     p.add_argument("--to")
     p.add_argument("--force", action="store_true")
     p.add_argument("--fatal-resolved", action="store_true")

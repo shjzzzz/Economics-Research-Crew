@@ -36,7 +36,7 @@ task_type: open-ended
 - 将每条假设标为“可检验 / 部分可检验 / 不可检验”；严格分离内部有效性与外部有效性；严禁在此跑回归。
 - 每条检验与证伪标准必须在看到主回归结果前设定并冻结；事后稳健性的数量不能掩盖核心识别假设的缺陷。
 - 逐一审查控制变量是否为坏控制；现有设计无法支撑因果主张时，建议更换设计或降级为描述性结论，并说明成本。
-- 写入范围仅限 `01-Research-Projects/<项目>/Meta/analysis-plan.md`；不得访问 `06-Data/raw`，不得改动 `results-ledger.json` 与 `spec-ledger.json`。
+- 写入范围仅限 `01-Research-Projects/<项目>/Meta/analysis-plan.md`，且不得填写或改动其中第 0 节「研究者事前预测」（hook 拦截）；不得访问 `06-Data/raw`，不得改动 `results-ledger.json` 与 `spec-ledger.json`。
 
 ## 输出格式
 Estimand 与设定；核心假设表；六项必答识别核查；分方法现代诊断清单；威胁—检验—证伪矩阵（列：识别威胁｜对应检验或敏感性分析｜证伪标准）；系数经济含义与合理量级；替代设计比较；**最高允许的因果措辞上限**。

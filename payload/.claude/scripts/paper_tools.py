@@ -406,6 +406,28 @@ def cmd_cite_list(a):
     print("共 %d 条。" % len(m["entries"]))
 
 
+def sample_keys(entries, n, seed):
+    """Reproducible random pick for researcher spot checks; returns (seed, keys)."""
+    import random
+    if seed is None:
+        seed = random.SystemRandom().randrange(10 ** 6)
+    keys = sorted(entries)
+    return seed, random.Random(seed).sample(keys, min(n, len(keys)))
+
+
+def cmd_cite_sample(a):
+    _, m = cmap(vault_of(a))
+    if not m["entries"]:
+        print("引文表为空，无可抽查。")
+        return
+    seed, keys = sample_keys(m["entries"], a.n, a.seed)
+    print("随机抽查 %d 条引文（seed=%d，可复现）。请研究者打开原文，逐条核对作者、年份、页码与它支撑的论断：" % (len(keys), seed))
+    for k in keys:
+        e = m["entries"][k]
+        print("- %s [%s] %s (%s) locator=%s claim_scope=%s" % (k, e.get("status"), e.get("title", "")[:60], e.get("year"),
+                                                            e.get("locator") or "-", e.get("claim_scope") or "-"))
+
+
 def cmd_cite_from_note(a):
     """Bridge one or more 03-Literature/*.md notes into Meta/citation-map.json via frontmatter."""
     import wiki_lint as wl  # same folder, standard library only
@@ -996,6 +1018,19 @@ def results_problems(vault, files):
         if bs:
             warns.append("%s：有 %d 处统计量没有链接到结果登记簿（例如第 %d 行的 %s）" % (rel, len(bs), bs[0][0], bs[0][1]))
     return sorted(set(errors)), sorted(set(warns))
+
+
+def cmd_results_sample(a):
+    _, m = rmap(vault_of(a))
+    if not m["entries"]:
+        print("结果登记簿为空，无可抽查。")
+        return
+    seed, keys = sample_keys(m["entries"], a.n, a.seed)
+    print("随机抽查 %d 个结果（seed=%d，可复现）。请研究者回到源文件或输出表，亲自核对数值与口径：" % (len(keys), seed))
+    for k in keys:
+        e = m["entries"][k]
+        print("- %s = %s %s source=%s cell=%s script=%s" % (k, e.get("value"), e.get("label", ""), e.get("source") or "-",
+                                                         e.get("cell") or "-", e.get("script") or "-"))
 
 
 def cmd_results_check(a):
@@ -1783,13 +1818,43 @@ def cmd_package_check(a):
     sys.exit(1 if errors else 0)
 
 
-STAGE_CHECKS = ("citations_resolved", "citations_verified", "results_linked", "claims_aligned", "no_open_questions",
+STAGE_CHECKS = ("researcher_prior", "citations_resolved", "citations_verified", "results_linked", "claims_aligned", "no_open_questions",
                 "specs_logged", "package_ready", "results_reproduced")
+PRIOR_FIELDS = ("预期方向", "预期量级区间", "最可能推翻预测的证据")
+
+
+def prior_values(text):
+    """{field: value} of the plan's 「研究者事前预测」 section; None when the section is missing (shared with orchestrator_guard)."""
+    sec = re.search(r"^##[^\n]*研究者事前预测[^\n]*\n(.*?)(?=^## |\Z)", text or "", re.M | re.S)
+    if not sec:
+        return None
+    vals = {}
+    for k in PRIOR_FIELDS:
+        m = re.search(r"\*\*%s\*\*\s*[:：][ \t]*(.*)" % k, sec.group(1))
+        vals[k] = m.group(1).strip() if m else ""
+    return vals
+
+
+def prior_problems(vault, files):
+    """The researcher's own prediction must be written in the analysis plan before S4 freezes (never by the AI)."""
+    plans = [f for f in files if f.lower().endswith(".md") and re.search(r"analysis-plan|分析计划", os.path.basename(f), re.I)]
+    if not plans:
+        return ["没有分析计划产物，无法检查研究者事前预测"]
+    out = []
+    for f in plans:
+        vals = prior_values(read_text(f))
+        if vals is None:
+            out.append("%s：缺少「研究者事前预测」一节" % relpath(f, vault))
+            continue
+        out += ["%s：「%s」尚未由研究者填写" % (relpath(f, vault), k) for k in PRIOR_FIELDS if not vals[k]]
+    return out
 
 
 def stage_check(vault, name, files, project=None):
     """Error list for one named stage check (warnings are not stage blockers)."""
     md = [f for f in files if f.lower().endswith(".md") and os.path.isfile(f)]
+    if name == "researcher_prior":
+        return prior_problems(vault, md)
     if name == "citations_resolved":
         return cite_problems(vault, md, strict=False)[0]
     if name == "citations_verified":
@@ -1995,6 +2060,8 @@ def main(argv=None):
     p.set_defaults(f=cmd_cite_check)
     p = c.add_parser("bib"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_cite_bib)
     p = c.add_parser("list"); p.set_defaults(f=cmd_cite_list)
+    p = c.add_parser("sample"); p.add_argument("--n", type=int, default=3); p.add_argument("--seed", type=int)
+    p.set_defaults(f=cmd_cite_sample)
     p = c.add_parser("from-note"); p.add_argument("files", nargs="+")
     p.add_argument("--replace", action="store_true"); p.add_argument("--offline", action="store_true")
     p.set_defaults(f=cmd_cite_from_note)
@@ -2047,6 +2114,8 @@ def main(argv=None):
     p.set_defaults(f=cmd_results_waive)
     p = r.add_parser("render"); p.add_argument("draft"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_results_render)
     p = r.add_parser("check"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_results_check)
+    p = r.add_parser("sample"); p.add_argument("--n", type=int, default=2); p.add_argument("--seed", type=int)
+    p.set_defaults(f=cmd_results_sample)
 
     sp = top.add_parser("spec").add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("log"); p.add_argument("--id", required=True)

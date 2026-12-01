@@ -10,11 +10,12 @@ Matcher: Agent|Task|Bash|PowerShell|Write|Edit|MultiEdit
    - blocked when the stage's parallel limit is reached (default 1, hard cap 3).
    Other agents (Explore, plugins, ...) and dispatches outside an active project are allowed
    (and recorded in the run ledger).
-2. `orchestrator.py gate ...` through Bash/PowerShell: forces a permission prompt, so a gate can
-   only pass when the researcher confirms it.
-3. `paper_tools.py cite confirm ...` (the researcher's manual source verification) also forces a prompt.
+2. `orchestrator.py gate ...` through Bash/PowerShell is blocked (exit 2): only the researcher runs a gate.
+3. `paper_tools.py cite confirm ...` and the other researcher-only commands are blocked the same way.
 4. Direct Write/Edit of STATE.json, run-ledger.jsonl, citation-map.json, results-ledger.json or
    reviews.json is blocked: use orchestrator.py / paper_tools.py.
+5. Write/Edit of an analysis plan that adds, changes or removes a value in its 「研究者事前预测」 section
+   is blocked: the researcher writes the prediction in their own editor, never the AI.
 
 Fails open: any unexpected error allows the call. `orchestrator.py enforce off` turns blocking off
 for a project (the ledger still records).
@@ -30,6 +31,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 
 _CLI_OPTS = r'''(?:--\S+(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))\s+)*'''
 GATE_CMD = re.compile(r"orchestrator\.py[\"']?\s+" + _CLI_OPTS + r"gate\b")
+PLAN_FILE = re.compile(r"(?:analysis-plan|分析计划)[^/]*\.md$", re.I)
 PROTECTED_FILE = re.compile(r"(?:^|/)(?:STATE\.json|run-ledger\.jsonl|citation-map\.json|results-ledger\.json|reviews\.json)$", re.I)
 ZNOTE_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+zotero-note\b.*--yes\b")
 CONFIRM_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+confirm\b")
@@ -42,6 +44,22 @@ def block(msg):
     sys.stderr.buffer.write(("BLOCKED by orchestrator_guard: " + msg + "\n").encode("utf-8"))
     sys.stderr.flush()
     sys.exit(2)
+
+
+def planned_text(fp, tool, ti):
+    """(current text, text after this Write/Edit/MultiEdit) of a file, applied in memory."""
+    try:
+        with open(fp, encoding="utf-8-sig") as fh:
+            old = fh.read()
+    except OSError:
+        old = ""
+    if tool == "Write":
+        return old, ti.get("content", "") or ""
+    new = old
+    for e in (ti.get("edits") or []) if tool == "MultiEdit" else [ti]:
+        a, b = e.get("old_string", "") or "", e.get("new_string", "") or ""
+        new = new.replace(a, b) if e.get("replace_all") else new.replace(a, b, 1)
+    return old, new
 
 
 def main():
@@ -57,6 +75,14 @@ def main():
         # avoid importing orchestrator.py or reading pipeline-stages.json unless a pattern actually matches.
         if tool in ("Write", "Edit", "MultiEdit"):
             fp = (ti.get("file_path") or "").replace("\\", "/")
+            if PLAN_FILE.search(fp):
+                import paper_tools
+                path = fp if os.path.isabs(fp) else os.path.join(data.get("cwd") or os.getcwd(), fp)
+                old, new = planned_text(path, tool, ti)
+                was, now = paper_tools.prior_values(old) or {}, paper_tools.prior_values(new) or {}
+                if any(was.get(k, "") != now.get(k, "") for k in paper_tools.PRIOR_FIELDS):
+                    block("分析计划第 0 节「研究者事前预测」只能由研究者本人在自己的编辑器里填写或修改，AI 不得写入。")
+                return
             if not PROTECTED_FILE.search(fp):
                 return
             import orchestrator as orc

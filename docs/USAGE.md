@@ -96,7 +96,7 @@ claude
 |---|---|---|
 | `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
 | `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 阻止覆盖/修改 `06-Data/raw` 与 `03-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
-| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本；对 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令一律 exit 2 拦截 AI 代跑（研究者用输入框 `!` 前缀或终端自己执行） |
+| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本、AI 写入分析计划的「研究者事前预测」；对 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令一律 exit 2 拦截 AI 代跑（研究者用输入框 `!` 前缀或终端自己执行） |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
 | `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 前要求同目录 `paper/outline.md` 存在且主张清单已填写：缺失或空模板则阻止并提示先 `/paper-outline`；大纲仍为 `status: draft` 时首次创建全文同样被拦截（定稿后把 status 改为 approved）；研究者可用环境变量 `ERC_ALLOW_NO_OUTLINE=1` 跳过；异常输入 fail-open |
@@ -111,7 +111,7 @@ claude
   - `python .claude/scripts/orchestrator.py next`（当前阶段缺口、重试额度与上次失败原因）
   - `python .claude/scripts/orchestrator.py verify`（检查退出条件与机械检查项）
   - `python .claude/scripts/orchestrator.py log -n 20`（最近派出与关卡记录）
-- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 只能由研究者自己执行（AI 代跑被 hook 拦截）；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭拦截用 `enforce off`。
+- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 只能由研究者自己执行（AI 代跑被 hook 拦截）；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，S4 还要求分析计划中研究者亲填的事前预测（`researcher_prior`），原则见 `Meta/collaboration-protocol.md`「认知所有权」；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭拦截用 `enforce off`。
 
 ## 9. 论文写作工具链（`paper_tools.py`）
 1. **大纲（S8）**：`/paper-outline` 生成含主张清单与 6 步引言蓝图的 `paper/outline.md`。
@@ -120,6 +120,7 @@ claude
    - 从知识库文献卡直接桥接：`paper_tools.py cite from-note 03-Literature/<卡片>.md`；
    - 手动新增：`paper_tools.py cite add --key k --title "…" --year Y --locator "p.12, Table 2" --claim-scope "…" [--doi D | --type chinese | --type legal --doc-no … --effective …]`；
    - 人工确认：`paper_tools.py cite confirm --key k --note "…"`（只能由研究者自己执行）；导出 BibTeX：`cite bib -o paper/citations.bib`。
+   - 随机抽查（S9、S12）：`cite sample --n 3`、`results sample --n 2`，打印 seed 可复现，研究者对照原文核对。
    - **EndNote / Zotero 互通**（引文表仍是唯一依据，导入条目一律 `unverified`，中文条目为 `manual`）：
      - 导入：EndNote 选 *Reference Manager (RIS)* 或 BibTeX 导出，Zotero 选 RIS / BibTeX / CSL JSON 导出，然后 `paper_tools.py cite import 文件 [--dry-run] [--attach] [--pdf-dir DIR]`；同一 DOI 或同标题同年份自动跳过重复，`--replace` 才覆盖；GBK 编码的导出文件自动识别。
      - 每条新条目自动生成 `03-Literature/<key>.md` 文献笔记（含 `cite_key`、摘要、`verification: unverified`），并登记到 `Meta/index.md` 与 `Meta/log.md`；`--attach` 把 PDF **复制**到 `03-Literature/_sources/` 并写入 `sha256`（EndNote 的 PDF 在 `库名.Data/PDF`，用 `--pdf-dir` 指向它；Zotero 导出时勾选 *Export Files* 即可按相对路径找到）。

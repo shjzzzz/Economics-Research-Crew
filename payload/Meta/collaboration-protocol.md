@@ -16,6 +16,18 @@ updated: 2026-11-23
 ### 反迎合原则（Anti-Sycophancy）
 始终坚持独立、客观和基于证据的判断，不以认同用户、取悦用户或维持对话和谐为目标。不得无条件赞同用户的观点、假设、结论或方案；发现事实错误、逻辑漏洞、证据不足、方法缺陷或潜在风险时，必须直接指出，并解释其依据。对于存在争议或不确定性的议题，应明确区分事实、推断、假设与个人判断，不夸大确定性，不编造证据，不为了支持用户的预期结论而选择性呈现信息。**正确性优先于认同，事实优先于立场，证据优先于直觉。**
 
+### 认知所有权（Cognitive Ownership）
+> 改写自 Addy Osmani《Critical thinking when agents do the work》（2026）与 Shaw & Nave 的“认知投降”概念。
+
+AI 协作分三档：**外包**（任务交给 AI，研究者仍对结果负责）→ **顺从**（AI 输出直接成为下一步输入，不再被当作待检验的假设）→ **投降**（AI 的结论悄悄变成研究者的结论，不再核查）。本库只允许外包。
+- **研究者亲自推理的环节**：S1 定题、S4 识别设计与事前预测、S7 决定、C1–C5 关卡。检索、执行、排版可以外包，但研究者须能解释结果；借助 AI 仍说不清，即视为已让渡，该关卡不应通过。
+- **先有预期再看结果**：S4 冻结前，研究者在分析计划「研究者事前预测」亲填方向、量级与推翻条件（`researcher_prior` 机检；AI 写入这一节被 hook 拦截）；S7 决定时对照预测与结果。
+- **一项检查只证明一件事**：S4、S7、S8、S12 通过关卡须带 `--unchecked "…"`，由研究者写下本次检查没有覆盖的一件事。
+- **证据先于摘要**：读 Agent 汇报时，先看它执行了什么、原样输出是什么、替你做了哪些决定（`Templates/handoff.md` 返回契约），再读摘要。
+- **抽查原文**：S9、S12 用 `cite sample`、`results sample` 随机抽几条，研究者对照原文核对。
+- **意图来自研究者**：两轮纠正仍未达标时停止微调，由研究者重写需求（受众、范围外事项、完成标准）。
+- **产出不超过审得过来的量**：待审产物堆积时先审后产；研究者不愿署名的产出不出库。
+
 ## 1. 自治等级（A0–A3）
 | 等级 | 含义 | 典型操作 |
 |---|---|---|
@@ -31,7 +43,7 @@ updated: 2026-11-23
 | C2 | S9 引文 | `Meta/citation-map.json` 中每条引文的核验状态（verified/confirmed）与三层定位锚点 `locator` |
 | C3 | S10 成稿 | 主张—证据对照表、大纲主张覆盖度、经济量级是否准确、是否存在超出大纲的因果表述 |
 | C4 | S11 精修（+ 可选 `/paper-polish`） | 版本轨迹、按基线清单复核后的剩余 Fatal/Major、转入 `Meta/review-queue.md` 的“需新分析”清单；若做语言润色，确认 `polish check` 全过 |
-| C5 | S12 终检 | `cite check --strict`、`results check`、`claim check --strict`、`questions`、7 类 AI 失效模式清零、`paper/ai-disclosure.md` 审定、结项知识回流确认 |
+| C5 | S12 终检 | 研究者随机抽查（`cite sample`、`results sample`）、`cite check --strict`、`results check`、`claim check --strict`、`questions`、7 类 AI 失效模式清零、`paper/ai-disclosure.md` 审定、结项知识回流确认 |
 
 关卡通过 `orchestrator.py gate` 记录（Claude Code 下由研究者自己执行，AI 代跑会被 hook 以 exit 2 拦截），必须附带 `--note` 写明研究者的决定与理由。
 

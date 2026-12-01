@@ -46,6 +46,8 @@
       "require_name": [
         "analysis-plan|分析计划"
       ],
+      "checks": ["researcher_prior"],
+      "require_unchecked": true,
       "gate": "识别假设与威胁—检验矩阵是否可辩护？分析计划与因果措辞上限是否冻结？"
     },
     {
@@ -88,6 +90,7 @@
       "owner": "Research Director + 研究者",
       "agents": [],
       "min_artifacts": 0,
+      "require_unchecked": true,
       "gate": "致命问题是否已解决？接受进入写作 / 退回 / 停止"
     },
     {
@@ -102,6 +105,7 @@
       "checks": [
         "no_open_questions"
       ],
+      "require_unchecked": true,
       "gate": "C1：论证脊柱、主张清单、6 步引言蓝图与文献/图表布局是否确定？"
     },
     {
@@ -168,6 +172,7 @@
         "package_ready",
         "results_reproduced"
       ],
+      "require_unchecked": true,
       "gate": "C5：投稿前清单（含 7 类失效清零、复现包、AI 披露与知识库回流）是否完成？"
     }
   ]
