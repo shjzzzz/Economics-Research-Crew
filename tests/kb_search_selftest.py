@@ -6,7 +6,7 @@ Builds a throw-away vault in the temp dir, runs index/search/stats through the C
 "  PASS <name>" / "  FAIL <name>" lines (parsed by tests/run.ps1). Exit 0 only if every check passes.
 No network, no models.
 """
-import os, sys, json, subprocess, tempfile, shutil
+import os, re, sys, json, subprocess, tempfile, shutil
 kb = sys.argv[1]
 v = tempfile.mkdtemp(prefix="kbtest-")
 def w(rel, text):
@@ -115,6 +115,31 @@ ans_bad = os.path.join(v, "ans_bad.md")
 open(ans_bad, "w", encoding="utf-8").write("- 幻觉引用 [source: ghost9999 | as-of: 2026-11-27]\n见 [@missing2025]。\n")
 rc, out, _ = run("check-cites", ans_bad); j = json.loads(out)
 chk(rc == 1 and not j["ok"] and set(j["unknown"]) == {"ghost9999", "missing2025"}, "check-cites fails on unknown sources")
+rc, out, _ = run("context", "稽查威慑", "--limit", "3"); j = json.loads(out)
+chk(rc == 0 and j["items"] and all(re.match(r".+#L\d+-L\d+$", i["ref"]) and i["excerpt"] for i in j["items"]) and not any("raw.md" in i["path"] or "06-Data" in i["path"] for i in j["items"]),
+    "context pack: refs path#Lx-Ly with excerpts, no raw/data")
+rc, out, _ = run("context", "完全不存在的外星税制"); j = json.loads(out)
+chk(rc == 0 and j["items"] == [] and "no match" in j["note"], "context pack: no match says so")
+env = dict(os.environ, ERC_COGNEE_PYTHON=os.path.join(v, "no-such-python"))
+r = subprocess.run([sys.executable, "-X", "utf8", kb, "search", "遵从", "--engine", "cognee", "--vault", v], capture_output=True, text=True, encoding="utf-8", env=env)
+chk(r.returncode in (3, 0) and (r.returncode == 0 or ("cognee" in r.stderr and "3.14" in r.stderr and "torch" in r.stderr.lower())),
+    "cognee engine without cognee: install hint (Python 3.14, one torch), exit 3")
+sys.path.insert(0, os.path.dirname(os.path.abspath(kb)))
+import importlib.util
+sp = importlib.util.spec_from_file_location("kbmod", kb); km = importlib.util.module_from_spec(sp); sp.loader.exec_module(km)
+recs, stamps = km.cognee_records(__import__("pathlib").Path(v), ["wiki"])
+blob = "\n".join(recs)
+chk(recs and "smith2020.md#L" in blob and "raw source" not in blob and "不应" not in blob and "旧税法" not in blob and "should not be indexed" not in blob and "hidden" not in blob,
+    "cognee scope: only Tier 1 wiki records, each anchored to path#Lx-Ly; raw/legacy/data/skills excluded")
+try:
+    km.cognee_records(__import__("pathlib").Path(v), ["raw"]); bad = False
+except SystemExit:
+    bad = True
+chk(bad, "cognee scope: raw tier refused")
+os.environ.update(OPENAI_API_KEY="sk-test", LLM_API_KEY="k", LLM_ENDPOINT="http://x", HF_TOKEN="keepme")
+_, removed = km.cognee_scrub(__import__("pathlib").Path(v))
+chk({"OPENAI_API_KEY", "LLM_API_KEY", "LLM_ENDPOINT"} <= set(removed) and os.environ.get("HF_TOKEN") == "keepme" and os.environ["TELEMETRY_DISABLED"] == "1"
+    and os.environ["GRAPH_EXTRACTOR"] == "gliner_demo", "cognee local guard: remote keys/endpoints removed, telemetry off, local extractor")
 shutil.rmtree(v, ignore_errors=True)
 print("kb_search selftest: " + ("ALL OK" if ok else "SOME FAILED"))
 sys.exit(0 if ok else 1)

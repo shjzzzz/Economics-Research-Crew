@@ -11,6 +11,11 @@
                         verify every [source: <id> ...] and [@key] cited in FILE exists in the vault
     python kb_search.py index  [--vault PATH] [--rebuild]
     python kb_search.py stats  [--vault PATH]
+    python kb_search.py context TASK... [--vault PATH] [--limit N] [--engine fts|cognee]
+                        evidence pack for a hand-off: path#line refs + excerpts read from the files
+    python kb_search.py cognee-index [--vault PATH] [--scope wiki[,meta]]
+                        optional local semantic index (cognee, CPU models, no LLM, no telemetry) in
+                        .erc-index/cognee; then search/context --engine cognee. Never indexes raw sources
     python kb_search.py eval QRELS.json [--vault PATH] [--k 5,10] [--scope S]
                         retrieval benchmark: QRELS = [{"q": question, "expect": [cite_key or file stem]}];
                         supports trap/no-answer cases ("expect": [] or "trap": true) and reports
@@ -486,15 +491,204 @@ def stats(vault):
         "by_tier": count("SELECT tier, COUNT(*) FROM docs GROUP BY tier"),
         "by_type": count("SELECT type, COUNT(*) FROM docs GROUP BY type")}, ensure_ascii=False, indent=2))
 
+# ------------------------------------------------------------------ optional cognee engine (local only)
+COGNEE_DIR = ".erc-index/cognee"
+COGNEE_DATASET = "erc_vault"
+COGNEE_TIERS = ("wiki", "meta")  # never raw (Tier 0 _sources), legacy notes or project drafts
+COGNEE_PIECE = 400  # characters per record: stays under the local embedder's 512-token input cap
+COGNEE_LOCAL = {"GRAPH_EXTRACTOR": "gliner_demo", "EMBEDDING_PROVIDER": "fastembed",
+                "EMBEDDING_MODEL": "perplexity-ai/pplx-embed-v1-0.6b", "TELEMETRY_DISABLED": "1",
+                "RUNTIME__DLTHUB_TELEMETRY": "false"}
+REMOTE_ENV = re.compile(r"(API_KEY|AUTH_TOKEN|_ENDPOINT|_URL|_HOST|_PASSWORD|_USERNAME|_TRANSPORT)$", re.I)
+ANCHOR = re.compile(r"\u27e6erc:(.+?)#L(\d+)-L(\d+)\u27e7")
+VENV_PY = Path.home() / ".erc" / "cognee-venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+COGNEE_HINT = ('cognee 未安装（可选，默认引擎 fts 不受影响）。一次性安装，Python 固定 3.14，PyTorch 只装一个：\n'
+               '  uv venv ~/.erc/cognee-venv --python 3.14\n'
+               '  有 NVIDIA GPU（nvidia-smi 可用）：先装 GPU 版，再装 cognee（不要装 CPU 版）\n'
+               '    uv pip install --python <venv> "torch" --index-url https://download.pytorch.org/whl/cu130\n'
+               '  uv pip install --python <venv> "cognee[gliner]" --index-strategy unsafe-best-match\n'
+               '  无 GPU：直接装 cognee[gliner]（会带 CPU 版 torch）。\n'
+               '或设 ERC_COGNEE_PYTHON 指向已装 cognee 的 Python。')
+
+
+def cognee_python():
+    """'' when cognee imports here, else the interpreter to re-run in, else None."""
+    try:
+        import importlib.util
+        if importlib.util.find_spec("cognee"):
+            return ""
+    except (ImportError, ValueError):
+        pass
+    p = os.environ.get("ERC_COGNEE_PYTHON") or str(VENV_PY)
+    return p if os.path.isfile(p) and not os.environ.get("ERC_COGNEE_CHILD") else None
+
+
+def cognee_scrub(vault):
+    """Force local mode before cognee is imported: no remote keys or endpoints, our own empty .env, no telemetry."""
+    root = Path(vault) / COGNEE_DIR
+    root.mkdir(parents=True, exist_ok=True)
+    envf = root / "local.env"
+    envf.write_text("", encoding="utf-8")
+    removed = sorted(k for k in os.environ if REMOTE_ENV.search(k) and not k.upper().startswith(("HF_", "HUGGINGFACE")))
+    for k in removed:
+        os.environ.pop(k, None)
+    os.environ.update(COGNEE_LOCAL, COGNEE_ENV_FILE=str(envf))
+    os.environ.setdefault("GLINER_INFERENCE_THREADS", "1")  # one batch at a time: concurrent CUDA batches segfaulted
+    return root, removed
+
+
+def cognee_open(vault):
+    root, removed = cognee_scrub(vault)
+    import cognee
+    cognee.config.system_root_directory(str(root / "system"))
+    cognee.config.data_root_directory(str(root / "data"))
+    return cognee, root, removed
+
+
+def cognee_records(vault, tiers):
+    """(records, stamps): anchored pieces of the indexed chunks; each record maps back to path#Lx-Ly."""
+    con = update_index(vault)[0]
+    bad = [t for t in tiers if t not in COGNEE_TIERS]
+    if bad:
+        raise SystemExit("cognee 只索引 %s；不允许：%s" % ("/".join(COGNEE_TIERS), ", ".join(bad)))
+    q = ("SELECT d.path, d.stamp, d.title, c.heading, c.l1, c.text FROM chunks c JOIN docs d ON d.id = c.doc_id "
+         "WHERE d.tier IN (%s) AND d.path NOT IN (%s) ORDER BY d.path, c.l1"
+         % (",".join("?" * len(tiers)), ",".join("?" * len(LEDGERS))))
+    recs, stamps = [], {}
+    for path, stamp, title, heading, l1, text in con.execute(q, list(tiers) + list(LEDGERS)):
+        stamps[path] = stamp
+        buf, a = "", l1
+        for i, line in enumerate(text.split("\n")):
+            for k in range(0, max(len(line), 1), COGNEE_PIECE):
+                part = line[k:k + COGNEE_PIECE]
+                if buf and len(buf) + len(part) > COGNEE_PIECE:
+                    recs.append("\u27e6erc:%s#L%d-L%d\u27e7 %s \u203a %s\n%s" % (path, a, l1 + i, title, heading, buf.strip()))
+                    buf, a = "", l1 + i
+                buf += part + "\n"
+        if buf.strip():
+            recs.append("\u27e6erc:%s#L%d-L%d\u27e7 %s \u203a %s\n%s" % (path, a, l1 + text.count("\n"), title, heading, buf.strip()))
+    return recs, stamps
+
+
+def cognee_index(vault, tiers):
+    import asyncio
+    import shutil
+    recs, stamps = cognee_records(vault, tiers)
+    cognee, root, removed = cognee_open(vault)
+    for sub in ("system", "data"):  # full rebuild of our own derived store
+        if (root / sub).is_dir():
+            shutil.rmtree(root / sub)
+
+    docs = {}
+    for r in recs:  # one data item per note: a pipeline run per record is ~100x slower
+        docs.setdefault(ANCHOR.search(r)[1], []).append(" ".join(r.split()))
+    items = ["\n\n".join(v) for v in docs.values()]
+
+    async def run():
+        await cognee.remember(items, dataset_name=COGNEE_DATASET, chunk_size=512, self_improvement=False)
+        sys.stderr.write("cognee-index: %d notes, %d records\n" % (len(items), len(recs)))
+    asyncio.run(run())
+    man = {"built": __import__("datetime").datetime.now().isoformat(timespec="seconds"), "tiers": list(tiers),
+           "records": len(recs), "docs": len(stamps), "stamps": stamps,
+           "cognee": getattr(cognee, "__version__", "?"), "removed_env": removed}
+    (root / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {k: v for k, v in man.items() if k != "stamps"}
+
+
+def cognee_stale(vault, man):
+    con = update_index(vault)[0]
+    tiers = man.get("tiers", ["wiki"])
+    now = {r[0]: r[1] for r in con.execute("SELECT path, stamp FROM docs WHERE tier IN (%s)" % ",".join("?" * len(tiers)), tiers)
+           if r[0] not in LEDGERS}
+    old = man.get("stamps", {})
+    return sorted(p for p in set(now) | set(old) if now.get(p) != old.get(p))
+
+
+def anchors_of(results):
+    blob = json.dumps(results, default=lambda o: getattr(o, "__dict__", str(o)), ensure_ascii=False)
+    seen, out = set(), []
+    for m in ANCHOR.finditer(json.loads(json.dumps(blob))):
+        key = (m[1], int(m[2]), int(m[3]))
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out
+
+
+def file_lines(vault, path, l1, l2):
+    try:
+        with open(os.path.join(str(vault), path), encoding="utf-8-sig", errors="replace") as fh:
+            return fh.read().splitlines()[max(l1 - 1, 0):l2]
+    except OSError:
+        return []
+
+
+def cognee_find(vault, a):
+    import asyncio
+    root = Path(vault) / COGNEE_DIR
+    if not (root / "manifest.json").is_file():
+        raise SystemExit("还没有 cognee 索引：先运行 kb_search.py cognee-index")
+    man = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    cognee, _, _ = cognee_open(vault)
+    from cognee import SearchType
+    q = " ".join(a.query).strip()
+    res = asyncio.run(cognee.recall(q, query_type=SearchType.CHUNKS, datasets=[COGNEE_DATASET],
+                                    top_k=a.limit * 3, auto_route=False))
+    con = update_index(vault)[0]
+    hits = []
+    for path, l1, l2 in anchors_of(res)[:a.limit]:
+        d = con.execute("SELECT tier, type, cite_key, title, year, verification FROM docs WHERE path = ?", (path,)).fetchone()
+        flat = re.sub(r"\s+", " ", " ".join(file_lines(vault, path, l1, l2))).strip()
+        hits.append({"cite_key": d["cite_key"] if d else None, "title": d["title"] if d else None, "path": path,
+                     "line_start": l1, "line_end": l2, "tier": d["tier"] if d else None,
+                     "verification": d["verification"] if d else None, "via": "cognee", "snippet": flat[:190]})
+    out = {"query": q, "engine": "cognee", "total": len(hits), "hits": hits}
+    stale = cognee_stale(vault, man)
+    if stale:
+        out["stale"] = {"files": len(stale), "note": "图索引落后于笔记，运行 kb_search.py cognee-index 重建", "sample": stale[:5]}
+    if not hits:
+        out["note"] = "no match"
+    return out
+
+
+def context_pack(vault, a):
+    """Evidence pack for a hand-off: source paths + line ranges + excerpts read from the files themselves."""
+    res = cognee_find(vault, a) if a.engine == "cognee" else find(vault, a)
+    items = []
+    for h in res["hits"]:
+        lines = file_lines(vault, h["path"], h["line_start"], h["line_end"])
+        text = "\n".join(lines).strip()
+        items.append({"path": h["path"], "lines": "L%d-L%d" % (h["line_start"], h["line_end"]),
+                      "ref": "%s#L%d-L%d" % (h["path"], h["line_start"], h["line_end"]),
+                      "heading": h.get("heading_path"), "cite_key": h.get("cite_key"),
+                      "verification": h.get("verification"), "excerpt": text[:800] + ("…" if len(text) > 800 else "")})
+    out = {"task": " ".join(a.query).strip(), "engine": a.engine, "items": items,
+           "note": "线索不是结论：引用前回到原文核对；交接时只传 ref（路径#行号），不传摘要。"}
+    for k in ("stale", "note"):
+        if k in res and k != "note":
+            out[k] = res[k]
+    if not items:
+        out["note"] = "no match：知识库里没有相关证据，不要编造。"
+    return out
+
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("index", "search", "orient", "check-cites", "stats", "eval"):
+    for name in ("index", "search", "orient", "check-cites", "stats", "eval", "context", "cognee-index"):
         p = sub.add_parser(name)
         p.add_argument("--vault", default=".")
         if name == "index":
             p.add_argument("--rebuild", action="store_true")
+        if name in ("search", "context"):
+            p.add_argument("--engine", choices=("fts", "cognee"), default="fts")
+        if name == "cognee-index":
+            p.add_argument("--scope", default="wiki", help="comma list of wiki,meta (never raw/legacy/project)")
+        if name == "context":
+            p.add_argument("query", nargs="+")
+            p.add_argument("--scope", default="wiki")
+            p.add_argument("--limit", type=int, default=8)
+            p.set_defaults(type=None, year=None, cite_key=None, mode="any", expand_links=0)
         if name == "search":
             p.add_argument("query", nargs="+")
             p.add_argument("--scope", default="wiki")
@@ -516,8 +710,24 @@ def main(argv=None):
             p.add_argument("--scope", default="wiki")
     a = ap.parse_args(argv)
     vault = Path(a.vault).resolve()
+    if a.cmd == "cognee-index" or getattr(a, "engine", "fts") == "cognee":
+        py = cognee_python()
+        if py is None:
+            sys.stderr.write(COGNEE_HINT + "\n")
+            return 3
+        if py:  # cognee lives in its own environment: re-run this command there
+            import subprocess
+            env = dict(os.environ, ERC_COGNEE_CHILD="1")
+            return subprocess.run([py, os.path.abspath(__file__)] + list(argv if argv is not None else sys.argv[1:]),
+                                  env=env).returncode
     try:
-        if a.cmd == "search":
+        if a.cmd == "cognee-index":
+            print(json.dumps(cognee_index(vault, [t.strip() for t in a.scope.split(",") if t.strip()]), ensure_ascii=False, indent=2))
+        elif a.cmd == "context":
+            print(json.dumps(context_pack(vault, a), ensure_ascii=False, indent=2))
+        elif a.cmd == "search" and a.engine == "cognee":
+            print(json.dumps(cognee_find(vault, a), ensure_ascii=False, indent=2))
+        elif a.cmd == "search":
             print(json.dumps(find(vault, a), ensure_ascii=False, indent=2))
         elif a.cmd == "orient":
             print(json.dumps(orient(vault, a), ensure_ascii=False, indent=2))
