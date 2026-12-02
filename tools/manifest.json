@@ -47,6 +47,7 @@
     "Meta/upstream-ars.json",
     "Meta/constraints.md",
     "Meta/aliases.csv",
+    "Meta/impossible.md",
     "Meta/memory/MEMORY.md",
     "Meta/memory/user.md",
     "Meta/memory/rules.md",
@@ -87,6 +88,7 @@
     "Meta/purpose.md",
     "Meta/review-queue.md",
     "Meta/source-registry.md",
+    "Meta/impossible.md",
     "Meta/memory/"
   ],
   "backup_files": [
