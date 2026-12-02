@@ -47,6 +47,10 @@ SECRET_RE = re.compile(r"(?i)(?:api[_-]?key|secret|token|password|passwd|密码|
 MEMORY_INDEX_MAX = 60
 SKIP_PARTS = {"_sources", ".obsidian", ".claude", ".agents", ".codex", ".git", "node_modules",
               "_vendor", "_erc-staging", "_erc-backups", "Templates"}
+# old versions / intermediates left beside real files (installer .new/.bak, tmp_*, *.rendered.md, tmp dirs)
+LEFTOVER_RE = re.compile(r"(?i)\.(new|bak|orig|tmp)$|^_?tmp[_.-]|[._]rendered\.")
+LEFTOVER_DIR_RE = re.compile(r"(?i)^_?tmp")
+LEFTOVER_SCOPE = SCOPE + ["06-Data/processed", "07-Code", "Meta", "Templates"]
 NEEDS_SOURCES = {"literature", "theory", "method", "synthesis", "query"}
 OVERRIDE_WINDOW, OVERRIDE_MIN, OVERRIDE_LIMIT = 10, 3, 0.30  # SOFT-GATE audit: >30% forced gate passes in the last 10
 STALE_DAYS = 365  # freshness policy: evidence pages not updated for a year get a review warning (never auto-edited)
@@ -351,6 +355,26 @@ def override_rate(vault):
     return (forced, len(recent)) if forced / len(recent) > OVERRIDE_LIMIT else None
 
 
+def leftovers(vault):
+    """Vault-relative paths of leftover old versions / intermediates (a flagged directory is reported once)."""
+    out = [p.name for p in vault.iterdir() if p.is_file() and LEFTOVER_RE.search(p.name)]
+    for d in LEFTOVER_SCOPE:
+        base = vault / d
+        for root, dirs, files in os.walk(base) if base.is_dir() else ():
+            r = Path(root)
+            keep = []
+            for x in sorted(dirs):
+                if x.startswith((".", "_erc")):
+                    continue
+                if LEFTOVER_DIR_RE.match(x):
+                    out.append((r / x).relative_to(vault).as_posix())
+                else:
+                    keep.append(x)
+            dirs[:] = keep
+            out += [(r / f).relative_to(vault).as_posix() for f in sorted(files) if LEFTOVER_RE.search(f)]
+    return sorted(set(out))
+
+
 def lint(vault, strict=False, against=None):
     findings = []
 
@@ -526,6 +550,10 @@ def lint(vault, strict=False, against=None):
     if ov:
         add("warning", "Meta/run-ledger.jsonl", "override",
             "%d of the last %d gate passes were forced (--force); overrides should be the exception: revisit the exit conditions or the analysis plan" % ov)
+
+    for rel in leftovers(vault):
+        add("warning", rel, "leftover", "old version or intermediate file left in place: move old versions to "
+            "paper/versions/ or _erc-backups/, keep intermediates in _erc-tmp/ and delete them when the task ends")
 
     if against:
         findings.extend(check_against_ref(vault, against, read_cached))

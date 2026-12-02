@@ -49,8 +49,8 @@ S1 问题与 estimand → S2 文献争论与缺口 → S3 竞争机制与制度�
 - **上下文纪律**：`Meta/results-ledger.json`、`citation-map.json` 等大台账不整份读取，用 `paper_tools.py results|cite|spec` 子命令查询；`Meta/style-guide.md` 按其顶部「读取范围」只读相关章节；子代理只传路径、只回摘要，不回传全文。
 
 ## 6. 知识库维护
-- 会话开始读 `Meta/purpose.md`（为空则提醒研究者，不得自定方向）、`Meta/decisions.md` 与 `Meta/constraints.md`。
-- 路由与更新：`Meta/index.md` 同时路由文件系统（`Meta/folder-map.md`）与知识图谱（`Meta/link-map.md` 枢纽 → `[[双链]]`）；每次摄入/体检/整理都更新 `Meta/index.md` 并追加 `Meta/log.md`。既有笔记按文件夹检索，不走双链图。
+- `Meta/purpose.md` 为空时提醒研究者，不得自定研究方向。
+- 路由与更新：`Meta/index.md` 同时路由文件系统（`Meta/folder-map.md`）与知识图谱（`Meta/link-map.md` 枢纽 → `[[双链]]`）；每次摄入/体检/整理都更新 `Meta/index.md` 并追加 `Meta/log.md`。
 - Tier 1 frontmatter：`type`（`literature|theory|method|synthesis|query|research-project|dataset|analysis-plan|analysis-log`）、`sources`、`updated`、`verification`（`verified|unverified`）；文献卡加 `cite_key`。
 - 两步摄入（`/ingest-source`）：先分析并等批准 → 写入并交叉链接 → 更新 `Meta/index.md`、`Meta/source-registry.md`（SHA256）与 `Meta/log.md`；矛盾记入 `Meta/review-queue.md`。
 - 确定性检查与地图：先 `python .claude/scripts/wiki_lint.py lint --vault .`，再 `map`。S12 后经研究者同意，把关键发现沉淀到 `08-Research-Notes/`（`type: synthesis`）。

@@ -134,22 +134,57 @@ $v4 = New-Vault
 Ok ((Run-Install $v4 @("-WhatIf")) -eq 0) "WhatIf exit 0"
 Ok ((Get-ChildItem -LiteralPath $v4 -Force).Count -eq 0) "WhatIf left vault empty"
 
-# --- 5. -Update writes .new, never overwrites -------------------------------
+# --- 5. -Update: replace in place + backup, never leave .new/.bak beside files ---
 }
 if (Begin-Sec "5" "-Update") {
 $skill = Join-Path $v ".claude\skills\research-question\SKILL.md"
 [IO.File]::AppendAllText($skill, "`nLOCAL EDIT`n", $enc)
-$edited = (Get-Sha $skill)
+$shaClaude5 = Get-Sha (Join-Path $v "CLAUDE.md")
 Ok ((Run-Install $v @("-Update")) -eq 0) "update exit 0"
-Ok ((Get-Sha $skill) -eq $edited) "edited file not overwritten"
-Ok (Test-Path "$skill.new") ".new copy created for differing file"
-$newCount = (Get-ChildItem $v -Recurse -Filter *.new -Force | Where-Object { $_.Name -ne "CLAUDE.md.new" }).Count
-Ok ($newCount -eq 1) "only the differing file got a .new (got $newCount)"
-Ok (-not (Test-Path (Join-Path $v "CLAUDE.md.new"))) "no CLAUDE.md.new when root CLAUDE.md equals template"
+Ok ((Get-Sha $skill) -eq (Get-Sha (Join-Path $payload ".claude\skills\research-question\SKILL.md"))) "edited program file replaced in place by the release version"
+Ok (@(Get-ChildItem (Join-Path $v "_erc-backups") -Recurse -File -Filter SKILL.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "LOCAL EDIT" }).Count -eq 1) "old program file moved into _erc-backups/<stamp>/"
+$left5 = @(Get-ChildItem $v -Recurse -Force -File | Where-Object { $_.FullName -notmatch '_erc-backups' -and $_.Name -match '\.(new|bak)$' }).Count
+Ok ($left5 -eq 0) "no .new/.bak left beside any file (got $left5)"
+Ok ((Get-Sha (Join-Path $v "CLAUDE.md")) -eq $shaClaude5) "CLAUDE.md equal to template is left unchanged"
+# fingerprints: unedited template -> updated; edited template -> kept, new version in incoming/; user ledger -> untouched
+$stF = Join-Path $v "_erc-backups\installed.json"
+Ok ((Test-Path $stF) -and ([IO.File]::ReadAllText($stF, $enc) | ConvertFrom-Json).files.'Templates/handoff.md') "install fingerprints recorded in _erc-backups/installed.json"
+$tA = Join-Path $v "Templates\handoff.md"; $tB = Join-Path $v "Templates\analysis-log.md"; $lg5 = Join-Path $v "Meta\log.md"
+[IO.File]::WriteAllText($tA, "OLD RELEASE`n", $enc)
+$st5 = [IO.File]::ReadAllText($stF, $enc) | ConvertFrom-Json
+$st5.files.'Templates/handoff.md' = (Get-Sha $tA).ToLower()
+[IO.File]::WriteAllText($stF, ($st5 | ConvertTo-Json -Depth 5), $enc)
+[IO.File]::AppendAllText($tB, "`nMY TEMPLATE EDIT`n", $enc)
+[IO.File]::AppendAllText($lg5, "`n- my log line`n", $enc)
+Ok ((Run-Install $v @("-Update")) -eq 0) "second update exit 0"
+Ok ((Get-Sha $tA) -eq (Get-Sha (Join-Path $payload "Templates\handoff.md"))) "unedited (fingerprint match) template updated in place"
+$inc5 = @(Get-ChildItem (Join-Path $v "_erc-backups") -Recurse -File -Filter analysis-log.md | Where-Object { $_.FullName -match '\\incoming\\' })
+Ok (([IO.File]::ReadAllText($tB, $enc) -match "MY TEMPLATE EDIT") -and $inc5.Count -eq 1) "edited template kept; new version put in _erc-backups/<stamp>/incoming/"
+Ok (([IO.File]::ReadAllText($lg5, $enc) -match "my log line") -and @(Get-ChildItem (Join-Path $v "_erc-backups") -Recurse -File -Filter log.md).Count -eq 0) "user-owned ledger (Meta/log.md) never touched or copied"
+# CLAUDE.md: new template + local lines kept under the local section; no CLAUDE.md.new; idempotent
 $v5 = New-Vault
-[IO.File]::WriteAllText((Join-Path $v5 "CLAUDE.md"), "# old`n@.claude/ECONOMICS-RESEARCH.md`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v5 "CLAUDE.md"), "# old`n@.claude/ECONOMICS-RESEARCH.md`n- 我的规则 ABC`n", $enc)
 Run-Install $v5 @("-Update") | Out-Null
-Ok ((Test-Path (Join-Path $v5 "CLAUDE.md.new")) -and ([IO.File]::ReadAllText((Join-Path $v5 "CLAUDE.md"), $enc)).StartsWith("# old")) "-Update writes CLAUDE.md.new, keeps CLAUDE.md"
+$c5 = [IO.File]::ReadAllText((Join-Path $v5 "CLAUDE.md"), $enc)
+Ok ($c5 -match "Research Workspace" -and $c5 -match "## 本地补充（升级时自动保留）" -and $c5 -match "- 我的规则 ABC" -and -not (Test-Path (Join-Path $v5 "CLAUDE.md.new"))) "-Update replaces CLAUDE.md with the template and keeps local lines; no CLAUDE.md.new"
+Ok (@(Get-ChildItem (Join-Path $v5 "_erc-backups") -Recurse -File -Filter CLAUDE.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc).StartsWith("# old") }).Count -eq 1) "old CLAUDE.md backed up"
+$sha5 = Get-Sha (Join-Path $v5 "CLAUDE.md")
+Run-Install $v5 @("-Update") | Out-Null
+Ok ((Get-Sha (Join-Path $v5 "CLAUDE.md")) -eq $sha5) "re-running -Update keeps merged CLAUDE.md unchanged"
+# installer parity: PowerShell and Python installers give the same vault for the same upgrade
+$vp = New-Vault; $vq = New-Vault; $cli5 = Join-Path $pkg "tools\erc_cli.py"
+Run-Install $vp | Out-Null; & $py -X utf8 $cli5 install --vault $vq --platform claude *> $null
+foreach ($x in @($vp, $vq)) {
+    [IO.File]::AppendAllText((Join-Path $x ".claude\skills\research-question\SKILL.md"), "`nLOCAL`n", $enc)
+    [IO.File]::AppendAllText((Join-Path $x "Templates\analysis-log.md"), "`nEDIT`n", $enc)
+    [IO.File]::AppendAllText((Join-Path $x "CLAUDE.md"), "`n- 本地规则 P1`n", $enc)
+}
+Run-Install $vp @("-Update") | Out-Null; & $py -X utf8 $cli5 install --vault $vq --platform claude --update *> $null
+$cp5 = ([IO.File]::ReadAllText((Join-Path $vp "CLAUDE.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vp)), "N").Replace("`r`n","`n").TrimEnd()
+$cq5 = ([IO.File]::ReadAllText((Join-Path $vq "CLAUDE.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vq)), "N").Replace("`r`n","`n").TrimEnd()
+$incP = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
+$incQ = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
+Ok ($cp5 -ceq $cq5 -and $cp5 -match "本地规则 P1" -and $incP -eq 1 -and $incQ -eq 1) "PS and Python -Update agree (merged CLAUDE.md, incoming/ for edited template)"
 
 # --- 6. -WithHooks merge ------------------------------------------------------
 }
@@ -297,6 +332,15 @@ $hex = ((($h -join " ") -replace '.*sha256: ([0-9a-f]{64}).*','$1'))
 Add-Content -LiteralPath (Join-Path $v "Meta\source-registry.md") -Value "| SRC-X | a.pdf | | | | $hex | |" -Encoding UTF8
 & $py -X utf8 $lint hash (Join-Path $lit "_sources\a.pdf") --vault $v *> $null
 Ok ($LASTEXITCODE -eq 10) "registered source detected (exit 10)"
+# leftover old versions / intermediates beside real files
+$p9 = Join-Path $v "01-Research-Projects\P9\paper"
+New-Item -ItemType Directory -Force (Join-Path $p9 "tmpcheck"), (Join-Path $v "_erc-tmp") | Out-Null
+$lo9files = @((Join-Path $p9 "tmpcheck\x.md"), (Join-Path $p9 "draft_rendered.md"), (Join-Path $v "Meta\style-guide.md.new"), (Join-Path $v "AGENTS.md.bak"), (Join-Path $v "_erc-tmp\final.rendered.md"))
+foreach ($f9 in $lo9files) { [IO.File]::WriteAllText($f9, "x", $enc) }
+$j9 = ((& $py -X utf8 $lint lint --vault $v --json) -join "`n") | ConvertFrom-Json
+$lo9 = @($j9.findings | Where-Object { $_.check -eq "leftover" } | ForEach-Object { $_.file })
+Ok ($lo9.Count -eq 4 -and ($lo9 -join ",") -match "paper/tmpcheck" -and ($lo9 -join ",") -notmatch "_erc-tmp") "leftover warns on .new/.bak, *_rendered.md and tmp dirs (once per dir), not on _erc-tmp (got $($lo9 -join ','))"
+Remove-Item -LiteralPath (Join-Path $v "01-Research-Projects\P9"), (Join-Path $v "_erc-tmp"), (Join-Path $v "Meta\style-guide.md.new"), (Join-Path $v "AGENTS.md.bak") -Recurse -Force
 
 # --- 10. multi-platform (agy / Codex) -----------------------------------------
 }
@@ -338,12 +382,12 @@ $hj2 = [IO.File]::ReadAllText((Join-Path $v10b ".agents\hooks.json"), $enc) | Co
 Ok ($null -ne $hj2.mine -and $null -ne $hj2.'economics-research-crew') "existing hooks.json key kept, ours added"
 Ok (-not (Test-Path (Join-Path $v10b "CLAUDE.md")) -and -not (Test-Path (Join-Path $v10b ".claude"))) "agy-only install leaves no Claude files"
 Ok (@(Get-ChildItem (Join-Path $v10b "_erc-backups") -Recurse -File -Filter AGENTS.md).Count -eq 1) "existing AGENTS.md backed up"
-# -Update with a stale block -> AGENTS.md.new, original untouched
+# -Update with a stale block -> block replaced in place, user content kept, old version backed up
 [IO.File]::WriteAllText((Join-Path $v10b "AGENTS.md"), $am2.Replace("路由规则", "路由规则（旧）"), $enc)
-$shaOld = Get-Sha (Join-Path $v10b "AGENTS.md")
 Ok ((Run-Install $v10b @("-Platform","agy","-Update")) -eq 0) "agy -Update exit 0"
-Ok ((Get-Sha (Join-Path $v10b "AGENTS.md")) -eq $shaOld -and (Test-Path (Join-Path $v10b "AGENTS.md.new"))) "stale block -> AGENTS.md.new, original untouched"
-Ok (([IO.File]::ReadAllText((Join-Path $v10b "AGENTS.md.new"), $enc)).StartsWith("# 我的规则")) "AGENTS.md.new keeps user content"
+$am3 = [IO.File]::ReadAllText((Join-Path $v10b "AGENTS.md"), $enc)
+Ok ($am3 -notmatch "路由规则（旧）" -and $am3.StartsWith("# 我的规则") -and -not (Test-Path (Join-Path $v10b "AGENTS.md.new"))) "stale block updated in place, user content kept, no AGENTS.md.new"
+Ok (@(Get-ChildItem (Join-Path $v10b "_erc-backups") -Recurse -File -Filter AGENTS.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "路由规则（旧）" }).Count -ge 1) "stale AGENTS.md backed up before update"
 
 # Codex-only: shared files, no agy hooks
 $v10c = New-Vault
@@ -362,7 +406,7 @@ $shaAm = Get-Sha (Join-Path $v10 "AGENTS.md")
 Ok ((Get-Sha (Join-Path $v10 "AGENTS.md")) -eq $shaAm) "-Check does not write"
 Ok ((Run-Sync $v10) -eq 0) "sync exit 0"
 Ok (([IO.File]::ReadAllText((Join-Path $v10 "AGENTS.md"), $enc)) -match "XYZ123") "edit propagated into AGENTS.md block"
-Ok ((Test-Path (Join-Path $v10 "AGENTS.md.bak")) -and ((Run-Sync $v10 @("-Check")) -eq 0)) "backup written; now in sync"
+Ok (-not (Test-Path (Join-Path $v10 "AGENTS.md.bak")) -and @(Get-ChildItem (Join-Path $v10 "_erc-backups") -Directory -Filter "sync-*" | Where-Object { Test-Path (Join-Path $_.FullName "AGENTS.md") }).Count -ge 1 -and ((Run-Sync $v10 @("-Check")) -eq 0)) "backup written to _erc-backups/sync-*/ (no AGENTS.md.bak); now in sync"
 Ok ((Run-Sync $v10b) -eq 0 -and ([IO.File]::ReadAllText((Join-Path $v10b "AGENTS.md"), $enc)).StartsWith("# 我的规则")) "sync keeps user content outside the block"
 
 # agy hook input shapes
@@ -960,6 +1004,7 @@ New-Item -ItemType Directory -Force (Split-Path $zhCsv) | Out-Null
 Ok ((PT16 @("results","import",$zhCsv,"--prefix","cn")) -match "已登记 4.*rc=0") "results import handles Chinese CSV row/column headers"
 $txtIn = Join-Path $p16 "raw.txt"; [IO.File]::WriteAllText($txtIn, "值 {{res:r1}}`n", $enc)
 Ok ((PT16 @("results","render",$txtIn)) -match "raw\.txt\.rendered.*rc=0" -and ([IO.File]::ReadAllText($txtIn, $enc) -match "\{\{res:r1\}\}")) "results render on non-.md writes .rendered without overwriting input"
+Ok ((Test-Path (Join-Path $v16 "_erc-tmp\raw.txt.rendered")) -and -not (Test-Path "$txtIn.rendered")) "results render writes its intermediate to _erc-tmp/, not beside the draft"
 $hdFile = Join-Path $p16 "hd.md"; [IO.File]::WriteAllText($hdFile, "---`nversion: 1.2`n---`n## 3.1 识别策略`n正文无裸统计 {{res:r1}}。`n", $enc)
 Ok ((PT16 @("results","check",$hdFile)) -match "警告 0") "bare_stats ignores YAML frontmatter and markdown heading numbers"
 $enOver = Join-Path $p16 "en_over.md"; [IO.File]::WriteAllText($enOver, "<!-- claim: C1 -->`n`nEnforcement Causes higher compliance {{res:r1}} [@k16].`n", $enc)
@@ -1184,7 +1229,11 @@ $draftTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-dra
 $polTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-polish\SKILL.md"), $enc)
 $refTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-refine\SKILL.md"), $enc)
 Ok ($draftTxt -match "表图与正文数字同源" -and $polTxt -match "表图与正文一一对应" -and $refTxt -match "表图与正文数字同源") "draft/polish/refine bind table cells, figure data and prose to the same results id"
-Ok ($ingTxt -match "pandoc <文件> -t gfm" -and $ingTxt -match "officecli view" -and $refTxt -match "pandoc paper/final\.rendered\.md" -and $refTxt -match "officecli validate") "Office files default to pandoc + officecli (ingest and Word export)"
+Ok ($ingTxt -match "pandoc <文件> -t gfm" -and $ingTxt -match "officecli view" -and $refTxt -match "pandoc _erc-tmp/final\.rendered\.md" -and $refTxt -match "officecli validate") "Office files default to pandoc + officecli (ingest and Word export)"
+$tplTxt = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
+$cpTxt = [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc)
+$vmTxt = [IO.File]::ReadAllText((Join-Path $payload "Meta\vault-map.md"), $enc)
+Ok ($tplTxt -match "_erc-tmp/" -and $tplTxt -match "paper/versions/" -and $cpTxt -match "## 5\. 文件更新与中间文件" -and $vmTxt -match "_erc-tmp") "file-update hygiene rule: update in place, old versions to versions/_erc-backups, intermediates in _erc-tmp"
 # production hardening: stage dispatch circuit-breaker, core-dir delete guard, duration_ms trace, summary compression & Pre-RAG
 $v18b = New-Vault
 Ok ((Run-Install $v18b @("-Platform","claude","-WithHooks")) -eq 0) "v18b install exit 0"

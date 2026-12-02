@@ -53,5 +53,5 @@ moc: MOC
 - **脚本独占机读文件（禁止手改）**：`citation-map.json`、`results-ledger.json`（`paper_tools.py`）；`run-ledger.jsonl`（`orchestrator.py`）；`folder-map.md`、`link-map.md`（`wiki_lint.py map`，精简版嵌入 `CLAUDE.md`/`AGENTS.md` 的 `ERC:MAP` 区块）。
 
 ## 检索边界
-- 检索库根目录既有笔记时排除 `.claude`、`.agents`、`_vendor`、`_erc-staging`、`_erc-backups`、`06-Data`、`07-Code`。
+- 检索库根目录既有笔记时排除 `.claude`、`.agents`、`_vendor`、`_erc-staging`、`_erc-backups`、`_erc-tmp`、`06-Data`、`07-Code`。
 - 若本文件安装前已存在，安装器不会覆盖，请手动比对更新。

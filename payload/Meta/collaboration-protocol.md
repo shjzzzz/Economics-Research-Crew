@@ -55,3 +55,9 @@ AI 协作分三档：**外包**（任务交给 AI，研究者仍对结果负责�
 ## 4. 评审口径与记录披露
 - **评审口径**：初评产出带编号清单（`F1…`、`M1…`、`m1…`）与 5 维 1–10 分（`ident/contrib/inst/consist/write`）；复评按基线清单逐条复核（`--carried-*`/`--new-*`），尽量由同一 `academic-reviewer` 实例执行以保口径一致。
 - **决策与披露**：`Meta/decisions.md` 只记研究者的关键学术决定，AI 恢复上下文时先读；`Meta/run-ledger.jsonl` 用于终检起草 `paper/ai-disclosure.md`，实际披露方式以目标期刊要求与研究者判断为准。
+
+## 5. 文件更新与中间文件
+- **就地更新**：改文件就改原文件，不另存 `_v2`、`_new`、`_final2` 之类的并排副本；需要留旧版时，论文稿移入 `paper/versions/`（按版本号命名），其他文件移入 `_erc-backups/<日期>/`。
+- **中间文件**：渲染稿、检查草稿、试跑脚本与 `_tmp` 数据一律写到库根的 `_erc-tmp/<任务>/`（`results render` 默认就写在这里），任务结束时整目录删除；该目录不在核心目录内，删除不受 hook 拦截，也不进检索与双链图。
+- **安装器升级**：`-Update` 就地更新未改过的 ERC 文件，旧版移入 `_erc-backups/<时间>/`；你改过的规范或模板保留不动，新版放 `_erc-backups/<时间>/incoming/`；`CLAUDE.md` 换成新模板，你加的行保留在“本地补充”一节。原文件旁不留 `.new`/`.bak`。
+- **检查**：`wiki_lint.py lint` 对留在原处的 `.new`/`.bak`、`tmp_*`、`*.rendered.md` 与 `tmp*` 目录报 `leftover` 警告；清理前先征得研究者同意，优先移入 `_erc-backups/` 而不是直接删除。

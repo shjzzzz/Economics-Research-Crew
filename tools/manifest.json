@@ -1,6 +1,6 @@
 {
   "_comment": "Single source of truth for Economics Research Crew installer and checkers (used by Install-EconomicsResearchCrew.ps1, Test-EconomicsResearchCrew.ps1 and tools/erc_cli.py).",
-  "expected_tests": 538,
+  "expected_tests": 549,
   "agents_md_limit": 24000,
   "agents": [
     "literature-agent",
@@ -77,6 +77,17 @@
     "06-Data/raw",
     "06-Data/processed",
     "07-Code"
+  ],
+  "user_owned": [
+    "Meta/index.md",
+    "Meta/log.md",
+    "Meta/decisions.md",
+    "Meta/aliases.csv",
+    "Meta/constraints.md",
+    "Meta/purpose.md",
+    "Meta/review-queue.md",
+    "Meta/source-registry.md",
+    "Meta/memory/"
   ],
   "backup_files": [
     "CLAUDE.md",

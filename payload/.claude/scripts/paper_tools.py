@@ -956,8 +956,11 @@ def cmd_results_render(a):
     out, missing = render_text(read_text(a.draft), m)
     if missing:
         sys.exit("以下 id 不在结果登记簿中，未渲染：" + ", ".join(sorted(set(missing))))
-    target = a.output or (re.sub(r"\.md$", ".rendered.md", a.draft, flags=re.I)
-                          if a.draft.lower().endswith(".md") else a.draft + ".rendered")
+    name = os.path.basename(a.draft)
+    name = re.sub(r"\.md$", ".rendered.md", name, flags=re.I) if name.lower().endswith(".md") else name + ".rendered"
+    # default output is an intermediate: _erc-tmp/ (deletable; never beside the draft in a core directory)
+    target = a.output or os.path.join(str(vault), "_erc-tmp", name)
+    os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
     with open(target, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(out)
     print("已写入 %s" % target)

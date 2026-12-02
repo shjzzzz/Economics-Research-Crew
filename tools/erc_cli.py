@@ -3,7 +3,8 @@
 
 Supports macOS, Windows 11 and Linux using Python standard library only.
 Auto-detects OS (adapting hook commands to `python3` on macOS/Linux and `py -3` (fallback `python`) on Windows)
-and installed AI CLIs (`claude`, `agy`, `codex`). Never overwrites existing user files.
+and installed AI CLIs (`claude`, `agy`, `codex`). --update replaces unedited ERC files in place
+(old copies go to _erc-backups/<stamp>/) and never leaves .new/.bak files beside them.
 
 Usage:
   python3 tools/erc_cli.py install --vault PATH [--platform auto|claude|agy|codex|all]
@@ -46,6 +47,9 @@ CLAUDE_REQUIRED = MANIFEST["claude_required"]
 AGENTS_REQUIRED = MANIFEST["agents_required"]
 HOOKS_CLAUDE = MANIFEST["hooks_claude"]
 HOOKS_AGY = MANIFEST["hooks_agy"]
+STATE_FILE = "_erc-backups/installed.json"
+USER_OWNED = MANIFEST["user_owned"]
+LOCAL_HEAD = "## 本地补充（升级时自动保留）"
 MAP_RE = re.compile(r"<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->", re.S)
 
 
@@ -76,28 +80,83 @@ def resolve_python_cmd(os_label, explicit=None):
     return "python3" if shutil.which("python3") else "python"
 
 
-def copy_no_overwrite(src_dir, dst_dir, update, dry_run, pending):
+def load_state(vault):
+    """Fingerprints of what the installer last wrote (_erc-backups/installed.json)."""
+    p = os.path.join(vault, *STATE_FILE.split("/"))
+    try:
+        with open(p, encoding="utf-8-sig") as fh:
+            st = json.load(fh)
+    except (OSError, ValueError):
+        st = {}
+    st.setdefault("files", {})
+    return st
+
+
+def save_state(vault, st):
+    p = os.path.join(vault, *STATE_FILE.split("/"))
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=1, sort_keys=True)
+
+
+def copy_payload(src_dir, dst_dir, ctx):
+    """Copy new files. With --update, a file that differs from the release is:
+    user-owned ledger -> left alone; program file (.claude/.agents) or unedited since the last
+    install -> replaced in place, old copy moved to the backup folder; edited spec/template ->
+    kept, new version put in <backup>/incoming/. Nothing is left beside the original."""
     if not os.path.isdir(src_dir):
         return
+    vault, st = ctx["vault"], ctx["state"]["files"]
     for root, dirs, files in os.walk(src_dir):
         dirs[:] = [d for d in sorted(dirs) if d != "__pycache__"]
         for f in sorted(files):
             s = os.path.join(root, f)
-            rel = os.path.relpath(s, src_dir)
-            d = os.path.join(dst_dir, rel)
+            d = os.path.join(dst_dir, os.path.relpath(s, src_dir))
+            rel = os.path.relpath(d, vault).replace("\\", "/")
+            new = sha256_file(s)
             if os.path.exists(d):
-                if update and sha256_file(s) != sha256_file(d):
-                    newp = d + ".new"
-                    if not dry_run:
-                        shutil.copyfile(s, newp)
-                    pending.append(newp)
-                    print("  有差异 -> %s.new" % rel.replace("\\", "/"))
-                elif not update:
-                    print("  跳过(已存在): %s" % rel.replace("\\", "/"))
+                cur = sha256_file(d)
+                if cur == new:
+                    ctx["seen"][rel] = new
+                elif not ctx["update"]:
+                    print("  跳过(已存在): %s" % rel)
+                elif any(rel == u or (u.endswith("/") and rel.startswith(u)) for u in USER_OWNED):
+                    pass  # researcher's ledger: never touched by upgrades
+                elif rel.startswith((".claude/", ".agents/")) or st.get(rel) == cur:
+                    if not ctx["dry_run"]:
+                        bk = os.path.join(ctx["backup_dir"], *rel.split("/"))
+                        os.makedirs(os.path.dirname(bk), exist_ok=True)
+                        shutil.move(d, bk)
+                        shutil.copyfile(s, d)
+                    ctx["seen"][rel] = new
+                    ctx["replaced"].append(rel)
+                else:
+                    if not ctx["dry_run"]:
+                        inc = os.path.join(ctx["backup_dir"], "incoming", *rel.split("/"))
+                        os.makedirs(os.path.dirname(inc), exist_ok=True)
+                        shutil.copyfile(s, inc)
+                    ctx["incoming"].append(rel)
                 continue
-            if not dry_run:
+            if not ctx["dry_run"]:
                 os.makedirs(os.path.dirname(d), exist_ok=True)
                 shutil.copyfile(s, d)
+            ctx["seen"][rel] = new
+
+
+def merge_claude_md(cur, tpl_body, base):
+    """New template + the lines of the current CLAUDE.md found in neither the new template nor the
+    template it was installed from (base), appended under LOCAL_HEAD. Keeps the vault's map."""
+    def lines(t):
+        return [l.rstrip() for l in MAP_RE.sub("", t or "").split("\n")]
+    known = set(lines(tpl_body)) | set(lines(base)) | {LOCAL_HEAD}
+    keep = []
+    for l in lines(cur):
+        if l.strip() and l not in known and l not in keep:
+            keep.append(l)
+    body = bp._with_map(tpl_body.rstrip(), bp._map_body(cur))
+    if keep:
+        body += "\n\n" + LOCAL_HEAD + "\n" + "\n".join(keep)
+    return body + "\n", len(keep)
 
 
 def cmd_install(a):
@@ -126,7 +185,9 @@ def cmd_install(a):
     backup_dir = os.path.join(vault, "_erc-backups", stamp)
     if os.path.exists(backup_dir):
         backup_dir = backup_dir + "-" + uuid.uuid4().hex[:6]
-    pending = []
+    ctx = {"vault": vault, "update": a.update, "dry_run": a.dry_run, "backup_dir": backup_dir,
+           "state": load_state(vault), "seen": {}, "replaced": [], "incoming": []}
+    notes = []
 
     # 1. Backup critical existing files
     for rel in BACKUP_FILES:
@@ -139,9 +200,9 @@ def cmd_install(a):
     # 2. Core payload
     claude_dir = os.path.join(vault, ".claude")
     if do_claude:
-        copy_no_overwrite(os.path.join(PAYLOAD, ".claude"), claude_dir, a.update, a.dry_run, pending)
-    copy_no_overwrite(os.path.join(PAYLOAD, "Meta"), os.path.join(vault, "Meta"), a.update, a.dry_run, pending)
-    copy_no_overwrite(os.path.join(PAYLOAD, "Templates"), os.path.join(vault, "Templates"), a.update, a.dry_run, pending)
+        copy_payload(os.path.join(PAYLOAD, ".claude"), claude_dir, ctx)
+    copy_payload(os.path.join(PAYLOAD, "Meta"), os.path.join(vault, "Meta"), ctx)
+    copy_payload(os.path.join(PAYLOAD, "Templates"), os.path.join(vault, "Templates"), ctx)
 
     # 3. agy / Codex generated files
     if do_agents:
@@ -149,12 +210,12 @@ def cmd_install(a):
         try:
             agent_plats = {p for p in platforms if p != "claude"}
             bp.build(PAYLOAD, stage, agent_plats, py_cmd)
-            copy_no_overwrite(os.path.join(stage, ".agents"), os.path.join(vault, ".agents"), a.update, a.dry_run, pending)
+            copy_payload(os.path.join(stage, ".agents"), os.path.join(vault, ".agents"), ctx)
             agents_md = os.path.join(vault, "AGENTS.md")
             if not a.dry_run:
                 res = bp.merge_agents_md(agents_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
-                if res == "pending":
-                    pending.append(agents_md + ".new")
+                if res == "updated":
+                    notes.append("AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）")
             if a.with_hooks and "agy" in platforms and not a.dry_run:
                 agy_hooks = os.path.join(vault, ".agents", "hooks.json")
                 os.makedirs(os.path.dirname(agy_hooks), exist_ok=True)
@@ -168,11 +229,11 @@ def cmd_install(a):
         if not os.path.isdir(extras):
             sys.exit("--with-extras 需要 payload-extras 目录。")
         if do_claude:
-            copy_no_overwrite(os.path.join(extras, "skills"), os.path.join(claude_dir, "skills"), a.update, a.dry_run, pending)
-            copy_no_overwrite(os.path.join(extras, "agents"), os.path.join(claude_dir, "agents"), a.update, a.dry_run, pending)
+            copy_payload(os.path.join(extras, "skills"), os.path.join(claude_dir, "skills"), ctx)
+            copy_payload(os.path.join(extras, "agents"), os.path.join(claude_dir, "agents"), ctx)
         if do_agents:
-            copy_no_overwrite(os.path.join(extras, "skills"), os.path.join(vault, ".agents", "skills"), a.update, a.dry_run, pending)
-        copy_no_overwrite(os.path.join(extras, "extras"), os.path.join(vault, "Meta", "extras"), a.update, a.dry_run, pending)
+            copy_payload(os.path.join(extras, "skills"), os.path.join(vault, ".agents", "skills"), ctx)
+        copy_payload(os.path.join(extras, "extras"), os.path.join(vault, "Meta", "extras"), ctx)
 
     # 5. Claude hooks
     if a.with_hooks and do_claude and not a.dry_run:
@@ -191,16 +252,23 @@ def cmd_install(a):
         if not os.path.exists(root_claude):
             body = tpl_body if import_line in tpl_body else (tpl_body + "\n\n" + import_line)
             bp.wr(root_claude, body + "\n")
+            ctx["state"]["claude_base"] = tpl_body
         else:
             cur = bp.rd(root_claude)
             if a.update:
-                if not a.name:  # keep the name already in the title, so upgrades do not always produce .new
+                if not a.name:  # keep the name already in the title
                     mt = re.search(r"(?m)^# (.+) Research Workspace\s*$", cur)
                     if mt:
                         tpl_body = tpl_raw.replace("{{PROJECT_NAME}}", mt.group(1))
                 if MAP_RE.sub("MAP", cur).rstrip() != MAP_RE.sub("MAP", tpl_body).rstrip():
-                    bp.wr(root_claude + ".new", tpl_body + "\n")
-                    pending.append(root_claude + ".new")
+                    base = ctx["state"].get("claude_base")
+                    merged, kept = merge_claude_md(cur, tpl_body, base)
+                    if merged != cur:
+                        cur = merged
+                        bp.wr(root_claude, cur)
+                        notes.append("CLAUDE.md 已换成新模板，%d 行本地内容保留在“%s”一节（旧版见备份）%s" % (
+                        kept, LOCAL_HEAD[3:], "" if base or not kept else "；首次合并没有旧模板基线，请检查该节是否混入旧模板的行"))
+                ctx["state"]["claude_base"] = tpl_body
             if import_line not in cur:
                 bp.wr(root_claude, cur.rstrip() + "\n\n" + import_line + "\n")
 
@@ -217,9 +285,16 @@ def cmd_install(a):
         if os.path.isfile(lint_py):
             subprocess.run([sys.executable, lint_py, "map", "--vault", vault], check=False)
 
-    if pending:
-        print("以下文件与新版不同，已生成 .new 副本（未覆盖原文件）：")
-        for p in pending:
+    if not a.dry_run:
+        ctx["state"]["files"].update(ctx["seen"])
+        save_state(vault, ctx["state"])
+    for n in notes:
+        print(n)
+    if ctx["replaced"]:
+        print("已就地更新 %d 个文件，旧版移入 %s" % (len(ctx["replaced"]), backup_dir))
+    if ctx["incoming"]:
+        print("以下文件你改过，未覆盖；新版放在 %s，比对后自行采用：" % os.path.join(backup_dir, "incoming"))
+        for p in ctx["incoming"]:
             print("  " + p)
     print("完成。%s" % ("（dry-run，未写入文件）" if a.dry_run else
                         ("备份：" + backup_dir if os.path.isdir(backup_dir) else "无需备份")))

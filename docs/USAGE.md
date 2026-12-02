@@ -40,7 +40,7 @@ claude
 | `/paper-polish <稿件>` | S11b：内容定稿后的语言与文风精修（只诊断 / 编辑 / 作者重述三模式；不用于过 AI 检测） | 诊断报告或 `paper/polished.md`、变更报告、`polish check` 不变性核对结果（含否定词与语气） |
 | `/replication-package <项目>` | S12：复现包组装与审计（保密数据写获取途径，不入包） | `replication/`（README 四节、主脚本、表图对照）、`package check` 结果 |
 | `/research-pipeline <主题/项目>` | S1–S12 全流程编排、恢复进度、关卡与结项知识回流 | 阶段计划、`STATE.json`、质量闭环与 `08-Research-Notes/` 综合页回流 |
-| Office 文档 | 默认 pandoc + officecli | `.docx` 用 `pandoc -t gfm` 读入；Word 稿由 `results render` 后的 `final.rendered.md` 经 `pandoc` 导出，再用 `officecli validate` / `view issues` 检查、`officecli set` 微调；Excel/PowerPoint 用 `officecli view` |
+| Office 文档 | 默认 pandoc + officecli | `.docx` 用 `pandoc -t gfm` 读入；Word 稿由 `results render` 写到 `_erc-tmp/` 的 `final.rendered.md` 经 `pandoc` 导出（导出后删掉），再用 `officecli validate` / `view issues` 检查、`officecli set` 微调；Excel/PowerPoint 用 `officecli view` |
 | `/ingest-source <文件>` | 两步摄入 `03-Literature/_sources/` 来源到 wiki | 按 focus（默认取项目研究问题，可指定）先分析停下等确认；确认后写文献卡；同一来源换 focus 重新摄入时只在原卡追加 focus 小节（含 `cite_key`）、关联概念页、刷新双地图；说“学习这篇”走**学习模式**：只记数据、识别与方法、结论三项（`Templates/paper-study.md`），并在对应 `05-Methods/` 方法页与 `02-Areas/<领域>.md` 领域学习页（`Templates/area-page.md`：常用数据 / 识别与方法 / 主要结论 / 争议）各追加一行 |
 | `/query-wiki <问题>` | 沿 `index` + `link-map` 枢纽页检索库内证据 | 区分事实与推断的带引用回答，可回存 `query` / `synthesis` 笔记 |
 | `/wiki-lint` | 知识库确定性体检、论文指标联动与语义审计 | 断链/孤立页/重名/矛盾/过时/知识回流报告，批准后再修 |
@@ -148,10 +148,10 @@ claude
 - agy 在 `-WithHooks` 下安装 `protect_raw.py`（放行时返回 `ask`，不自动批准）与 `routing_hint.py`；Codex 无 hook，原始材料只读靠规则约束。
 
 ## 11. 自定义、扩展与常见问题
-- **自定义**：修改 `.claude/agents/*.md`、`.claude/skills/<name>/SKILL.md`、`Meta/style-guide.md`、`Meta/ai-tells.json` 后运行 `Test-EconomicsResearchCrew.ps1` 检查结构。升级用 `-Update` 生成 `.new` 副本，绝不覆盖你的本地改动。
+- **自定义**：修改 `.claude/agents/*.md`、`.claude/skills/<name>/SKILL.md`、`Meta/style-guide.md`、`Meta/ai-tells.json` 后运行 `Test-EconomicsResearchCrew.ps1` 检查结构。升级用 `-Update`：未改过的 ERC 文件就地更新、旧版移入 `_erc-backups/<时间>/`；你改过的规范与模板不覆盖，新版放 `_erc-backups/<时间>/incoming/`；账本（`Meta/index.md`、`log`、`decisions`、`memory/` 等）从不改动。
 - **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 18 个 Skill 重叠时必装 Skill 优先。
 - **`-WithUpstream`**：需同时指定 `-RepoUrl`，在隔离目录构建，不自动导入会冲突的上游 dispatcher。
 - **验证回归**：运行 `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1`（全在临时目录运行，不触碰真实知识库）。
 - **Windows 实战注意（来自真实项目）**：① Windows PowerShell 5.1 里不要用 `&&` 串联命令，改用 `;`；含复杂引号的 Python 逻辑写成独立 `.py` 脚本再执行，不在命令行里内联拼接。② `Set-Content -Encoding UTF8` 在 5.1 下会写入 BOM，Stata 批处理会在首行报错；生成 `.do` 用 Python `open(..., encoding="utf-8")` 无 BOM 写入。③ Stata 导出的含中文 CSV 常为 GB18030，入簿前先转为无 BOM UTF-8，否则 `results import` 解码失败。④ `protect_raw` hook 按命令字符串同时匹配“删除动词”和受保护目录名；整理旧稿时对核心目录用 `Move-Item` 归档到 `10-Archive/`，与对 `07-Code/`、`06-Data/processed/` 的删除分成两次独立命令。
-- **库内自改与重装**：直接改库里的 SKILL.md、CLAUDE.md、AGENTS.md 后，重装或 `-Update` 只会生成 `.new` 副本供比对，不会覆盖；但改完请在 `Meta/decisions.md` 记一笔，方便日后比对哪些是本地定制。
+- **库内自改与重装**：库里改过的 SKILL.md 等程序文件，`-Update` 会换成新版、你的版本移入 `_erc-backups/<时间>/`；CLAUDE.md 换成新模板，你加的行自动保留在“本地补充”一节；AGENTS.md 只更新 ERC 区块。本地定制请在 `Meta/decisions.md` 记一笔，原文件旁不会留 `.new`/`.bak`。中间文件放 `_erc-tmp/`、用完即删，见 `Meta/collaboration-protocol.md` §5。
 - **卸载**：不提供自动卸载，按 README 文件清单手动删除；安装前备份保留在 `_erc-backups/<时间戳>/`。

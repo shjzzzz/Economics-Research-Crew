@@ -41,7 +41,7 @@ task_type: open-ended
 ## 4. 收尾与停点（C4 → 可选 `/paper-polish` → S12）
 1. 向研究者提交**简洁中文修改简报**（不含内部机读标签，逐条映射全部 Fatal/Major 到具体修改动作或待决项）以及：精修版本轨迹、当前采用版、剩余 Fatal/Major、`Advisory/Watchlist` 提示、`review verify` 结果及转入 `Meta/review-queue.md` 的“需新分析”清单。
 2. **内容定稿后，可选调用 `/paper-polish`** 做纯语言精修：必须通过 `polish check`（引文、`{{res}}`、主张标注、问答标记、数字全不变）并经研究者认可。
-3. 研究者确认采用版后，复制为 `paper/final.md`（需要 Word 稿时：先 `paper_tools.py results render paper/final.md -o paper/final.rendered.md` 填入数字，再 `pandoc paper/final.rendered.md -o paper/final.docx`，期刊有模板加 `--reference-doc <模板.docx>`；随后 `officecli validate paper/final.docx` 与 `officecli view paper/final.docx issues` 检查，格式微调一律用 `officecli set`，不用 python-docx 或手改 XML；Word 稿只是导出物，改内容回到 `final.md` 重新导出）；运行 `orchestrator.py artifact paper/reviews.json paper/final.md` 与 `verify`，等研究者表态再 `gate`。
+3. 研究者确认采用版后，复制为 `paper/final.md`（需要 Word 稿时：先 `paper_tools.py results render paper/final.md` 填入数字（默认写到 `_erc-tmp/final.rendered.md`），再 `pandoc _erc-tmp/final.rendered.md -o paper/final.docx`，期刊有模板加 `--reference-doc <模板.docx>`；随后 `officecli validate paper/final.docx` 与 `officecli view paper/final.docx issues` 检查，格式微调一律用 `officecli set`，不用 python-docx 或手改 XML；Word 稿只是导出物，改内容回到 `final.md` 重新导出；导出完删掉 `_erc-tmp/`）；运行 `orchestrator.py artifact paper/reviews.json paper/final.md` 与 `verify`，等研究者表态再 `gate`。
 4. **S12 终检准备**：运行 `cite check --strict`、`results check`、`claim check --strict`、`questions`，清零 7 类 AI 失效模式，依据 `orchestrator.py log` 与 `Meta/run-ledger.jsonl` 起草 `paper/ai-disclosure.md` 交研究者审定；结项后经研究者同意将“主张—证据对照”回流为 `08-Research-Notes/` 的 `type: synthesis` 页并刷新双地图。
 
 ## 5. 硬性禁止

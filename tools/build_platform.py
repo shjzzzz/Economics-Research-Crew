@@ -17,6 +17,7 @@ Usage:
   build_platform.py sync-vault <vault> [--check]   regenerate AGENTS.md block from the vault's CLAUDE.md
   build_platform.py merge-agy-hooks <vault_hooks.json> <snippet.json>
 """
+import datetime
 import json
 import os
 import re
@@ -235,7 +236,8 @@ def build(payload, stage, platforms, python_cmd=None):
 
 def merge_agents_md(target, block_file, update):
     """Create AGENTS.md, or append the marked block; never overwrite user content.
-    With --update and a stale block, write AGENTS.md.new (block replaced) for manual merge."""
+    With --update and a stale block, replace the block in place (the installer has already backed
+    up AGENTS.md); content outside the block is kept."""
     block = rd(block_file)
     if not os.path.exists(target):
         wr(target, block)
@@ -253,9 +255,9 @@ def merge_agents_md(target, block_file, update):
         print("unchanged")
         return "unchanged"
     elif update:
-        wr(target + ".new", cur[:i] + block + cur[end:].lstrip("\n"))
-        print("pending")
-        return "pending"
+        wr(target, cur[:i] + block + cur[end:].lstrip("\n"))
+        print("updated")
+        return "updated"
     else:
         print("stale")
         return "stale"
@@ -287,10 +289,12 @@ def sync_vault(vault, check):
     if check:
         print("out-of-sync")
         sys.exit(1)
-    if cur:
-        shutil.copyfile(target, target + ".bak")
+    bak = None
+    if cur:  # previous version goes to the backup folder, never beside the file
+        bak = os.path.join(vault, "_erc-backups", "sync-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"), "AGENTS.md")
+        copy(target, bak)
     wr(target, new)
-    print("synced (previous AGENTS.md saved as AGENTS.md.bak)" if cur else "created")
+    print("synced (previous AGENTS.md saved to %s)" % bak if bak else "created")
 
 
 def merge_agy_hooks(target, snippet_file):
