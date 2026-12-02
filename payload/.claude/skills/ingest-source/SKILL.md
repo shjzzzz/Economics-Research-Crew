@@ -15,7 +15,7 @@ task_type: open-ended
 1. 读取 `Meta/purpose.md`（未填则提醒并按“方向未定”处理）、`Meta/index.md`、`Meta/link-map.md`、`Meta/source-registry.md`、`Meta/constraints.md`（研究者纠正，必须遵守）、`Meta/aliases.csv`（建概念页前先查别名，已有规范名则并入而非新建）。
 2. 核实待摄入来源位于默认入口 `00-Inbox/`（如 `00-Inbox/文献/`，亦兼容已归档的 `03-Literature/_sources/`）。若研究者仅提供文件名，优先在 `00-Inbox/` 下查找；若在别处，请研究者确认路径或自行移入；**不得移动、改名、修改或删除原始文件**。
 3. 计算哈希去重：`python .claude/scripts/wiki_lint.py hash <文件> --vault .`。若返回 `ALREADY REGISTERED`，停止并告知，除非研究者明确要求重新摄入；若研究者要求**换一个 focus 重新摄入**，视为明确要求，走下面“追加 focus 小节”的路径，不新建文献卡。
-4. **原始文档只读预检（多格式/编码/扫描版拦截）**：运行 `python .claude/scripts/wiki_lint.py inspect <文件>`（必要时加 `--extract` 预读纯文本，纯标准库支持 `.txt/.md/.csv/.html/.eml/.docx/.xlsx/.pptx`，自动兼容 UTF-8 / UTF-16 / GB18030）。若返回 `scanned_pdf`（退出码 `2`），立即停止并告知研究者先做 OCR，不得靠猜测补全；若 `suggested_chunks > 1`，按分段通读。
+4. **原始文档只读预检（多格式/编码/扫描版拦截）**：运行 `python .claude/scripts/wiki_lint.py inspect <文件>`（必要时加 `--extract` 预读纯文本，纯标准库支持 `.txt/.md/.csv/.html/.eml/.docx/.xlsx/.pptx`，自动兼容 UTF-8 / UTF-16 / GB18030）。若返回 `scanned_pdf`（退出码 `2`），立即停止并告知研究者先做 OCR，不得靠猜测补全；若 `suggested_chunks > 1`，按分段通读。**Office 来源默认用 pandoc + officecli 读取**：`.docx` 用 `pandoc <文件> -t gfm --wrap=none`（保留表格、脚注、公式），`.xlsx`/`.pptx` 用 `officecli view <文件> text`（看结构用 `outline`）；两者都不可用时才退回 `--extract` 的纯文本。
 5. **确定本次 focus**（一句话：这篇来源要为哪个研究问题或哪个方面服务）。研究者没有指定时，默认取当前项目 `01-Research-Projects/<项目>/PROJECT.md` 的研究问题（没有项目则取 `Meta/purpose.md`），并在第一步开头写明“本次 focus：……”请研究者确认或改写；焦点不明时先问，不要用泛泛摘要代替。
 
 ## 3. 核心两步流程
@@ -45,6 +45,12 @@ task_type: open-ended
 5. 把研究者**批准**的同义词行追加到 `Meta/aliases.csv`：先读全文去重（忽略大小写），文件为空时先写表头 `canonical,alias`，只追加、不改旧行；研究者未批准的行一律不写。
 6. 若研究者同意同时进入论文引文表，运行 `python .claude/scripts/paper_tools.py cite from-note <文献卡路径>`（中文/法规条目提醒人工 `cite confirm`）。
 7. 运行 `python .claude/scripts/wiki_lint.py map --vault .` 刷新双地图，再运行 `python .claude/scripts/wiki_lint.py lint --vault .`；有错误必须修完再收尾。
+
+## 3b. 学习模式（研究者说“学习这篇”“精读学习”或 focus 为“学习”时）
+只为学习一篇论文，不为某个项目写作服务。仍按上面的两步执行（先分析停下、确认后写入），前置检查照做，但抽取与写入收窄为三项：
+1. **第一步只抽三项**，每条附定位锚点：**数据**（来源、样本单位与时期、样本量、$Y$/$D$ 的度量）；**识别与方法**（识别策略与外生变化来源、关键假设及作者的检验、估计方法与设定）；**结论**（核心发现的方向与经济量级、作者认定的机制、适用边界）。另列拟追加实例的 `05-Methods/` 方法页，以及拟更新的 `02-Areas/<领域>.md` 领域页（没有合适的页就建议新建，不擅自建）。
+2. **第二步写入**：按 `Templates/paper-study.md` 写入 `03-Literature/`（`type: literature`、`card: study`，其余必填字段与普通文献卡相同）；在确认过的方法页“实例”小节追加一行：`- [[<学习卡>]]：<设定一句话>（<定位锚点>）`，没有该小节就在文末新建；在确认过的 `02-Areas/<领域>.md`（不存在时按 `Templates/area-page.md` 新建）“常用数据 / 识别与方法 / 主要结论”三节各追加一行：一句结论 + `[[<学习卡>]]` + 定位锚点，只追加不重写，与已有结论冲突时写进“争议与未决”并记入 `Meta/review-queue.md`。然后照常更新 `Meta/index.md`、`source-registry.md`、`log.md` 并运行 `wiki_lint.py map` / `lint`。
+3. 学习模式不写 focus 小节、不同步论文引文表；以后要用于写作时，再按普通流程补成完整文献卡（换 focus 重新摄入）。
 
 ## 4. 产出与知识回流
 - 新增/更新的 Tier 1 知识页、更新后的 `index`/`source-registry`/`log`、刷新后的两张地图与 lint 报告。

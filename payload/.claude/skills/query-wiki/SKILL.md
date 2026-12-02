@@ -12,7 +12,7 @@ task_type: open-ended
 基于已积累的 Tier 1 知识库与项目决策记录回答研究问题，严格区分“库内一手依据”与“AI 推断”。**不用常识补齐库里不存在的事实，绝不冒充库内结论。**
 
 ## 2. 前置读取与检索顺序
-1. 先读 `Meta/purpose.md`、`Meta/decisions.md`、`Meta/index.md` 与 `Meta/link-map.md`（优先锁定枢纽页与 `MOC/`）。
+1. 先读 `Meta/purpose.md`、`Meta/decisions.md`、`Meta/index.md` 与 `Meta/link-map.md`（优先锁定枢纽页与 `MOC/`）；问题落在某个领域时先读 `02-Areas/<领域>.md`（该领域已学到的数据、识别方法、结论与争议），再进入文献卡核对。
 2. **前置定向地图（Pre-Query Orientation）**：运行 `python .claude/scripts/kb_search.py orient --vault . '<关键词>'`，一步获取命中的 `Meta/aliases.csv` 同义词组、相关 `MOC/` 枢纽页以及**按年份从早到晚排序的候选来源时间线**（便于识别后发论文或税制修订对早期结论的覆盖）。
 3. **全文召回（跨文献问答必做）**：运行 `python .claude/scripts/kb_search.py search --vault . '<关键词>' --expand-links 1`（本地 BM25，无模型、无网络；关键词用空格分隔，中文词至少 2 个字，可用 `--mode all` 要求全部命中、`--type literature --year 2015-2022` 过滤；索引随检索自动增量更新）。中英文关键词各试一次；同义词记入 `Meta/aliases.csv`（`canonical,alias`）。**命中只是线索，不是结论**：必须打开命中页原文核对，引用时带 `cite_key`、命中的标题路径/行号与文献卡 `locator`。旧税法笔记用 `--scope legacy`。同义改写、概念相近而词面不同的问题，若已建 `.erc-index/cognee`，可加 `--engine cognee` 作补充（只作线索，仍回原文核对）；需要交接给子代理时用 `kb_search.py context '<问题>' --vault .` 生成证据包，只传 `路径#行号`。零命中如实答“库内证据不足”，不得用常识补齐。每条命中带 `coverage`（命中块含查询词的比例）；结果 `note` 为 `weak match` 或最高 coverage < 0.5 时按“库内证据不足”倾向处理，除非页面原文确认。
 4. 从相关枢纽页（优先读页首 `<!-- current-picture:start/end -->` 若存在）和条目进入正文，再沿 `[[双链]]`（`Meta/link-map.md` 邻接表）向外展开 1–2 跳；若涉及在研项目进展，补充读取 `01-Research-Projects/<项目>/PROJECT.md`。

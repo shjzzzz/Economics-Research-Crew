@@ -22,6 +22,7 @@ task_type: open-ended
 2. **登记基线**：`python .claude/scripts/paper_tools.py refine record --version v0 --fatal F --major M --minor m --scores ident=5,contrib=6,inst=6,consist=7,write=6`。
 3. **针对性改稿**（写成 `paper/versions/v1.md`…`v3.md`，长篇修改可派 `paper-writer-agent`）：
    - 通过修改正文直接化解弱点，保留评审认可的“优点”段落；遵守 `Meta/style-guide.md` 避免引入 AI 套话。
+   - 表或图更新后，按 `/paper-draft`“表图与正文数字同源”重新 `results import` → `render` → `check`，并复核解释该表图的句子方向、显著性措辞是否仍成立。
    - 严守受限输入：数字仍只用 `{{res:id}}`，引用只用 `[@key]`，**不得擅自补分析或改数据**。
    - 评审要求的**新实验/新稳健性/新基线**：绝不忽略，也不自行跑回归，逐条写入 `Meta/review-queue.md`（标“需要新分析，待研究者决定”）。
    - 每轮写 `paper/worklog-vN.md`：逐条记录回应了哪些编号问题、具体修改位置与未处理原因。
@@ -33,13 +34,14 @@ task_type: open-ended
 
 ### 3.2 外部期刊返修模式（R&R / Revision Coach）
 收到外部审稿意见时，按 `Templates/rebuttal-matrix.md` 建立 `paper/rebuttal-matrix.md`：
+- 审稿意见、合作者批注稿等 `.docx` 先用 `pandoc <文件> -t gfm --wrap=none` 读成 Markdown 再处理；须在对方 Word 原件上回改时用 `officecli`（`view` → `set`，改前另存副本）。
 - 将每条意见拆解并分类：**① 直接改稿/澄清边界**（正文修订 + 绑定 `[@key]`/`{{res:id}}`）、**② 需新增实证/稳健性**（转入 `Meta/review-queue.md`，等研究者补充并入簿 `results-ledger.json` 后再写）、**③ 有理有据的反驳**（必须附带可核验证据或推导，遵守让步门槛与礼貌克制语气）。
 - 每条回复绑定正文节/段、证据锚点与复核状态，确保“改稿处—回复信—证据”三方完全一致。
 
 ## 4. 收尾与停点（C4 → 可选 `/paper-polish` → S12）
 1. 向研究者提交**简洁中文修改简报**（不含内部机读标签，逐条映射全部 Fatal/Major 到具体修改动作或待决项）以及：精修版本轨迹、当前采用版、剩余 Fatal/Major、`Advisory/Watchlist` 提示、`review verify` 结果及转入 `Meta/review-queue.md` 的“需新分析”清单。
 2. **内容定稿后，可选调用 `/paper-polish`** 做纯语言精修：必须通过 `polish check`（引文、`{{res}}`、主张标注、问答标记、数字全不变）并经研究者认可。
-3. 研究者确认采用版后，复制为 `paper/final.md`；运行 `orchestrator.py artifact paper/reviews.json paper/final.md` 与 `verify`，等研究者表态再 `gate`。
+3. 研究者确认采用版后，复制为 `paper/final.md`（需要 Word 稿时：先 `paper_tools.py results render paper/final.md -o paper/final.rendered.md` 填入数字，再 `pandoc paper/final.rendered.md -o paper/final.docx`，期刊有模板加 `--reference-doc <模板.docx>`；随后 `officecli validate paper/final.docx` 与 `officecli view paper/final.docx issues` 检查，格式微调一律用 `officecli set`，不用 python-docx 或手改 XML；Word 稿只是导出物，改内容回到 `final.md` 重新导出）；运行 `orchestrator.py artifact paper/reviews.json paper/final.md` 与 `verify`，等研究者表态再 `gate`。
 4. **S12 终检准备**：运行 `cite check --strict`、`results check`、`claim check --strict`、`questions`，清零 7 类 AI 失效模式，依据 `orchestrator.py log` 与 `Meta/run-ledger.jsonl` 起草 `paper/ai-disclosure.md` 交研究者审定；结项后经研究者同意将“主张—证据对照”回流为 `08-Research-Notes/` 的 `type: synthesis` 页并刷新双地图。
 
 ## 5. 硬性禁止

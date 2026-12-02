@@ -26,7 +26,8 @@ import sys
 BEGIN = "<!-- ERC:BEGIN Economics Research Crew (generated; edit payload, not this block) -->"
 END = "<!-- ERC:END -->"
 HOOK_KEY = "economics-research-crew"
-AGENTS_MD_LIMIT = 24000  # agy truncates rule files above 24,000 bytes
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json"), encoding="utf-8") as _fh:
+    AGENTS_MD_LIMIT = json.load(_fh)["agents_md_limit"]  # agy truncates rule files above this size
 
 # Claude tool grants -> agy native tool names (from agy's built-in migrate-agent-settings skill;
 # write_file / edit_file / read_file / run_command confirmed by a live PreToolUse probe)

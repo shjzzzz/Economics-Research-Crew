@@ -72,7 +72,7 @@ if ($hasAgents) {
     else {
         $bytes = [IO.File]::ReadAllBytes($am).Length
         if ([IO.File]::ReadAllText($am) -notmatch "ERC:BEGIN") { $errors += "AGENTS.md 中没有 Economics Research Crew 区块" }
-        if ($bytes -gt 24000) { $errors += "AGENTS.md 为 $bytes 字节，超过 Antigravity 规则文件上限 24000（超出部分会被截断）" }
+        if ($bytes -gt $manifest.agents_md_limit) { $errors += "AGENTS.md 为 $bytes 字节，超过 Antigravity 规则文件上限 $($manifest.agents_md_limit)（超出部分会被截断）" }
     }
     $hj = Join-Path $VaultPath ".agents\hooks.json"
     if (Test-Path $hj) {

@@ -40,6 +40,8 @@ $pkg = Split-Path -Parent $PSScriptRoot
 $installer = Join-Path $pkg "Install-EconomicsResearchCrew.ps1"
 $checker = Join-Path $pkg "Test-EconomicsResearchCrew.ps1"
 $payload = Join-Path $pkg "payload"
+$man0 = [IO.File]::ReadAllText((Join-Path $pkg "tools\manifest.json"), [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
+$script:optional = 0  # tests that only run when claude CLI or payload-extras/skills is present
 $py = (Get-Command python -ErrorAction Stop).Source
 $enc = [System.Text.UTF8Encoding]::new($false)
 # Windows PowerShell 5.1 pipes to native programs in ASCII by default; force UTF-8 so Chinese test input survives
@@ -83,15 +85,17 @@ Ok ((Run-Install $v) -eq 0) "install exit 0"
 Ok ((Run-Check $v) -eq 0) "checker exit 0"
 $skillCount = (Get-ChildItem (Join-Path $v ".claude\skills") -Directory).Count
 $agentCount = (Get-ChildItem (Join-Path $v ".claude\agents") -Filter *.md).Count
-Ok ($skillCount -eq 18) "18 skills (got $skillCount)"
-Ok ($agentCount -eq 7) "7 agents (got $agentCount)"
+Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $skillCount)"
+Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 Ok (Test-Path (Join-Path $v ".claude\skills\thu-digitizer\SKILL.md")) "built-in plot/table skills installed by default"
 $extraSkillDirs = if (Test-Path (Join-Path $pkg "payload-extras\skills")) { @(Get-ChildItem (Join-Path $pkg "payload-extras\skills") -Directory) } else { @() }
 if ($extraSkillDirs.Count -gt 0) {
+$optStart = $script:pass + $script:fail
 $vx = New-Vault
 Ok ((Run-Install $vx @("-WithExtras")) -eq 0) "install -WithExtras exit 0"
-Ok ((Get-ChildItem (Join-Path $vx ".claude\skills") -Directory).Count -eq (18 + $extraSkillDirs.Count)) "-WithExtras adds only the extras on top of the 18 core skills"
+Ok ((Get-ChildItem (Join-Path $vx ".claude\skills") -Directory).Count -eq ($man0.skills.Count + $extraSkillDirs.Count)) "-WithExtras adds only the extras on top of the core skills"
 Ok (-not (Test-Path (Join-Path $vx ".mcp.json"))) "-WithExtras installs no MCP config"
+$script:optional += ($script:pass + $script:fail) - $optStart
 }
 $mapRe = '(?s)<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->'
 $tpl = ([IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md")).Replace("`r`n","`n").Replace("{{PROJECT_NAME}}", (Split-Path -Leaf $v)) -replace $mapRe,"MAP").TrimEnd()
@@ -302,13 +306,13 @@ Ok ((Run-Install $v10 @("-Platform","all","-WithHooks")) -eq 0) "all-platform in
 Ok ((Run-Check $v10) -eq 0) "checker passes for all platforms"
 Ok ((Test-Path (Join-Path $v10 "CLAUDE.md")) -and (Test-Path (Join-Path $v10 ".claude\skills"))) "Claude files present"
 $sk = @(Get-ChildItem (Join-Path $v10 ".agents\skills") -Directory)
-Ok ($sk.Count -eq 18) ".agents has 18 skills (got $($sk.Count))"
+Ok ($sk.Count -eq $man0.skills.Count) ".agents has all manifest skills (got $($sk.Count))"
 $badName = @($sk | Where-Object { ([IO.File]::ReadAllText((Join-Path $_.FullName "SKILL.md"), $enc)) -notmatch ("(?m)^name:\s*" + [regex]::Escape($_.Name) + "\s*$") })
 Ok ($badName.Count -eq 0) "every SKILL.md name equals its folder"
 $ag = @(Get-ChildItem (Join-Path $v10 ".agents\agents") -Filter *.md)
-Ok ($ag.Count -eq 7 -and @($ag | Where-Object { ([IO.File]::ReadAllText($_.FullName, $enc)) -notmatch "(?m)^subagent: true" }).Count -eq 0) "7 agy subagents with subagent: true"
+Ok ($ag.Count -eq $man0.agents.Count -and @($ag | Where-Object { ([IO.File]::ReadAllText($_.FullName, $enc)) -notmatch "(?m)^subagent: true" }).Count -eq 0) "7 agy subagents with subagent: true"
 $am = [IO.File]::ReadAllText((Join-Path $v10 "AGENTS.md"), $enc)
-Ok ([IO.File]::ReadAllBytes((Join-Path $v10 "AGENTS.md")).Length -le 24000) "AGENTS.md within 24,000 bytes"
+Ok ([IO.File]::ReadAllBytes((Join-Path $v10 "AGENTS.md")).Length -le $man0.agents_md_limit) "AGENTS.md within manifest.agents_md_limit"
 Ok ($am -match "ERC:BEGIN" -and $am -notmatch "(?m)^@\.claude/" -and $am -match "\.agents/scripts/wiki_lint\.py" -and $am -notmatch "Skill 工具") "AGENTS.md self-contained, paths and wording rewritten"
 Ok (-not (@(Get-ChildItem (Join-Path $v10 ".agents\skills") -Recurse -Filter *.md | Where-Object { ([IO.File]::ReadAllText($_.FullName, $enc)) -match "\.claude/" }).Count)) "no .claude/ paths left in .agents skills"
 $hj = [IO.File]::ReadAllText((Join-Path $v10 ".agents\hooks.json"), $enc) | ConvertFrom-Json
@@ -571,6 +575,11 @@ $d2 = Join-Path $dr "bad.md"
 [IO.File]::WriteAllText($d2, "引用 [@nobody2000]，数字 {{res:nope}}，另有 0.045 与 12.5% 未链接。`n", $enc)
 $o = PT @("cite","check",$d2); Ok ($o -match "rc=1" -and $o -match "nobody2000") "unknown citation key is an error"
 $o = PT @("results","check",$d2); Ok ($o -match "rc=1" -and $o -match "nope" -and $o -match "没有链接") "unknown result id is an error; bare statistics warned"
+$dTab = Join-Path $dr "table-bare.md"
+[IO.File]::WriteAllText($dTab, "| 变量 | (1) |`n|---|---|`n| N | 28,002 |`n", $enc)
+$o = PT @("results","check",$dTab); Ok ($o -match "rc=1" -and $o -match "表格中有 1 处") "hand-typed integer in a table row is an error (table and prose must share a results id)"
+[IO.File]::WriteAllText($dTab, "| 变量 | (1) |`n|---|---|`n| N | {{res:rp.n.c1}} |`n", $enc)
+$o = PT @("results","check",$dTab); Ok ($o -notmatch "表格中有") "table cell written as {{res:id}} passes the table check"
 Ok ((PT @("cite","check",$d1,"--strict")) -match "rc=0") "--strict passes when every cited work is verified or confirmed"
 # source change makes a result stale
 [IO.File]::WriteAllText($res, "row,coef`nDID,-0.99`n", $enc)
@@ -657,7 +666,7 @@ Ok ((Hint "写论文大纲和主张清单") -match "paper-outline") "routing: ou
 Ok ((Hint "按审稿意见修改稿件") -match "paper-refine") "routing: revise request -> paper-refine"
 # agy build includes new pieces
 Ok ((Test-Path (Join-Path $v12 ".agents\skills\paper-draft\SKILL.md")) -and (Test-Path (Join-Path $v12 ".agents\agents\paper-writer-agent.md"))) "agy gets paper skills and agent"
-Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le 24000) "AGENTS.md still within 24000 bytes"
+Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le $man0.agents_md_limit) "AGENTS.md still within manifest.agents_md_limit"
 
 # two maps: folder map + wikilink map, embedded in CLAUDE.md and AGENTS.md
 $lintPy = Join-Path $v12 ".claude\scripts\wiki_lint.py"
@@ -688,7 +697,7 @@ Ok ((LM @("map","--vault",$v12,"--check")) -match "rc=0") "map --check: no drift
 [IO.File]::WriteAllText((Join-Path $lit "gamma.md"), "---`ntype: literature`n---`n[[alpha]]`n", $enc)
 Ok ((LM @("map","--vault",$v12,"--check")) -match "drift.*rc=1|rc=1") "map --check: drift after a new note"
 $null = LM @("map","--vault",$v12)
-Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le 24000) "AGENTS.md within 24000 bytes after map refresh"
+Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le $man0.agents_md_limit) "AGENTS.md within manifest.agents_md_limit after map refresh"
 Ok ((& $py -X utf8 $builderPy sync-vault $v12 --check 2>&1) -match "in-sync") "sync-vault --check: AGENTS.md block still in sync with CLAUDE.md after map"
 [IO.File]::WriteAllText((Join-Path $v12 "04-Theories\alpha.md"), "---`ntype: theory`n---`n同名页`n", $enc)
 Ok ((LM @("lint","--vault",$v12)) -match "duplicate") "lint warns about duplicate page names"
@@ -1050,6 +1059,7 @@ Ok ($ecAg -match 'PowerShell' -and $ecAg -match '(?m)^effort:\s*medium' -and $rv
 # native Claude Code CLI validator (strict mode) when claude is installed
 $claudeBin = Get-Command claude -ErrorAction SilentlyContinue
 if ($claudeBin) {
+    $script:optional++
     $ErrorActionPreference = "Continue"
     & $claudeBin.Source plugin validate --strict (Join-Path $v17 ".claude") *> $null
     Ok ($LASTEXITCODE -eq 0) "claude plugin validate --strict passes on installed .claude"
@@ -1069,6 +1079,14 @@ Ok ((($man.skills | Sort-Object) -join ",") -eq ($diskSkills -join ",")) "manife
 Ok ((($man.hooks_claude | Sort-Object) -join ",") -eq ($diskHooks -join ",")) "manifest.hooks_claude matches payload/.claude/hooks"
 $missingMeta = @($man.meta_required | Where-Object { -not (Test-Path (Join-Path $payload ($_ -replace '/', '\'))) })
 Ok ($missingMeta.Count -eq 0) "all manifest.meta_required files exist in payload"
+$docBad = @()
+foreach ($df in @("README.md","docs\USAGE.md","CLAUDE.md")) {
+    $dt = [IO.File]::ReadAllText((Join-Path $pkg $df), $enc)
+    foreach ($pair in @(@('(\d+) 个\s*(?:必装\s*)?Skill\b', $man.skills.Count), @('(\d+) 个\s*Agent', $man.agents.Count), @('(?i)(\d+) 个\s*(?:可选\s*)?hooks?\b', $man.hooks_claude.Count))) {
+        foreach ($mm in [regex]::Matches($dt, $pair[0])) { if ([int]$mm.Groups[1].Value -ne $pair[1]) { $docBad += "$df '$($mm.Value)' (manifest $($pair[1]))" } }
+    }
+}
+Ok ($docBad.Count -eq 0) "README/USAGE/CLAUDE.md skill, agent and hook counts match manifest ($($docBad -join '; '))"
 # context slimming: AGENTS.erc.md block stays within 14,000 bytes (leaving >=10 KB headroom below the 24 KB limit)
 $blkBytes = [int](& $py -X utf8 -c "import sys; sys.path.insert(0, sys.argv[1]); import build_platform as bp; print(len(bp.build_rules_block(sys.argv[2]).encode('utf-8')))" (Join-Path $pkg "tools") $payload)
 Ok ($blkBytes -le 14000) "slimmed AGENTS.erc.md block <= 14,000 bytes (got $blkBytes)"
@@ -1157,6 +1175,16 @@ Ok ((Lint-Override 2 2) -eq 0) "wiki_lint needs at least 3 gate passes before ju
 $ingTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\ingest-source\SKILL.md"), $enc)
 $litTpl = [IO.File]::ReadAllText((Join-Path $payload "Templates\literature-note.md"), $enc)
 Ok ($ingTxt -match "本次 focus" -and $ingTxt -match "换 focus 重新摄入" -and $litTpl -match "(?m)^focus:" -and $litTpl -match "Focus 视角") "ingest-source supports per-focus (re-)ingestion; literature note template has focus field and section"
+$studyTpl = [IO.File]::ReadAllText((Join-Path $payload "Templates\paper-study.md"), $enc)
+Ok ($ingTxt -match "学习模式" -and $ingTxt -match "paper-study\.md" -and $studyTpl -match "(?m)^card: study" -and $studyTpl -match "## 一、数据" -and $studyTpl -match "## 二、识别与方法" -and $studyTpl -match "## 三、结论") "ingest-source study mode writes the data / identification-method / conclusion study card"
+$areaTpl = [IO.File]::ReadAllText((Join-Path $payload "Templates\area-page.md"), $enc)
+$qwTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\query-wiki\SKILL.md"), $enc)
+Ok ($areaTpl -match "(?m)^type: area" -and $areaTpl -match "## 一、常用数据" -and $areaTpl -match "## 二、识别与方法" -and $areaTpl -match "## 三、主要结论" -and $ingTxt -match "02-Areas/<领域>\.md" -and $qwTxt -match "02-Areas/<领域>\.md") "study mode feeds 02-Areas area pages; query-wiki reads them first"
+$draftTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\SKILL.md"), $enc)
+$polTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-polish\SKILL.md"), $enc)
+$refTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-refine\SKILL.md"), $enc)
+Ok ($draftTxt -match "表图与正文数字同源" -and $polTxt -match "表图与正文一一对应" -and $refTxt -match "表图与正文数字同源") "draft/polish/refine bind table cells, figure data and prose to the same results id"
+Ok ($ingTxt -match "pandoc <文件> -t gfm" -and $ingTxt -match "officecli view" -and $refTxt -match "pandoc paper/final\.rendered\.md" -and $refTxt -match "officecli validate") "Office files default to pandoc + officecli (ingest and Word export)"
 # production hardening: stage dispatch circuit-breaker, core-dir delete guard, duration_ms trace, summary compression & Pre-RAG
 $v18b = New-Vault
 Ok ((Run-Install $v18b @("-Platform","claude","-WithHooks")) -eq 0) "v18b install exit 0"
@@ -1295,6 +1323,10 @@ if ($script:CurSec -and $script:SecSw) {
     Write-Host ("  [{0}] done in {1:N2}s" -f $script:CurSec, $script:SecSw.Elapsed.TotalSeconds) -ForegroundColor DarkGray
 }
 $script:TotalSw.Stop()
+if ($secFilter.Count -eq 0) {
+    $expTotal = $man0.expected_tests + $script:optional
+    Ok (($script:pass + $script:fail + 1) -eq $expTotal) "full run count $($script:pass + $script:fail + 1) equals manifest.expected_tests $($man0.expected_tests) + optional $($script:optional)"
+}
 
 # --- cleanup + summary ----------------------------------------------------------
 foreach ($d in $v,$vx,$v3,$v4,$v5,$v6,$v6b,$v6c,$v10,$v10b,$v10c,$v11,$v11b,$v11c,$v12,$v13,$v14,$v15,$v16,$v17,$v18,$v19,$v20) { if ($d -and (Test-Path $d) -and $d.StartsWith([IO.Path]::GetTempPath())) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }

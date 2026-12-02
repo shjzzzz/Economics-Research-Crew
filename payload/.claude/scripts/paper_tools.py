@@ -100,6 +100,7 @@ Q_RE = re.compile(r"⟦问：(.*?)⟧", re.S)
 A_RE = re.compile(r"⟦答：(.*?)⟧", re.S)
 STAT_RE = re.compile(r"(?<![\w.])(\d+\.\d+|\d+(?:\.\d+)?\s*%)")
 SAFE_DECIMALS = {"0.01", "0.05", "0.1", "0.10", "0.001"}
+TABLE_INT_RE = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d{4,})(?![\w.,])")  # N, counts: only checked in table rows
 
 
 # ------------------------------------------------------------------ io helpers
@@ -969,11 +970,15 @@ def bare_stats(text):
     t = re.sub(r"https?://\S+|\b(?:19|20)\d{2}\b", " ", t)
     hits = []
     for i, line in enumerate(t.split("\n"), 1):
-        if line.lstrip().startswith("#"):
+        s = line.lstrip()
+        if s.startswith("#"):
             continue
+        table = s.startswith("|")
         for mo in STAT_RE.finditer(line):
             if mo.group(1).replace(" ", "") not in SAFE_DECIMALS:
-                hits.append((i, mo.group(1)))
+                hits.append((i, mo.group(1), table))
+        if table:
+            hits += [(i, mo.group(1), True) for mo in TABLE_INT_RE.finditer(line)]
     return hits
 
 
@@ -1015,6 +1020,10 @@ def results_problems(vault, files):
                     warns.append("%s：%s 的来源文件 %s 已变化或缺失，登记值可能过期" % (rel, mo.group(1), e["source"]))
         warns += [rel + "：" + w for w in log_point_slips(text, m)]
         bs = bare_stats(text)
+        tb = [h for h in bs if h[2]]
+        if tb:
+            errors.append("%s：表格中有 %d 处手写数字没有写成 {{res:id}}（例如第 %d 行的 %s）；表格与正文须引用同一登记 id" % (rel, len(tb), tb[0][0], tb[0][1]))
+        bs = [h for h in bs if not h[2]]
         if bs:
             warns.append("%s：有 %d 处统计量没有链接到结果登记簿（例如第 %d 行的 %s）" % (rel, len(bs), bs[0][0], bs[0][1]))
     return sorted(set(errors)), sorted(set(warns))

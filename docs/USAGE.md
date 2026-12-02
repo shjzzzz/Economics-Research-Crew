@@ -40,7 +40,8 @@ claude
 | `/paper-polish <稿件>` | S11b：内容定稿后的语言与文风精修（只诊断 / 编辑 / 作者重述三模式；不用于过 AI 检测） | 诊断报告或 `paper/polished.md`、变更报告、`polish check` 不变性核对结果（含否定词与语气） |
 | `/replication-package <项目>` | S12：复现包组装与审计（保密数据写获取途径，不入包） | `replication/`（README 四节、主脚本、表图对照）、`package check` 结果 |
 | `/research-pipeline <主题/项目>` | S1–S12 全流程编排、恢复进度、关卡与结项知识回流 | 阶段计划、`STATE.json`、质量闭环与 `08-Research-Notes/` 综合页回流 |
-| `/ingest-source <文件>` | 两步摄入 `03-Literature/_sources/` 来源到 wiki | 按 focus（默认取项目研究问题，可指定）先分析停下等确认；确认后写文献卡；同一来源换 focus 重新摄入时只在原卡追加 focus 小节（含 `cite_key`）、关联概念页、刷新双地图 |
+| Office 文档 | 默认 pandoc + officecli | `.docx` 用 `pandoc -t gfm` 读入；Word 稿由 `results render` 后的 `final.rendered.md` 经 `pandoc` 导出，再用 `officecli validate` / `view issues` 检查、`officecli set` 微调；Excel/PowerPoint 用 `officecli view` |
+| `/ingest-source <文件>` | 两步摄入 `03-Literature/_sources/` 来源到 wiki | 按 focus（默认取项目研究问题，可指定）先分析停下等确认；确认后写文献卡；同一来源换 focus 重新摄入时只在原卡追加 focus 小节（含 `cite_key`）、关联概念页、刷新双地图；说“学习这篇”走**学习模式**：只记数据、识别与方法、结论三项（`Templates/paper-study.md`），并在对应 `05-Methods/` 方法页与 `02-Areas/<领域>.md` 领域学习页（`Templates/area-page.md`：常用数据 / 识别与方法 / 主要结论 / 争议）各追加一行 |
 | `/query-wiki <问题>` | 沿 `index` + `link-map` 枢纽页检索库内证据 | 区分事实与推断的带引用回答，可回存 `query` / `synthesis` 笔记 |
 | `/wiki-lint` | 知识库确定性体检、论文指标联动与语义审计 | 断链/孤立页/重名/矛盾/过时/知识回流报告，批准后再修 |
 | `/scientific-visualization` | 期刊投稿级 Python 多子图、误差棒与显著性标注 | 顶刊格式 PDF/SVG/TIFF 图件 |
