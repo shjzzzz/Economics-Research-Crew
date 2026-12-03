@@ -19,12 +19,16 @@
     python kb_search.py eval QRELS.json [--vault PATH] [--k 5,10] [--scope S]
                         retrieval benchmark: QRELS = [{"q": question, "expect": [cite_key or file stem]}];
                         supports trap/no-answer cases ("expect": [] or "trap": true) and reports
-                        recall@k, MRR, misses, and trap_refusal_rate
+                        recall@k, MRR, misses, and trap_refusal_rate; hop cases ("hop": true: no shared
+                        word with the expected page) are scored apart, with and without --expand-links 1
 
 Every command first brings <vault>/.erc-index/kb.sqlite up to date (stat-based, incremental), so
 results never lag behind the notes. Notes are split into heading-level chunks; Chinese is indexed as
 character bigrams, English as lowercase words. Ranking is BM25 (title/heading 5, keywords/tags/authors 4,
-body 1). Meta/aliases.csv (canonical,alias) is expanded both ways at query time. --expand-links adds
+body 1). Freshness rerank: a hit whose page is superseded (frontmatter superseded_by: [[new]], status:
+superseded|retracted|deprecated, or another page lists it under supersedes:) or whose [source: ...] fact lines
+are all retracted / past valid_to keeps its order but moves after current hits, with a "stale" reason.
+Meta/aliases.csv (canonical,alias) is expanded both ways at query time. --expand-links adds
 wikilink neighbours of the hits. Hits carry cite_key, path, heading path, line range and coverage (share of query terms found); they are leads,
 never conclusions: re-read the page before citing. No hit -> {"hits": [], "note": "no match"}, exit 0.
 Use keywords rather than sentences; Chinese terms need >= 2 characters; "quotes" keep a phrase together.
@@ -35,6 +39,7 @@ Templates, 06-Data, 07-Code, paper/versions, root CLAUDE.md/AGENTS.md.
 """
 import argparse
 import csv
+import datetime
 import json
 import os
 import re
@@ -46,7 +51,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wiki_lint as wl  # parse_frontmatter, WIKILINK, CODE_FENCE, INLINE_CODE, SCOPE, project helpers
 
-VERSION = 4  # bump when schema or tokenizer changes (stored in PRAGMA user_version)
+VERSION = 5  # bump when schema or tokenizer changes (stored in PRAGMA user_version)
 DB = ".erc-index/kb.sqlite"
 WIKI_DIRS = set(wl.SCOPE) | {"MOC"}
 SKIP_DIRS, TOP_SKIP = {"node_modules", "_vendor", "Templates"}, {"06-Data", "07-Code"}
@@ -64,16 +69,18 @@ STOP = {"the", "an", "of", "in", "on", "and", "or", "to", "for", "is", "are", "w
         "why", "which", "with", "by", "at", "from", "that", "this", "be", "as", "do", "does"}
 SCHEMA = """
 CREATE TABLE docs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, stamp TEXT, tier TEXT, type TEXT, cite_key TEXT,
-                  title TEXT, year INTEGER, verification TEXT, stem TEXT, kw TEXT);
+                  title TEXT, year INTEGER, verification TEXT, stem TEXT, kw TEXT, superseded TEXT);
 CREATE TABLE chunks(id INTEGER PRIMARY KEY, doc_id INTEGER, heading TEXT, l1 INTEGER, l2 INTEGER, text TEXT);
 CREATE TABLE links(doc_id INTEGER, target TEXT);
+CREATE TABLE supersedes(doc_id INTEGER, target TEXT);
 CREATE INDEX ix_chunks ON chunks(doc_id);
 CREATE INDEX ix_links ON links(doc_id);
 CREATE INDEX ix_stem ON docs(stem);
 CREATE VIRTUAL TABLE fts USING fts5(title, keywords, body, tokenize='unicode61 remove_diacritics 2');
 """
-COLS = ("d.path, d.tier, d.type, d.cite_key, d.title, d.year, d.verification, d.kw, "
+COLS = ("d.path, d.tier, d.type, d.cite_key, d.title, d.year, d.verification, d.kw, d.stem, d.superseded, "
         "c.heading, c.l1, c.l2, c.text")
+STALE_STATUS = {"superseded", "retracted", "deprecated"}
 JOIN = " JOIN chunks c ON c.id = fts.rowid JOIN docs d ON d.id = c.doc_id"
 
 
@@ -191,11 +198,18 @@ def add_doc(con, rel, tier, stamp, text):
     year = re.search(r"\d{4}", str(fm.get("year", "")))
     kw_raw = " ".join([x for f in KEYWORD_FIELDS for x in as_list(fm.get(f))] + [cite_key, str(fm.get("year", ""))])
     keywords = " ".join(tokenize(kw_raw))
+    # supersession: this page names its replacement (superseded_by / status), or names the pages it replaces
+    by = [page_name(x) for x in as_list(fm.get("superseded_by"))]
+    status = str(fm.get("status") or "").strip().lower()
+    superseded = ", ".join(x for x in by if x) or (("status: " + status) if status in STALE_STATUS else None)
     doc_id = con.execute(
-        "INSERT INTO docs(path, stamp, tier, type, cite_key, title, year, verification, stem, kw) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO docs(path, stamp, tier, type, cite_key, title, year, verification, stem, kw, superseded) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (rel.as_posix(), stamp, tier, str(fm.get("type") or "").strip().lower(), cite_key, title,
          int(year[0]) if year else None, str(fm.get("verification") or "").strip().lower(), stem.lower(),
-         kw_raw.lower())).lastrowid
+         kw_raw.lower(), superseded)).lastrowid
+    con.executemany("INSERT INTO supersedes VALUES(?,?)",
+                    [(doc_id, t) for t in sorted({page_name(x).lower() for x in as_list(fm.get("supersedes"))} - {""})])
     fm_text = "\n".join(str(fm[k]) for k in BODY_FIELDS if fm.get(k))
     for heading, l1, l2, body in ([("(frontmatter)", 1, max(start, 1), fm_text)] if fm_text else []) + make_chunks(lines, start):
         cid = con.execute("INSERT INTO chunks(doc_id, heading, l1, l2, text) VALUES(?,?,?,?,?)",
@@ -206,12 +220,18 @@ def add_doc(con, rel, tier, stamp, text):
                     [(doc_id, t) for t in sorted(link_targets("\n".join(lines[start:])))])
 
 
+def page_name(v):
+    """[[Page|alias]] / [[Page#h]] / Page.md -> Page (a note stem)."""
+    s = re.sub(r"^\[\[|\]\]$", "", str(v or "").strip()).split("|")[0].split("#")[0].strip()
+    return Path(s).stem if s.lower().endswith(".md") else s
+
+
 def update_index(vault, rebuild=False):
     """Bring the index up to date (a file is re-read only when its size/mtime/tier changed)."""
     con = connect(vault, rebuild)
     con.execute("BEGIN IMMEDIATE")  # one writer at a time: concurrent searches queue instead of colliding
     if con.execute("PRAGMA user_version").fetchone()[0] != VERSION:
-        for t in ("fts", "links", "chunks", "docs"):
+        for t in ("fts", "links", "supersedes", "chunks", "docs"):
             con.execute("DROP TABLE IF EXISTS " + t)
         for stmt in filter(str.strip, SCHEMA.split(";")):
             con.execute(stmt)
@@ -313,7 +333,7 @@ def hit(r, groups, score=0.0, origin=None):
     """One result. coverage = share of the query terms (any spelling) found in title/heading/keywords/chunk."""
     hay = " ".join((r["title"], r["heading"], r["kw"] or "", r["text"])).lower()
     terms = [t for g in groups for t in g]
-    return {"coverage": round(sum(any(term_in(t, hay) for t in g) for g in groups) / max(len(groups), 1), 2), **{"cite_key": r["cite_key"], "title": r["title"], "path": r["path"], "heading_path": r["heading"],
+    return {"coverage": round(sum(any(term_in(t, hay) for t in g) for g in groups) / max(len(groups), 1), 2), **{"stem": r["stem"], "superseded": r["superseded"], "_text": r["text"], "cite_key": r["cite_key"], "title": r["title"], "path": r["path"], "heading_path": r["heading"],
             "line_start": r["l1"], "line_end": r["l2"], "score": round(score, 3), "tier": r["tier"],
             "type": r["type"], "year": r["year"], "verification": r["verification"],
             "via": "link" if origin else "match", "via_path": origin, "snippet": snippet(r["text"], terms)}}
@@ -342,6 +362,35 @@ def expand_links(con, hits, hops, where, args, groups):
     return out
 
 
+def stale_reason(h, replaced, today):
+    """Why a hit should rank below current evidence, or None: its page is superseded, or every [source: ...] fact
+    line in the chunk is retracted or past valid_to."""
+    if h["superseded"]:
+        return "page superseded (%s)" % h["superseded"]
+    if h["stem"] in replaced:
+        return "page superseded by " + ", ".join(sorted(replaced[h["stem"]]))
+    tags = wl.SOURCE_TAG_ANY.findall(h["_text"])
+    if tags and all(re.search(r"retracted:\s*\d{4}-\d{2}-\d{2}", t) or
+                    any(d < today for d in re.findall(r"valid_to:\s*(\d{4}-\d{2}-\d{2})", t)) for t in tags):
+        return "fact lines retracted or past valid_to"
+    return None
+
+
+def demote_stale(con, hits):
+    """Freshness rerank: keep BM25 order, but move stale hits after current ones and label them."""
+    replaced = {}
+    for r in con.execute("SELECT s.target, d.stem FROM supersedes s JOIN docs d ON d.id = s.doc_id"):
+        replaced.setdefault(r[0], set()).add(r[1])
+    today = datetime.date.today().isoformat()
+    for h in hits:
+        why = stale_reason(h, replaced, today)
+        if why:
+            h["stale"] = why
+        for k in ("superseded", "_text"):
+            h.pop(k, None)
+    return [h for h in hits if "stale" not in h] + [h for h in hits if "stale" in h]
+
+
 def find(vault, a):
     con = update_index(vault)[0]
     q = " ".join(a.query).strip()
@@ -356,8 +405,9 @@ def find(vault, a):
                 continue  # at most 2 chunks per document, at most --limit documents
             per_doc[r["path"]] += 1
             hits.append(hit(r, groups, -r["s"]))
+        hits = demote_stale(con, hits)
         if hits and a.expand_links:
-            hits += expand_links(con, hits, a.expand_links, where, args, groups)[:a.limit]
+            hits += demote_stale(con, expand_links(con, hits, a.expand_links, where, args, groups)[:a.limit])
     res = {"query": q, "mode": a.mode, "scope": a.scope, "expanded": added, "total": len(hits), "hits": hits}
     if not hits:
         res["note"] = "no match"
@@ -451,22 +501,31 @@ def check_cites(vault, file_path):
 def evaluate(vault, a):
     """Retrieval benchmark: QRELS is a JSON list of {"q": question, "expect": [cite_key or file stem, ...], "scope"?, "trap"?}.
     A positive question counts as found at k when any expected source is among the first k documents returned.
-    A trap/no-answer question ("expect": [] or "trap": true) counts as refused when hits is empty or note starts with 'weak match'."""
+    A trap/no-answer question ("expect": [] or "trap": true) counts as refused when hits is empty or note starts with 'weak match'.
+    A hop question ("hop": true) shares no content word with its expected page, so only a wikilink step can reach it;
+    it is scored apart, with and without --expand-links 1, and left out of the main recall."""
     cases = json.loads(Path(a.qrels).read_text(encoding="utf-8-sig"))
     ks = sorted({int(k) for k in a.k.split(",")})
-    rows, traps = [], []
-    for c in cases:
+    rows, traps, hops = [], [], []
+
+    def rank_of(c, expand):
         ns = argparse.Namespace(query=[c["q"]], scope=c.get("scope", a.scope), type=None, year=None, cite_key=None,
-                                limit=ks[-1], mode="any", expand_links=0)
+                                limit=ks[-1], mode="any", expand_links=expand)
         res = find(vault, ns)
+        want = {str(x).lower() for x in c.get("expect", [])}
+        docs = list(dict.fromkeys((h["cite_key"].lower(), Path(h["path"]).stem.lower()) for h in res["hits"]))
+        return res, next((i for i, d in enumerate(docs, 1) if want & set(d)), None)
+
+    for c in cases:
+        if c.get("hop") and c.get("expect"):
+            hops.append({"q": c["q"], "plain": rank_of(c, 0)[1], "expand1": rank_of(c, 1)[1]})
+            continue
+        res, rank = rank_of(c, 0)
         is_trap = bool(c.get("trap")) or len(c.get("expect", [])) == 0
         if is_trap:
             refused = (not res["hits"]) or res.get("note", "").startswith("weak match")
             traps.append({"q": c["q"], "refused": refused})
             continue
-        want = {str(x).lower() for x in c["expect"]}
-        docs = list(dict.fromkeys((h["cite_key"].lower(), Path(h["path"]).stem.lower()) for h in res["hits"]))
-        rank = next((i for i, d in enumerate(docs, 1) if want & set(d)), None)
         rows.append({"q": c["q"], "rank": rank})
     n = max(len(rows), 1)
     out = {"cases": len(rows),
@@ -479,6 +538,12 @@ def evaluate(vault, a):
         out["trap_refused"] = ref
         out["trap_refusal_rate"] = round(ref / len(traps), 3)
         out["trap_leaks"] = [t["q"] for t in traps if not t["refused"]]
+    if hops:
+        # with expansion the hit list holds up to 2x --limit documents, so "found" means anywhere in it
+        out["hop_cases"] = len(hops)
+        out["hop_recall_plain"] = {"@%d" % k: round(sum(1 for h in hops if h["plain"] and h["plain"] <= k) / len(hops), 3) for k in ks}
+        out["hop_found_expand1"] = round(sum(1 for h in hops if h["expand1"]) / len(hops), 3)
+        out["hop_misses_expand1"] = [h["q"] for h in hops if not h["expand1"]]
     return out
 
 

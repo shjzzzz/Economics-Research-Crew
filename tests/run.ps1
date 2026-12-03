@@ -185,6 +185,11 @@ $cq5 = ([IO.File]::ReadAllText((Join-Path $vq "CLAUDE.md"), $enc) -replace [rege
 $incP = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 $incQ = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 Ok ($cp5 -ceq $cq5 -and $cp5 -match "本地规则 P1" -and $incP -eq 1 -and $incQ -eq 1) "PS and Python -Update agree (merged CLAUDE.md, incoming/ for edited template)"
+# the same release is offered in incoming/ once: a second -Update with no payload change adds nothing
+Run-Install $vp @("-Update") | Out-Null; $oQ = (& $py -X utf8 $cli5 install --vault $vq --platform claude --update 2>&1 | Out-String)
+$incP2 = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
+$incQ2 = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
+Ok ($incP2 -eq 1 -and $incQ2 -eq 1 -and $oQ -match "不再重复放入") "repeat -Update does not re-offer an unchanged release in incoming/ (PS and Python)"
 
 # --- 6. -WithHooks merge ------------------------------------------------------
 }

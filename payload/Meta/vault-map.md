@@ -34,6 +34,7 @@ moc: MOC
    - `05-Methods/`：识别策略、现代估计量与诊断方法页。
    - `08-Research-Notes/`：跨文献综合页（`type: synthesis`）、问答回存（`type: query`）与结项回流摘要。
    - `MOC/`：主题枢纽索引页（Map of Content）。
+   - **页面被取代时**（新综合页、新口径替代旧页）：旧页保留不删，在旧页 frontmatter 写 `superseded_by: [[新页]]`（或在新页写 `supersedes: [[旧页]]`）；`kb_search` 会把旧页排到现行页之后并标 `stale`。单条事实失效仍用 `[source: … | valid_to: …]` / `retracted:`。
 3. **Tier 2 项目执行与手稿层（Project Workspace，按项目隔离）**
    - `01-Research-Projects/<project>/`：
      - `PROJECT.md`：项目入口页（进 `Meta/index.md` 与双链图）。

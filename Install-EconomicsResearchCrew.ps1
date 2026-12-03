@@ -20,7 +20,7 @@ function Get-Sha([string]$Path) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try { $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite); try { return [BitConverter]::ToString($sha.ComputeHash($fs)).Replace("-","") } finally { $fs.Dispose() } } finally { $sha.Dispose() }
 }
-$script:Seen = @{}; $script:Replaced = @(); $script:Incoming = @(); $script:Notes = @()
+$script:Seen = @{}; $script:Replaced = @(); $script:Incoming = @(); $script:OfferedAgain = @(); $script:Notes = @()
 # 复制新文件。-Update 时与新版不同的文件：用户账本（manifest.user_owned）不动；程序文件（.claude/.agents）
 # 或上次安装后未改过的文件 -> 就地替换，旧版移入备份目录；改过的规范/模板 -> 保留，新版放 <备份>\incoming\。
 # 原文件旁不留 .new/.bak。与 tools/erc_cli.py 的 copy_payload 同逻辑。
@@ -47,12 +47,15 @@ function Copy-NoOverwrite([string]$Source, [string]$Destination) {
                     Copy-Item -LiteralPath $f.FullName -Destination $dest
                 }
                 $script:Seen[$vrel] = $new; $script:Replaced += $vrel
+            } elseif ($script:State.offered[$vrel] -eq $new) {
+                $script:OfferedAgain += $vrel  # 这一版已经放进过 incoming/
             } else {
                 $inc = Join-Path $backupDir ("incoming\" + $vrel.Replace('/', '\'))
                 if ($PSCmdlet.ShouldProcess($inc, "放入新版供比对")) {
                     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $inc) | Out-Null
                     Copy-Item -LiteralPath $f.FullName -Destination $inc
                 }
+                $script:State.offered[$vrel] = $new
                 $script:Incoming += $vrel
             }
             continue
@@ -140,11 +143,12 @@ foreach ($rel in @($manifest.backup_files | ForEach-Object { $_ -replace '/', '\
 }
 # 安装指纹：记录 ERC 上次写入的每个文件的哈希，用来判断“未改过、可直接更新”
 $stateFile = Join-Path $VaultPath "_erc-backups\installed.json"
-$script:State = @{ files = @{}; claude_base = $null }
+$script:State = @{ files = @{}; offered = @{}; claude_base = $null }
 if (Test-Path $stateFile) {
     try {
         $sj = [IO.File]::ReadAllText($stateFile, [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
         if ($sj.files) { foreach ($p in $sj.files.PSObject.Properties) { $script:State.files[$p.Name] = [string]$p.Value } }
+        if ($sj.offered) { foreach ($p in $sj.offered.PSObject.Properties) { $script:State.offered[$p.Name] = [string]$p.Value } }
         if ($sj.claude_base) { $script:State.claude_base = [string]$sj.claude_base }
     } catch { Write-Host "  忽略无法读取的 $stateFile" -ForegroundColor Yellow }
 }
@@ -303,11 +307,13 @@ foreach ($k in $script:Seen.Keys) { $script:State.files[$k] = $script:Seen[$k] }
 if ($PSCmdlet.ShouldProcess($stateFile, "记录安装指纹")) {
     $files = [ordered]@{}; foreach ($k in ($script:State.files.Keys | Sort-Object)) { $files[$k] = $script:State.files[$k] }
     $st = [ordered]@{ files = $files }; if ($script:State.claude_base) { $st.claude_base = $script:State.claude_base }
+    if ($script:State.offered.Count -gt 0) { $off = [ordered]@{}; foreach ($k in ($script:State.offered.Keys | Sort-Object)) { $off[$k] = $script:State.offered[$k] }; $st.offered = $off }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stateFile) | Out-Null
     [IO.File]::WriteAllText($stateFile, ($st | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 }
 $script:Notes | ForEach-Object { Write-Host $_ -ForegroundColor Cyan }
 if ($script:Replaced.Count -gt 0) { Write-Host "已就地更新 $($script:Replaced.Count) 个文件，旧版移入 $backupDir" -ForegroundColor Cyan }
 if ($script:Incoming.Count -gt 0) { Write-Host "以下文件你改过，未覆盖；新版放在 $backupDir\incoming，比对后自行采用：" -ForegroundColor Cyan; $script:Incoming | ForEach-Object { Write-Host "  $_" } }
+if ($script:OfferedAgain.Count -gt 0) { Write-Host "另有 $($script:OfferedAgain.Count) 个你改过的文件，新版与之前放进 incoming/ 的相同，这次不再重复放入。" -ForegroundColor Cyan }
 $backupNote = if (Test-Path $backupDir) { "备份：$backupDir" } else { "无需备份（没有已存在的 CLAUDE.md/.mcp.json/settings.json/AGENTS.md/hooks.json）" }
 Write-Host "完成。$backupNote 。请运行 Test-EconomicsResearchCrew.ps1。" -ForegroundColor Green

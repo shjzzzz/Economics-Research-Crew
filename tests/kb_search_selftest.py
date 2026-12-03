@@ -75,6 +75,35 @@ chk(all(rc == 0 and json.loads(o.decode("utf-8"))["total"] > 0 for (o, e), rc in
 out5 = subprocess.run([sys.executable, "-X", "utf8", kb, "search", "并发测试", "--vault", v2, "--limit", "5"], capture_output=True, text=True, encoding="utf-8").stdout
 chk(len({h["path"] for h in json.loads(out5)["hits"]}) == 5, "--limit counts documents, not chunks")
 shutil.rmtree(v2, ignore_errors=True)
+v3 = tempfile.mkdtemp(prefix="kbtest3-")  # separate vault: the counts checked below stay those of v
+def w3(rel, text):
+    p = os.path.join(v3, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w", encoding="utf-8", newline="\n").write(text)
+def run3(*a):
+    r = subprocess.run([sys.executable, "-X", "utf8", kb] + list(a) + ["--vault", v3], capture_output=True, text=True, encoding="utf-8")
+    return r.returncode, r.stdout, r.stderr
+w3("08-Research-Notes/old-view.md", "---\ntype: synthesis\nsuperseded_by: \"[[new-view]]\"\n---\n# 旧结论\n留抵退税效应很大 独特词语戊己。\n")
+w3("08-Research-Notes/new-view.md", "---\ntype: synthesis\n---\n# 新结论\n留抵退税效应有限 独特词语戊己。\n")
+w3("08-Research-Notes/old2.md", "---\ntype: synthesis\n---\n# 旧口径\n起征点 独特词语庚辛。\n")
+w3("08-Research-Notes/new2.md", "---\ntype: synthesis\nsupersedes: [\"[[old2]]\"]\n---\n# 新口径\n独特词语庚辛。\n")
+w3("05-Methods/fact.md", "---\ntype: method\n---\n# 规定\n独特词语壬癸 税率 3% [source: law1 | valid_to: 2019-12-31]\n")
+rc, out, _ = run3("search", "戊己"); j = json.loads(out)
+st = [(h["path"], h.get("stale")) for h in j["hits"]]
+chk([p for p, _ in st][:2] == ["08-Research-Notes/new-view.md", "08-Research-Notes/old-view.md"] and st[1][1] and "new-view" in st[1][1], "superseded_by page ranks after its replacement with a stale reason: " + str(st))
+rc, out, _ = run3("search", "起征点", "庚辛"); j = json.loads(out)
+st = [(h["path"], h.get("stale")) for h in j["hits"]]
+chk(st and st[-1][0] == "08-Research-Notes/old2.md" and "new2" in (st[-1][1] or ""), "a page listed under supersedes: is demoted: " + str(st))
+rc, out, _ = run3("search", "壬癸"); j = json.loads(out)
+chk(j["hits"] and "valid_to" in (j["hits"][0].get("stale") or ""), "chunk whose fact lines are past valid_to is marked stale")
+shutil.rmtree(v3, ignore_errors=True)
+sys.path.insert(0, os.path.dirname(os.path.abspath(kb))); sys.dont_write_bytecode = True
+import wiki_lint as _wl
+fm = _wl.parse_frontmatter("---\nstatus: superseded # old view\ntitle: 'A # B'\nyear: 2020  # approx\ntags: [a, b]  # x\nlang: C#\n---\n")[0]
+chk(fm == {"status": "superseded", "title": "A # B", "year": "2020", "tags": ["a", "b"], "lang": "C#"}, "frontmatter: a trailing ' # comment' is not part of the value; quoted '#' and C# are kept: " + str(fm))
+qr = os.path.join(v, "qrels.json")
+open(qr, "w", encoding="utf-8").write(json.dumps([{"q": "增值税转型", "expect": ["chen2018"]}, {"q": "稽查威慑", "expect": ["mech"], "hop": True}], ensure_ascii=False))
+rc, out, _ = run("eval", qr); j = json.loads(out)
+chk(j.get("cases") == 1 and j.get("hop_cases") == 1 and j.get("hop_recall_plain", {}).get("@10") == 0.0 and j.get("hop_found_expand1") == 1.0, "eval scores hop cases apart, with and without link expansion: " + out.strip()[:200])
 w("02-Areas/fresh.md", "---\ntype: area\n---\n# 新页\n独特词汇甲乙丙丁。\n")
 rc, out, _ = run("search", "甲乙丙丁"); j = json.loads(out)
 chk(any(h["path"] == "02-Areas/fresh.md" for h in j["hits"]), "search sees a new note without a separate index run")

@@ -130,11 +130,14 @@ def copy_payload(src_dir, dst_dir, ctx):
                         shutil.copyfile(s, d)
                     ctx["seen"][rel] = new
                     ctx["replaced"].append(rel)
+                elif ctx["state"].setdefault("offered", {}).get(rel) == new:
+                    ctx["offered_again"].append(rel)  # this release was already put in incoming/ once
                 else:
                     if not ctx["dry_run"]:
                         inc = os.path.join(ctx["backup_dir"], "incoming", *rel.split("/"))
                         os.makedirs(os.path.dirname(inc), exist_ok=True)
                         shutil.copyfile(s, inc)
+                    ctx["state"]["offered"][rel] = new
                     ctx["incoming"].append(rel)
                 continue
             if not ctx["dry_run"]:
@@ -186,7 +189,7 @@ def cmd_install(a):
     if os.path.exists(backup_dir):
         backup_dir = backup_dir + "-" + uuid.uuid4().hex[:6]
     ctx = {"vault": vault, "update": a.update, "dry_run": a.dry_run, "backup_dir": backup_dir,
-           "state": load_state(vault), "seen": {}, "replaced": [], "incoming": []}
+           "state": load_state(vault), "seen": {}, "replaced": [], "incoming": [], "offered_again": []}
     notes = []
 
     # 1. Backup critical existing files
@@ -296,6 +299,8 @@ def cmd_install(a):
         print("以下文件你改过，未覆盖；新版放在 %s，比对后自行采用：" % os.path.join(backup_dir, "incoming"))
         for p in ctx["incoming"]:
             print("  " + p)
+    if ctx["offered_again"]:
+        print("另有 %d 个你改过的文件，新版与之前放进 incoming/ 的相同，这次不再重复放入。" % len(ctx["offered_again"]))
     print("完成。%s" % ("（dry-run，未写入文件）" if a.dry_run else
                         ("备份：" + backup_dir if os.path.isdir(backup_dir) else "无需备份")))
     return 0

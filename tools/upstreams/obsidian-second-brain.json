@@ -7,9 +7,9 @@
   "license": "MIT",
   "policy": "design-pattern-only; autonomous rewriting, scheduled self-editing and keyed research integrations are excluded",
   "last_audited_tag": "v0.20.0",
-  "last_audited_sha": "7f4ddfda",
-  "last_audited_date": "2026-11-22",
-  "last_audit_note": "Initial baseline after a structural audit of commands/, hooks/, scripts/ and references/. Files were not read line by line. Coexistence rule: the user-level plugin may be installed beside ERC, and project skills take priority (see payload CLAUDE.template.md routing rule 5).",
+  "last_audited_sha": "8c74eaeb",
+  "last_audited_date": "2026-12-03",
+  "last_audit_note": "2026-12-03: 18 commits reviewed; adopted supersession rerank, hop eval cases, frontmatter comment fix; cross-session job visibility (#432) inspire-only; MCP v2, star/sponsor, deps excluded",
   "adopted_patterns": [
     {
       "id": "freshness-policy",
@@ -20,6 +20,21 @@
       "id": "retrieval-eval",
       "adopted": "2026-11-23",
       "note": "native rewrite, report-first"
+    },
+    {
+      "id": "supersession-rerank",
+      "adopted": "2026-12-03",
+      "note": "native rewrite (#417 idea): kb_search moves superseded_by/supersedes/status-stale pages and retracted or expired fact lines after current hits, labelled stale"
+    },
+    {
+      "id": "hop-retrieval-cases",
+      "adopted": "2026-12-03",
+      "note": "native rewrite (#440 idea): kb_search eval scores hop:true cases apart, plain vs --expand-links 1"
+    },
+    {
+      "id": "frontmatter-trailing-comment",
+      "adopted": "2026-12-03",
+      "note": "own bug found while checking #420/#423: wiki_lint.parse_frontmatter kept ' # comment' in unquoted values"
     }
   ],
   "candidate_patterns": [

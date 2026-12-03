@@ -233,6 +233,15 @@ def read(p):
     return p.read_text(encoding="utf-8-sig", errors="replace")
 
 
+def _fm_value(val):
+    """One YAML scalar: a quoted value ends at its closing quote; an unquoted one ends before ' #' (a comment)."""
+    val = val.strip()
+    if val[:1] in ("'", '"'):
+        end = val.find(val[0], 1)
+        return val[1:end] if end > 0 else val.strip("\"'")
+    return re.sub(r"\s+#.*$", "", val).strip()
+
+
 def parse_frontmatter(text):
     """Return (dict | None, error | None). None dict = no frontmatter."""
     text = text.lstrip("﻿")
@@ -253,17 +262,19 @@ def parse_frontmatter(text):
         m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", ln)
         if m and not ln.startswith((" ", "-")):
             key, val = m.group(1), m.group(2).strip()
+            if not val.startswith(("'", '"')):
+                val = re.sub(r"\s+#.*$", "", val)
             if val.startswith("[") and val.endswith("]"):
                 inner = val[1:-1].strip()
                 fm[key] = [x.strip().strip("\"'") for x in inner.split(",") if x.strip()]
             elif val == "":
                 fm[key] = []
             else:
-                fm[key] = val.strip("\"'")
+                fm[key] = _fm_value(val)
         elif ln.lstrip().startswith("- ") and key is not None:
             if not isinstance(fm.get(key), list):
                 fm[key] = []
-            fm[key].append(ln.lstrip()[2:].strip().strip("\"'"))
+            fm[key].append(_fm_value(ln.lstrip()[2:]))
     return fm, None
 
 
