@@ -46,7 +46,7 @@ SECRET_RE = re.compile(r"(?i)(?:api[_-]?key|secret|token|password|passwd|密码|
                        r"|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b")
 MEMORY_INDEX_MAX = 60
 SKIP_PARTS = {"_sources", ".obsidian", ".claude", ".agents", ".codex", ".git", "node_modules",
-              "_vendor", "_erc-staging", "_erc-backups", "Templates"}
+              "_vendor", "_erc-staging", "_erc-backups", "_erc-trash", "Templates"}
 # old versions / intermediates left beside real files (installer .new/.bak, tmp_*, *.rendered.md, tmp dirs)
 LEFTOVER_RE = re.compile(r"(?i)\.(new|bak|orig|tmp)$|^_?tmp[_.-]|[._]rendered\.")
 LEFTOVER_DIR_RE = re.compile(r"(?i)^_?tmp")

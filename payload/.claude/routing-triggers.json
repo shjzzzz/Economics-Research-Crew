@@ -85,7 +85,8 @@
         "撰写(全文|论文)",
         "分节写作",
         "把大纲写成"
-      ]
+      ],
+      "grill_first": true
     },
     {
       "skill": "paper-outline",
@@ -95,8 +96,12 @@
         "论文框架",
         "论文结构",
         "主张清单",
-        "贡献定位"
-      ]
+        "贡献定位",
+        "开始写(这篇)?论文",
+        "(讨论|探讨)(一下)?(论文|写作)(的)?(思路|写法|框架)?",
+        "这篇论文(该|要)?怎么写"
+      ],
+      "grill_first": true
     },
     {
       "skill": "academic-review",
@@ -118,7 +123,8 @@
         "可检验",
         "estimand",
         "定题"
-      ]
+      ],
+      "grill_first": true
     },
     {
       "skill": "causal-inference-audit",

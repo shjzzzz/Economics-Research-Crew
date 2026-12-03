@@ -48,6 +48,11 @@ cite keys that exist in a verified citation table, and every number must trace t
                                               log EVERY specification that was run, reported or not
   spec summary [--json]                       tried vs reported, unplanned specs reported, selective-reporting signal
   results check DRAFT.md...                   unknown ids, stale sources, bare statistics not linked to results
+  results refresh [--mark] [--prefix P] [--outputs DIR...] [--dry-run] [--json]
+                                              --mark before a full run of the scripts; afterwards re-read every
+                                              registered output: changed numbers updated (old value kept in history),
+                                              new cells added, vanished cells deleted or, if a draft cites them, flagged
+                                              stale (exit 1); outdated table/figure files moved to _erc-trash/<time>/
   review verify --review R.md --manuscript M.md [--offline] [--strict] [--json]
                                               verify reviewer quotes against manuscript (NFC) & suggested references
   refine start DRAFT.md                       snapshot paper/versions/v0.md
@@ -1071,6 +1076,27 @@ def _ascii_slug(s, fallback):
     return "%s_%s" % (fallback, hashlib.sha1((s or "").encode("utf-8")).hexdigest()[:6])
 
 
+def csv_cells(rows, prefix):
+    """[(id, row_label, col_label, value)] for the non-empty data cells of a result CSV (shared by results import and refresh)."""
+    header, seen, out = rows[0], set(), []
+    for ri, r in enumerate(rows[1:], 1):
+        if not r or not r[0].strip():
+            continue
+        rowkey = _ascii_slug(r[0], "r%d" % ri)
+        for j in range(1, min(len(header), len(r))):
+            if r[j].strip() == "":
+                continue
+            colkey = _ascii_slug(header[j], "c%d" % j)
+            base_id = "%s.%s.%s" % (prefix, rowkey, colkey)
+            rid, suffix = base_id, 2
+            while rid in seen:
+                rid = "%s_%d" % (base_id, suffix)
+                suffix += 1
+            seen.add(rid)
+            out.append((rid, r[0].strip(), header[j].strip(), r[j].strip()))
+    return out
+
+
 def cmd_results_import(a):
     vault = vault_of(a)
     path, m = rmap(vault)
@@ -1081,28 +1107,15 @@ def cmd_results_import(a):
         rows = list(csv.reader(fh))
     if len(rows) < 2:
         sys.exit("CSV 至少需要表头和一行数据。")
-    header, count, seen_ids = rows[0], 0, set()
+    count = 0
     data = data_fingerprints(vault, a.data)
     out_rel = os.path.relpath(csv_path, vault).replace(os.sep, "/")
-    for ri, r in enumerate(rows[1:], 1):
-        if not r or not r[0].strip():
-            continue
-        rowkey = _ascii_slug(r[0], "r%d" % ri)
-        for j in range(1, min(len(header), len(r))):
-            if r[j].strip() == "":
-                continue
-            colkey = _ascii_slug(header[j], "c%d" % j)
-            base_id = "%s.%s.%s" % (a.prefix, rowkey, colkey)
-            rid, suffix = base_id, 2
-            while rid in seen_ids:
-                rid = "%s_%d" % (base_id, suffix)
-                suffix += 1
-            seen_ids.add(rid)
-            register(vault, m, rid, r[j].strip(), "%s / %s / %s" % (a.prefix, r[0].strip(), header[j].strip()),
-                     source=a.source or os.path.relpath(csv_path, vault), script=a.script, spec=a.spec,
-                     origin="import", output=out_rel, cell={"row": r[0].strip(), "col": header[j].strip()},
-                     data=data, software=a.software, seed=a.seed)
-            count += 1
+    for rid, row, col, val in csv_cells(rows, a.prefix):
+        register(vault, m, rid, val, "%s / %s / %s" % (a.prefix, row, col),
+                 source=a.source or os.path.relpath(csv_path, vault), script=a.script, spec=a.spec,
+                 origin="import", output=out_rel, cell={"row": row, "col": col},
+                 data=data, software=a.software, seed=a.seed)
+        count += 1
     save(path, m)
     orc.ledger_append(vault, "result_import", prefix=a.prefix, count=count)
     print("已登记 %d 个数值（前缀 %s）。" % (count, a.prefix))
@@ -1191,6 +1204,8 @@ def results_problems(vault, files):
         text, rel = read_text(f), relpath(f, vault)
         for mo in PLACEHOLDER.finditer(strip_code(text)):
             e = m["entries"].get(mo.group(1))
+            if e is not None and e.get("stale"):
+                warns.append("%s：%s 的登记值已过期（%s），须在稿件中改正" % (rel, mo.group(1), e["stale"].get("reason", "")))
             if e is None:
                 errors.append("%s：{{res:%s}} 不在结果登记簿中" % (rel, mo.group(1)))
             elif e.get("source"):
@@ -1232,6 +1247,217 @@ def cmd_results_check(a):
     print_findings(errors, warns)
     print("错误 %d，警告 %d。" % (len(errors), len(warns)))
     sys.exit(1 if errors else 0)
+
+
+OUT_EXT = {".csv", ".tex", ".xlsx", ".xls", ".json", ".png", ".pdf", ".svg", ".eps", ".jpg", ".jpeg", ".tif", ".tiff",
+           ".gph", ".html", ".rtf", ".docx"}
+NO_CLEAN = ("06-data/raw", "meta", "03-literature", ".claude", ".agents")
+TRASH_DIR = "_erc-trash"
+
+
+def draft_scan(vault):
+    """({id: ['rel:line', ...]} cited by {{res:id}}, {rel: text}) over the draft markdown of the vault."""
+    cites, texts = {}, {}
+    for dp, dns, fns in os.walk(vault):
+        dns[:] = [d for d in dns if not d.startswith((".", "_erc")) and d != "Templates"]
+        for fn in fns:
+            if not fn.lower().endswith(".md"):
+                continue
+            p = os.path.join(dp, fn)
+            rel = relpath(p, vault)
+            try:
+                text = read_text(p)
+            except OSError:
+                continue
+            texts[rel] = text
+            fence = False
+            for n, line in enumerate(text.split("\n"), 1):
+                if line.lstrip().startswith("\x60" * 3):
+                    fence = not fence
+                    continue
+                if not fence:
+                    for mo in PLACEHOLDER.finditer(line):
+                        cites.setdefault(mo.group(1), []).append("%s:%d" % (rel, n))
+    return cites, texts
+
+
+def cmd_results_refresh(a):
+    """After a run of the analysis scripts: re-read every registered output, update changed numbers (old value kept in
+    history), register new cells, drop or flag numbers whose cell is gone, and move outdated table/figure files to
+    _erc-trash/<time>/ (only when results refresh --mark recorded the run start)."""
+    vault = vault_of(a)
+    path, m = rmap(vault)
+    ents = m["entries"]
+    if a.mark:
+        t = time.time()
+        m["run_started"] = datetime.datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
+        m["run_started_epoch"] = round(t, 3)
+        if not a.dry_run:
+            save(path, m)
+        print("已记录运行起点 run_started = %s（脚本跑完后运行 results refresh）" % m["run_started"])
+        return
+    stamp = now()
+    sel = lambda i: not a.prefix or i.startswith(a.prefix)
+    rep = {"updated": [], "added": [], "unchanged": 0, "stale_deleted": [], "stale_kept": [], "files_moved": [],
+           "files_skipped": False, "warnings": []}
+    stale = {}
+
+    def touch_data(e):
+        for d in e.get("data") or []:
+            p = os.path.join(vault, d["path"])
+            if os.path.isfile(p):
+                d["sha256"] = sha256(p)
+
+    def touch_source(e):
+        if e.get("source") and os.path.isfile(os.path.join(vault, e["source"])):
+            e["source_sha256"] = sha256(os.path.join(vault, e["source"]))
+
+    def seen_cell(i, e, new, sync_source):
+        e.pop("stale", None)
+        touch_data(e)
+        if str(e["value"]).strip() == new:
+            rep["unchanged"] += 1
+            if sync_source:
+                touch_source(e)
+            return
+        e.setdefault("history", []).append({"value": e["value"], "replaced": stamp})
+        rep["updated"].append({"id": i, "old": e["value"], "new": new})
+        e["value"], e["numeric"], e["refreshed"] = new, to_float(new), stamp
+        e.pop("repro", None)
+        e.pop("confirmed", None)
+        touch_source(e)
+
+    # 1. imported numbers: re-read each (output, prefix) group with the same slug logic as results import
+    groups = {}
+    for i, e in ents.items():
+        if e.get("origin") == "import" and e.get("output"):
+            groups.setdefault((e["output"], i.rsplit(".", 2)[0]), []).append(i)
+    for (out, prefix), ids in sorted(groups.items()):
+        p, cells = os.path.join(vault, out), None
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8-sig", newline="") as fh:
+                rows = list(csv.reader(fh))
+            cells = {c[0]: c for c in csv_cells(rows, prefix)} if rows else {}
+        sib = ents[ids[0]]
+        for i in ids:
+            if not sel(i):
+                continue
+            if cells is None:
+                stale[i] = "输出文件不存在：%s" % out
+            elif i in cells:
+                seen_cell(i, ents[i], cells[i][3], True)
+            else:
+                stale[i] = "输出文件 %s 中已没有该单元格" % out
+        for rid, row, col, val in (cells or {}).values():
+            if rid in ids or not sel(rid):
+                continue
+            if rid in ents:
+                rep["warnings"].append("%s 已被其他条目占用，未新增" % rid)
+                continue
+            n = {"id": rid, "value": val, "numeric": to_float(val), "label": "%s / %s / %s" % (prefix, row, col),
+                 "se": None, "n": None, "note": "", "registered": stamp, "origin": "import", "output": out,
+                 "cell": {"row": row, "col": col}}
+            for k in ("spec", "source", "no_source_reason", "script", "software", "seed"):
+                if k in sib:
+                    n[k] = sib[k]
+            n["data"] = [dict(d) for d in sib.get("data") or []]
+            touch_data(n)
+            touch_source(n)
+            ents[rid] = n
+            rep["added"].append(rid)
+
+    # 2. hand-registered numbers that record an output file and a cell
+    for i, e in list(ents.items()):
+        if e.get("origin") == "import" or not sel(i) or not e.get("output") or e.get("cell") is None:
+            continue
+        new, err = read_output_value(vault, e)
+        if err:
+            stale[i] = err
+        else:
+            seen_cell(i, e, new.strip(), False)
+
+    # 3. numbers whose cell is gone: still cited in a draft -> keep and flag; otherwise delete
+    dirs = {os.path.dirname(os.path.join(vault, e["output"])) for i, e in ents.items() if e.get("output") and sel(i)}
+    dirs |= {in_vault(vault, d) for d in a.outputs or []}
+    cites, texts = draft_scan(vault)
+    for i, reason in sorted(stale.items()):
+        if cites.get(i):
+            since = (ents[i].get("stale") or {}).get("since", stamp)
+            ents[i]["stale"] = {"since": since, "reason": reason}
+            rep["stale_kept"].append({"id": i, "reason": reason, "cited_in": cites[i]})
+        else:
+            del ents[i]
+            rep["stale_deleted"].append(i)
+
+    # 4. outdated files -> _erc-trash/<time>/<vault-relative path>
+    rs = m.get("run_started_epoch")
+    if rs is None and m.get("run_started"):
+        try:
+            rs = datetime.datetime.fromisoformat(m["run_started"]).timestamp()
+        except ValueError:
+            rs = None
+    if rs is None:
+        rep["files_skipped"] = True
+    else:
+        registered = {os.path.normcase(os.path.abspath(os.path.join(vault, e["output"]))) for e in ents.values() if e.get("output")}
+        lowered = [t.lower() for t in texts.values()]
+        trash = os.path.join(vault, TRASH_DIR, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        uniq = {os.path.normcase(os.path.abspath(d)): os.path.abspath(d) for d in dirs}
+        for d in [uniq[k] for k in sorted(uniq)]:
+            if not orc.inside(d, vault):
+                rep["warnings"].append("目录在库外，已跳过：%s" % d)
+                continue
+            rel = relpath(d, vault).lower()
+            if any(rel == x or rel.startswith(x + "/") for x in NO_CLEAN) or any(s.startswith("_erc") for s in rel.split("/")):
+                rep["warnings"].append("受保护目录，已跳过：%s" % relpath(d, vault))
+                continue
+            if not os.path.isdir(d):
+                continue
+            for fn in sorted(os.listdir(d)):
+                fp = os.path.join(d, fn)
+                if not os.path.isfile(fp) or os.path.splitext(fn)[1].lower() not in OUT_EXT or os.path.getmtime(fp) >= rs - 2:
+                    continue
+                frel = relpath(fp, vault)
+                if os.path.normcase(os.path.abspath(fp)) in registered:
+                    rep["warnings"].append("%s 是登记的输出文件但本次运行未重新生成，未移动" % frel)
+                elif any(fn.lower() in t for t in lowered):
+                    rep["warnings"].append("%s 的文件名被稿件引用，未移动" % frel)
+                else:
+                    if not a.dry_run:
+                        dst = os.path.join(trash, frel)
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.move(fp, dst)
+                    rep["files_moved"].append(frel)
+        if not a.dry_run:
+            m.pop("run_started", None)
+            m.pop("run_started_epoch", None)
+    if not a.dry_run:
+        save(path, m)
+        orc.ledger_append(vault, "results_refresh", updated=len(rep["updated"]), added=len(rep["added"]),
+                          unchanged=rep["unchanged"], stale_deleted=len(rep["stale_deleted"]),
+                          stale_kept=len(rep["stale_kept"]), files_moved=len(rep["files_moved"]))
+    if a.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
+    else:
+        tag = "（预演，未写入）" if a.dry_run else ""
+        print("刷新完成%s：更新 %d，新增 %d，未变 %d，过期已删除 %d，过期仍被引用 %d，移入回收区 %d。" % (
+            tag, len(rep["updated"]), len(rep["added"]), rep["unchanged"], len(rep["stale_deleted"]),
+            len(rep["stale_kept"]), len(rep["files_moved"])))
+        for u in rep["updated"]:
+            print("更新  %s  %s -> %s" % (u["id"], u["old"], u["new"]))
+        for i in rep["added"]:
+            print("新增  %s" % i)
+        for i in rep["stale_deleted"]:
+            print("删除  %s（来源单元格已消失，没有稿件引用）" % i)
+        for s in rep["stale_kept"]:
+            print("过期  %s：%s；仍被引用，须在稿件中改正：%s" % (s["id"], s["reason"], ", ".join(s["cited_in"])))
+        for f in rep["files_moved"]:
+            print("移动  %s -> %s/<时间>/%s" % (f, TRASH_DIR, f))
+        for w in rep["warnings"]:
+            print("警告  " + w)
+        if rep["files_skipped"]:
+            print("未做文件清理：没有 run_started。下次整批跑脚本前先运行 results refresh --mark。")
+    sys.exit(1 if rep["stale_kept"] else 0)
 
 # ------------------------------------------------------------------ reproducibility (re-read or re-run, then compare)
 REPRO_OK = {"reproduced", "within_tolerance", "waived"}
@@ -2336,6 +2562,9 @@ def main(argv=None):
     p.set_defaults(f=cmd_results_waive)
     p = r.add_parser("render"); p.add_argument("draft"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_results_render)
     p = r.add_parser("check"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_results_check)
+    p = r.add_parser("refresh"); p.add_argument("--mark", action="store_true"); p.add_argument("--prefix")
+    p.add_argument("--outputs", nargs="+", action="extend"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_results_refresh)
     p = r.add_parser("sample"); p.add_argument("--n", type=int, default=2); p.add_argument("--seed", type=int)
     p.set_defaults(f=cmd_results_sample)
 

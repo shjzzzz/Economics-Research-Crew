@@ -297,7 +297,8 @@ if (Begin-Sec "8b" "routing_hint hook") {
 function Hint([string]$Prompt) {
     $ErrorActionPreference = "Continue"
     $json = @{prompt=$Prompt} | ConvertTo-Json -Compress
-    $out = $json | & $py -X utf8 (Join-Path $payload ".claude\hooks\routing_hint.py") 2>$null
+    $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+    try { $out = $json | & $py -X utf8 (Join-Path $payload ".claude\hooks\routing_hint.py") 2>$null } finally { [Console]::OutputEncoding = $prev }
     return ($out -join " ")
 }
 Ok ((Hint "帮我梳理税收遵从的国内外文献，找出研究缺口") -match "/literature-review") "literature intent -> /literature-review"
@@ -308,6 +309,11 @@ Ok ((Hint "/literature-review 税收遵从") -eq "") "explicit slash command -> 
 Ok ((Hint "帮我识别一下这段话的语气") -eq "") "bare word 识别 alone -> no causal hint"
 Ok ((Hint "把数据清洗一下再说") -match "/econometric-analysis") "data cleaning intent -> /econometric-analysis"
 Ok ((Hint "复现包的 README 怎么写") -notmatch "/econometric-analysis") "replication package request is not routed to econometric-analysis"
+Ok (((Hint "开始写论文，先讨论一下思路") -match "/paper-outline") -and ((Hint "开始写论文，先讨论一下思路") -match "grill-me")) "starting to write a paper -> /paper-outline with a grill-me pre-writing grilling"
+Ok ((Hint "帮我起草论文初稿") -match "grill-me") "draft request asks for the grill-me grilling first"
+$hq = Hint "帮我把它收敛成一个可检验的研究问题"; Ok ($hq -match "grill-me" -and $hq -match "不替研究者") "research-question grilling keeps the S1 non-generation guardrail"
+Ok ((Hint "帮我梳理税收遵从的国内外文献，找出研究缺口") -notmatch "grill-me") "routes without grill_first get no grilling hint"
+Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-outline\SKILL.md"), $enc)) -match "写作前拷问") "paper-outline carries the fallback pre-writing grilling checklist"
 # Hosts run hooks as plain `python script.py` (no -X utf8). On Chinese Windows python would decode
 # stdin as GBK and no Chinese trigger would ever match; the scripts must read UTF-8 bytes themselves.
 function HintPlain([string]$Json) {
@@ -655,6 +661,36 @@ $before = RR
 $null = PT @("results","confirm","--id","m1","--note","researcher checked the log")
 $null = PT @("results","waive","--id","w1","--reason","confidential tax microdata")
 Ok ($before -eq "2" -and (RR) -eq "0") "results_reproduced blocks unconfirmed manual numbers until confirm / waive"
+# 12c. results refresh: update changed numbers, register new cells, drop or flag vanished ones, move outdated files
+$rfDir = Join-Path $v12 "06-Data\processed\rf"; New-Item -ItemType Directory -Force $rfDir | Out-Null
+$rfCsv = Join-Path $rfDir "r.csv"; $rfCsv2 = Join-Path $rfDir "r2.csv"
+[IO.File]::WriteAllText($rfCsv, "row,coef,se`nb,0.5,0.1`nc,0.7,0.2`nd,0.9,0.3`n", $enc)
+[IO.File]::WriteAllText($rfCsv2, "row,coef`nz,1.5`n", $enc)
+$null = PT @("results","import","06-Data\processed\rf\r.csv","--prefix","rf","--script","07-Code\python\rp.py","--data","06-Data\processed\rp_in.csv","--software","Python 3","--seed","1")
+$null = PT @("results","import","06-Data\processed\rf\r2.csv","--prefix","rg")
+$rfDraft = Join-Path $v12 "rf-draft.md"; [IO.File]::WriteAllText($rfDraft, "系数 {{res:rf.d.coef}}，图见 keep.png。`n", $enc)
+$null = PT @("results","confirm","--id","rf.b.coef","--note","checked"); $null = PT @("results","verify","--prefix","rf")
+[IO.File]::WriteAllText($rfCsv, "row,coef,se`nb,0.55,0.1`ne,1.1,0.4`n", $enc)
+foreach ($f in "old.png","keep.png") { $p = Join-Path $rfDir $f; [IO.File]::WriteAllText($p, "x", $enc); (Get-Item $p).LastWriteTime = (Get-Date).AddHours(-1) }
+(Get-Item $rfCsv2).LastWriteTime = (Get-Date).AddHours(-1)
+$ledgerP = Join-Path $v12 "Meta\results-ledger.json"
+function Led { [IO.File]::ReadAllText($ledgerP, $enc) | ConvertFrom-Json }
+$o = PT @("results","refresh","--prefix","rf","--dry-run"); $led = Led
+Ok ($o -match "rc=1" -and $led.entries.'rf.b.coef'.value -eq "0.5" -and $null -ne $led.entries.'rf.c.coef' -and $null -eq $led.entries.'rf.e.coef' -and -not (Test-Path (Join-Path $v12 "_erc-trash"))) "results refresh --dry-run reports but changes nothing"
+$o = PT @("results","refresh","--prefix","rf"); $led = Led; $b = $led.entries.'rf.b.coef'
+Ok ($b.value -eq "0.55" -and $b.history[0].value -eq "0.5" -and ($b.PSObject.Properties.Name -notcontains "repro") -and ($b.PSObject.Properties.Name -notcontains "confirmed") -and $o -match "rf.b.coef") "results refresh: changed value updated with history; repro and confirmed cleared"
+Ok ($null -ne $led.entries.'rf.e.coef' -and $led.entries.'rf.e.coef'.value -eq "1.1" -and $led.entries.'rf.e.coef'.script -eq "07-Code/python/rp.py") "results refresh: new CSV row registered with the group recipe"
+Ok ($null -eq $led.entries.'rf.c.coef' -and $null -eq $led.entries.'rf.c.se') "results refresh: removed row that no draft cites is deleted"
+Ok ($o -match "rc=1" -and $null -ne $led.entries.'rf.d.coef'.stale -and $o -match "rf-draft.md:1") "results refresh: removed row still cited is kept as stale, listed with file:line, exit 1"
+Ok ((PT @("results","check",$rfDraft)) -match "rf.d.coef 的登记值已过期") "results check warns when a draft cites a stale entry"
+Ok ($o -match "results refresh --mark" -and (Test-Path (Join-Path $rfDir "old.png")) -and -not (Test-Path (Join-Path $v12 "_erc-trash"))) "results refresh without --mark moves no files"
+$o = PT @("results","refresh","--mark"); Ok ($o -match "rc=0" -and $null -ne (Led).run_started) "results refresh --mark records run_started"
+[IO.File]::WriteAllText((Join-Path $rfDir "new.png"), "x", $enc)
+$o = PT @("results","refresh","--prefix","rf"); $led = Led
+$trashed = @(Get-ChildItem (Join-Path $v12 "_erc-trash") -Recurse -Filter old.png -ErrorAction SilentlyContinue)
+Ok ($trashed.Count -eq 1 -and $trashed[0].FullName -match "processed.rf" -and -not (Test-Path (Join-Path $rfDir "old.png")) -and ($led.PSObject.Properties.Name -notcontains "run_started")) "results refresh: outdated file moved to _erc-trash/<time>/<path>; run_started cleared"
+Ok ((Test-Path (Join-Path $rfDir "new.png")) -and (Test-Path $rfCsv) -and (Test-Path $rfCsv2) -and (Test-Path (Join-Path $rfDir "keep.png"))) "results refresh keeps regenerated, registered-output and draft-referenced files"
+Ok ($o -match "r2.csv" -and $o -match "keep.png") "results refresh warns about the registered output and the draft-referenced file it left alone"
 Ok ((PT @("questions",$d1)) -match "rc=1") "unanswered researcher question detected"
 Ok ((PT @("results","render",$d1,"-o",(Join-Path $dr "r.md"))) -match "rc=0" -and ([IO.File]::ReadAllText((Join-Path $dr "r.md"), $enc) -match "系数为 -0\.123，")) "render fills placeholders with requested decimals"
 $d2 = Join-Path $dr "bad.md"
