@@ -6,10 +6,10 @@
   "url": "https://github.com/leiverkus/research-superpowers",
   "license": "MIT",
   "policy": "design-pattern-only; no code or prompt copying; humanities-specific content, OpenCode/MCP integrations and keyed services are excluded",
-  "last_audited_tag": "v0.49.0",
-  "last_audited_sha": "66e8e896",
-  "last_audited_date": "2026-11-23",
-  "last_audit_note": "Initial baseline from docs/concepts.md, docs/skill-contract.md and the repository tree; hooks/drift_check.py, docs/source-classes.md, docs/skill-pressure-testing.md and docs/phase-flow.md were not read line by line, so they stay candidates, not adopted patterns.",
+  "last_audited_tag": "v0.50.1",
+  "last_audited_sha": "c3cd55e8",
+  "last_audited_date": "2026-12-03",
+  "last_audit_note": "Reviewed v0.50.0-v0.50.1: verbatim quote check against PDFs recorded as candidate verbatim-quote-check (INSPIRE); release chores rejected. See reviews/research-superpowers-2026-12-03.md.",
   "adopted_patterns": [
     {
       "id": "soft-gate-override-audit",
@@ -65,6 +65,15 @@
         "tests/routing_eval.py"
       ],
       "status": "candidate; any LLM-backed run consumes quota and only runs on explicit request"
+    },
+    {
+      "id": "verbatim-quote-check",
+      "idea": "Deterministically compare each verbatim quote on a literature note with the PDF text layer (ok / altered / gap / not-found, wrong page anchor reported separately); layout artefacts are ignored, a dropped negation or changed number always counts",
+      "erc_files": [
+        "payload/.claude/skills/ingest-source/SKILL.md",
+        "payload/.claude/scripts/paper_tools.py"
+      ],
+      "status": "candidate (INSPIRE, review 2026-12-03); needs a PDF text-layer design with optional pypdf"
     }
   ],
   "explicitly_excluded": [

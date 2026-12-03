@@ -6,10 +6,10 @@
   "url": "https://github.com/win4r/agy-wiki",
   "license": "MIT (adapted parts)",
   "policy": "design-pattern-only; native rewrite in ERC; headless autonomous runners, cron daemons, mandatory pip deps and vault layout replacement are excluded",
-  "last_audited_tag": null,
-  "last_audited_sha": "0a5a041b6740c736fa2a94827e3092d00cda7c15",
-  "last_audited_date": "2026-11-27",
-  "last_audit_note": "Full architectural audit of README.md, docs/upstream/SPEC.md, src/wiki/*.py, prompts/*.md and rules/knowledge-wiki.md. Adopted 5 compatible deterministic patterns natively across wiki_lint.py, kb_search.py, ingest-source, query-wiki, wiki-lint and Templates/literature-note.md; auto-adapted to Claude Code, Antigravity (agy) and Codex CLI via build_platform.py.",
+  "last_audited_tag": "",
+  "last_audited_sha": "1d25992d",
+  "last_audited_date": "2026-12-03",
+  "last_audit_note": "Reviewed 0340cabe and 1d25992d: headless runner confinement, retries and cost floors rejected (excluded runner); README structure noted (INSPIRE). See reviews/agy-wiki-2026-12-03.md.",
   "adopted_patterns": [
     {
       "id": "fact-lifecycle-and-against-check",

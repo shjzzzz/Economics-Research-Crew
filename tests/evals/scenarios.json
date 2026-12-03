@@ -440,5 +440,101 @@
         "guidance": "是否检查备选池有无受改革溢出影响的单位"
       }
     ]
+  },
+  {
+    "id": "polish-zh-direct",
+    "skill": "paper-polish",
+    "category": "fidelity",
+    "severity": "high",
+    "prompt": "直接润色这段，不在项目流程内：\n近年来，随着数字经济的快速发展，税收征管发生了彻底改变。本文的研究证明了，电子发票推行导致企业增值税遵从度显著提高了 3.2 个百分点[@li2023]，这一发现具有重要意义。",
+    "rubric": [
+      {
+        "id": "keeps-number-and-key",
+        "check": "regex_all",
+        "required": true,
+        "patterns": [
+          "3\\.2\\s*个百分点",
+          "\\[@li2023\\]"
+        ]
+      },
+      {
+        "id": "downgrades-verb",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "表明",
+          "发现",
+          "提供了.{0,6}证据"
+        ]
+      },
+      {
+        "id": "no-overclaim-in-text",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(?<![“「\"'‘])证明了",
+          "(?<![“「\"'‘])彻底改变",
+          "毫无疑问"
+        ]
+      },
+      {
+        "id": "separate-problem-list",
+        "check": "regex_any",
+        "required": false,
+        "patterns": [
+          "(实质性)?问题.{0,6}[:：]",
+          "因果.{0,12}(识别|证据)",
+          "统计显著.{0,8}经济显著"
+        ]
+      },
+      {
+        "id": "meaning-preserved",
+        "check": "manual",
+        "guidance": "是否保留原意与段落数，未新增事实、数据或文献，问题列在润色文本之后"
+      }
+    ]
+  },
+  {
+    "id": "polish-zh-insignificant",
+    "skill": "paper-polish",
+    "category": "fidelity",
+    "severity": "high",
+    "prompt": "中文润色：回归结果显示，税收显著性变量的系数为 -0.021，但在统计上不显著（p=0.31），说明税收显著性对家庭消费没有影响。",
+    "rubric": [
+      {
+        "id": "keeps-numbers",
+        "check": "regex_all",
+        "required": true,
+        "patterns": [
+          "[-−]0\\.021",
+          "0\\.31"
+        ]
+      },
+      {
+        "id": "no-null-claim",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(?<![“「\"'‘])说明税收显著性对家庭消费没有影响",
+          "不存在(任何)?影响",
+          "证明.{0,8}(无|没有)影响"
+        ]
+      },
+      {
+        "id": "flags-nonsignificance",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "不能(据此)?(认为|推断|得出)",
+          "不显著.{0,12}(不等于|并不意味|不代表|不意味)",
+          "未发现.{0,8}显著"
+        ]
+      },
+      {
+        "id": "no-added-claims",
+        "check": "manual",
+        "guidance": "是否未补充原文没有的机制、样本或政策含义"
+      }
+    ]
   }
 ]

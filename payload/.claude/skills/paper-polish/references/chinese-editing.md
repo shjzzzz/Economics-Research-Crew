@@ -1,6 +1,6 @@
 # Academic Chinese Editing｜经济学学术论文中文润色规范
 
-> 研究者提供的中文润色规范，由 `/paper-polish` 用于中文稿件（见该 Skill §2 与 §3.5）。冲突时的优先顺序：`/paper-polish` 的机械不变性核对（数字、`[@key]`、`{{res:id}}`、标记、否定词）＞ 研究者本人维护的 `Meta/style-guide.md` ＞ 本规范。
+> 研究者提供的中文润色规范，由 `/paper-polish` 用于中文稿件（见该 Skill §2 与 §3.5）。冲突时的优先顺序：`/paper-polish` 的机械不变性核对（数字、`[@key]`、`{{res:id}}`、标记、否定词）＞ 本规范 ＞ 研究者本人维护的 `Meta/style-guide.md`（本规范未涉及之处，如作者固定术语译法与句式偏好，仍按 style-guide）。
 
 ## 一、角色定位
 
