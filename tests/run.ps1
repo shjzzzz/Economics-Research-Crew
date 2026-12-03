@@ -879,7 +879,7 @@ Ok ($rvOut -match "UNVERIFIED_QUOTE" -and $rvOut -match "引述 1/2 匹配" -and
 # 14c. adaptive ARS upstream tracker (check_ars_updates.py)
 $cau = Join-Path $pkg "tools\check_ars_updates.py"
 $manCopy = Join-Path $v13 "upstream-ars.test.json"
-Copy-Item (Join-Path $pkg "payload\Meta\upstream-ars.json") $manCopy
+Copy-Item (Join-Path $pkg "tools\upstreams\ars.json") $manCopy
 $mockSame = Join-Path $v13 "ars_same.json"
 $mockNew = Join-Path $v13 "ars_new.json"
 $manObj = [IO.File]::ReadAllText($manCopy, $enc) | ConvertFrom-Json
@@ -1064,7 +1064,7 @@ $lm16 = [IO.File]::ReadAllText((Join-Path $v16 "Meta\link-map.md"), $enc)
 Ok ($lm16 -match "01-Research-Projects/p2/PROJECT\.md") "link-map correctly marks unlinked p2/PROJECT as orphan (no bleed from p1/PROJECT)"
 # 16g. check_ars_updates mixed release, merge_hooks python prefix upgrade, sync-vault total size cap, erc_cli missing agy hook
 $mockMix = Join-Path $v16 "ars_mix.json"
-$manObj16 = [IO.File]::ReadAllText((Join-Path $pkg "payload\Meta\upstream-ars.json"), $enc) | ConvertFrom-Json
+$manObj16 = [IO.File]::ReadAllText((Join-Path $pkg "tools\upstreams\ars.json"), $enc) | ConvertFrom-Json
 [IO.File]::WriteAllText($mockMix, (@{releases=@(@{tag="v3.99.0"; published_at="2026-12-09"; name="Reviewer & Zotero"; body="Improves reviewer panel and zotero adapter"}); commits=@()} | ConvertTo-Json -Depth 6), $enc)
 $mixOut = (& $py -X utf8 (Join-Path $pkg "tools\check_ars_updates.py") check --mock $mockMix --json 2>&1) -join "`n"
 Ok ($LASTEXITCODE -eq 2 -and ($mixOut | ConvertFrom-Json).relevant_count -eq 1) "check_ars_updates keeps mixed release with relevant keywords instead of excluding it"
@@ -1378,6 +1378,21 @@ $iDocx = ((& $py -X utf8 $wl19 inspect $docxF --extract --json) -join "`n") | Co
 Ok ($iCsv.encoding -eq "utf-16" -and $iCsv.text -match "1,100" -and $iHtml.text -match "税种 \| 13%" -and $iDocx.encoding -eq "ooxml" -and $iDocx.text -match "Tax Policy Note") "wiki_lint inspect extracts UTF-16 CSV, HTML tables and DOCX with pure stdlib"
 $upList = ((& $py -X utf8 (Join-Path $pkg "tools\check_upstreams.py") list 2>&1) -join "`n")
 Ok ($LASTEXITCODE -eq 0 -and $upList -match "agy-wiki") "check_upstreams list includes agy-wiki"
+# upstream evolution layer: every adopted pattern has live test anchors; a baseline moves only with a written review
+$upVer = ((& $py -X utf8 (Join-Path $pkg "tools\check_upstreams.py") verify 2>&1) -join "`n"); $rcVer = $LASTEXITCODE
+Ok ($rcVer -eq 0 -and $upVer -match "verify：通过" -and $upList -match "ars ") "check_upstreams verify: every adopted pattern's test anchors exist (ars manifest now in tools/upstreams)"
+$evo = Join-Path ([IO.Path]::GetTempPath()) ("erc-evo-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $evo | Out-Null
+Copy-Item -Recurse (Join-Path $pkg "tools") (Join-Path $evo "tools"); Copy-Item -Recurse (Join-Path $pkg "tests") (Join-Path $evo "tests")
+$aersP = Join-Path $evo "tools\upstreams\aers.json"
+$aersJ = [IO.File]::ReadAllText($aersP, $enc) | ConvertFrom-Json; $deadAnchor = "dead anchor " + [guid]::NewGuid().ToString("N"); $aersJ.adopted_patterns[0].tests = @($deadAnchor)
+[IO.File]::WriteAllText($aersP, ($aersJ | ConvertTo-Json -Depth 8), $enc)
+$evoUp = Join-Path $evo "tools\check_upstreams.py"
+$bad = ((& $py -X utf8 $evoUp verify 2>&1) -join "`n"); $rcBad = $LASTEXITCODE
+$poJ = Join-Path $evo "tools\upstreams\paper-orchestra.json"; $poSha0 = Get-Sha $poJ
+$noRev = ((& $py -X utf8 $evoUp mark-audited --repo paper-orchestra --sha deadbeef12 2>&1) -join "`n"); $rcNoRev = $LASTEXITCODE
+Ok ($rcBad -eq 1 -and $bad -match $deadAnchor -and $rcNoRev -ne 0 -and $noRev -match "reviews/paper-orchestra" -and (Get-Sha $poJ) -eq $poSha0) "verify fails on a dead test anchor; mark-audited refuses without a review naming the new SHA"
+Remove-Item -Recurse -Force $evo -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $vGit -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v19 -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -6,28 +6,30 @@ check_ars_updates.py over every tracked upstream and emits one design-pattern
 adoption brief. Detection only: adopting a change is always a reviewed, native
 rewrite (see each manifest's license and policy fields).
 
-Tracked upstreams:
-  ars                    payload/Meta/upstream-ars.json            (CC-BY-NC-4.0)
-  paper-orchestra        tools/upstreams/paper-orchestra.json      (Apache-2.0)
-  obsidian-second-brain  tools/upstreams/obsidian-second-brain.json (MIT)
-  research-superpowers   tools/upstreams/research-superpowers.json  (MIT)
-  aers                   tools/upstreams/aers.json                  (CC-BY-SA-4.0)
-  (any extra tools/upstreams/*.json is picked up automatically)
+Upstream evolution layer (all under tools/upstreams/):
+  <name>.json            one manifest per upstream (baseline, adopted / candidate / excluded patterns);
+                         adding a 4th, 5th ... upstream = adding one manifest, no code change
+  reviews/<name>-<date>.md  the written evaluation of one audit (fixed table, see reviews/README.md);
+                         mark-audited refuses to move a baseline without one that names the new SHA
+  adopted_patterns[].tests  test anchors (verbatim test names, or eval:<scenario id>) that prove each
+                         adopted pattern still works; verify fails when an anchor no longer exists
 
 Usage:
   python tools/check_upstreams.py list
   python tools/check_upstreams.py check [--repo NAME] [--mock JSON] [--out FILE] [--json]
+  python tools/check_upstreams.py verify [--json]        offline: manifests, reviews and test anchors
   python tools/check_upstreams.py mark-audited --repo NAME --sha SHA [--tag TAG] [--note TEXT]
 
 Exit codes:
-  0  every checked upstream is up to date (or mark-audited succeeded)
-  1  a fetch failed and nothing else was found (transient; do not open an issue)
+  0  every checked upstream is up to date (or mark-audited / verify succeeded)
+  1  a fetch failed and nothing else was found (transient; do not open an issue); verify found errors
   2  at least one upstream has updates (brief emitted)
 """
 import argparse
 import glob
 import json
 import os
+import re
 import sys
 from types import SimpleNamespace
 
@@ -36,12 +38,14 @@ sys.path.insert(0, HERE)
 import check_ars_updates as cau  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
-ARS_MANIFEST = os.path.join(ROOT, "payload", "Meta", "upstream-ars.json")
 EXTRA_DIR = os.path.join(HERE, "upstreams")
+REVIEW_DIR = os.path.join(EXTRA_DIR, "reviews")
+TESTS_DIR = os.path.join(ROOT, "tests")
+VERDICTS = ("ADOPT", "ADAPT", "INSPIRE", "REJECT")
 
 
 def manifests():
-    out = {"ars": ARS_MANIFEST}
+    out = {}
     for p in sorted(glob.glob(os.path.join(EXTRA_DIR, "*.json"))):
         out[os.path.splitext(os.path.basename(p))[0]] = p
     return out
@@ -102,9 +106,99 @@ def cmd_check(a):
     return 1 if errors else 0
 
 
+def reviews_for(name, sha=None):
+    """Review files of one upstream; with sha, only those that name its first 8 characters."""
+    out = []
+    for p in sorted(glob.glob(os.path.join(REVIEW_DIR, name + "-*.md"))):
+        if re.fullmatch(re.escape(name) + r"-\d{4}-\d{2}-\d{2}\.md", os.path.basename(p)):
+            if sha is None or sha[:8].lower() in open(p, encoding="utf-8-sig").read().lower():
+                out.append(p)
+    return out
+
+
+def review_problems(path):
+    """A review must carry the evaluation table: at least one row whose verdict is ADOPT/ADAPT/INSPIRE/REJECT."""
+    text = open(path, encoding="utf-8-sig").read()
+    rows = [l for l in text.splitlines() if l.startswith("|") and not re.match(r"^\|\s*:?-", l)]
+    if not any(re.search(r"\|\s*(%s)\s*\|" % "|".join(VERDICTS), r) for r in rows):
+        return ["评估表里没有一行写明结论（%s）" % "/".join(VERDICTS)]
+    return []
+
+
 def cmd_mark(a):
     path = pick(a.repo)[a.repo]
+    found = reviews_for(a.repo, a.sha)
+    if not found:
+        sys.exit("没有找到 tools/upstreams/reviews/%s-<日期>.md（须含 %s）：先写本次评估记录（格式见 reviews/README.md），再前移基线。"
+                 % (a.repo, a.sha[:8]))
+    bad = review_problems(found[-1])
+    if bad:
+        sys.exit("%s：%s" % (os.path.relpath(found[-1], ROOT), "；".join(bad)))
     return cau.cmd_mark(SimpleNamespace(manifest=path, tag=a.tag, sha=a.sha, note=a.note))
+
+
+def test_corpus():
+    """Every test name source under tests/ as one string, plus the eval scenario ids."""
+    texts = []
+    for p in glob.glob(os.path.join(TESTS_DIR, "**", "*"), recursive=True):
+        if os.path.isfile(p) and p.endswith((".ps1", ".py", ".json")) and os.sep + "fixtures" + os.sep not in p:
+            texts.append(open(p, encoding="utf-8-sig", errors="replace").read())
+    sc = os.path.join(TESTS_DIR, "evals", "scenarios.json")
+    data = cau.load_json(sc) if os.path.isfile(sc) else []
+    ids = {s.get("id") for s in (data.get("scenarios", []) if isinstance(data, dict) else data)}
+    return "\n".join(texts), ids
+
+
+def cmd_verify(a):
+    """Offline consistency check of the evolution layer."""
+    corpus, scen = test_corpus()
+    errors, warnings, rows = [], [], {}
+    for name, path in manifests().items():
+        m = cau.load_json(path)
+        for k in ("repo", "license", "policy", "last_audited_sha"):
+            if not m.get(k):
+                errors.append("%s：清单缺少 %s" % (name, k))
+        stats = {"adopted": 0, "tested": 0, "untested": 0}
+        for p in m.get("adopted_patterns", []):
+            stats["adopted"] += 1
+            if not isinstance(p, dict) or not p.get("id"):
+                errors.append("%s：adopted_patterns 的条目须是带 id 的对象：%r" % (name, p))
+                continue
+            if "tests" not in p:
+                errors.append("%s/%s：没有 tests 字段（写测试锚点，或 tests: [] 加 untested 说明理由）" % (name, p["id"]))
+                continue
+            if not p["tests"]:
+                stats["untested"] += 1
+                if p.get("untested"):
+                    warnings.append("%s/%s：没有自动测试（%s）" % (name, p["id"], p["untested"]))
+                else:
+                    errors.append("%s/%s：tests 为空却没有 untested 理由" % (name, p["id"]))
+                continue
+            missing = [t for t in p["tests"]
+                       if not (t[5:] in scen if re.fullmatch(r"eval:[\w-]+", t) else t in corpus)]
+            if missing:
+                errors.append("%s/%s：测试锚点在 tests/ 里找不到：%s" % (name, p["id"], "；".join(missing)))
+            else:
+                stats["tested"] += 1
+        revs = reviews_for(name)
+        for r in revs:
+            errors += ["%s：%s" % (os.path.relpath(r, ROOT), x) for x in review_problems(r)]
+        if not reviews_for(name, m.get("last_audited_sha", "")):
+            warnings.append("%s：当前基线 %s 没有评估记录（早于评估记录制度的旧基线；下次审计补上）"
+                            % (name, m.get("last_audited_sha", "")[:8]))
+        rows[name] = dict(stats, reviews=len(revs))
+    if a.json:
+        print(json.dumps({"upstreams": rows, "errors": errors, "warnings": warnings}, ensure_ascii=False, indent=2))
+    else:
+        for name, s in rows.items():
+            print("%-22s 已采纳 %d（有测试 %d，无测试 %d），评估记录 %d 份"
+                  % (name, s["adopted"], s["tested"], s["untested"], s["reviews"]))
+        for w in warnings:
+            print("提示：" + w)
+        for e in errors:
+            print("错误：" + e)
+        print("verify：%s" % ("通过" if not errors else "%d 个错误" % len(errors)))
+    return 1 if errors else 0
 
 
 def main(argv=None):
@@ -118,6 +212,9 @@ def main(argv=None):
     pc.add_argument("--out", help="Write the combined Markdown brief to this path")
     pc.add_argument("--json", action="store_true")
     pc.set_defaults(f=cmd_check)
+    pv = sub.add_parser("verify")
+    pv.add_argument("--json", action="store_true")
+    pv.set_defaults(f=cmd_verify)
     pm = sub.add_parser("mark-audited")
     pm.add_argument("--repo", required=True)
     pm.add_argument("--sha", required=True)

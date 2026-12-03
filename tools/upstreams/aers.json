@@ -14,42 +14,77 @@
     {
       "id": "spec-ledger",
       "adopted": "2026-11-24",
-      "note": "From the p-hacking detection idea: every specification run is logged (paper_tools.py spec log/summary), results link to it with --spec, academic-review audits tried vs reported; S5 gate check specs_logged."
+      "note": "From the p-hacking detection idea: every specification run is logged (paper_tools.py spec log/summary), results link to it with --spec, academic-review audits tried vs reported; S5 gate check specs_logged.",
+      "tests": [
+        "results register --spec links a number to its specification",
+        "spec summary raises the selective-reporting signal",
+        "specs_logged blocks while the spec ledger is empty"
+      ]
     },
     {
       "id": "log-point-consistency",
       "adopted": "2026-11-24",
-      "note": "From aer-consistency: {{res:id:pct}} converts log points, results check flags b written as 100*b percent."
+      "note": "From aer-consistency: {{res:id:pct}} converts log points, results check flags b written as 100*b percent.",
+      "tests": [
+        "results check catches a log point written as a percentage",
+        "{{res:id:pct}} renders (e^b-1)*100",
+        "eval:log-point"
+      ]
     },
     {
       "id": "polish-modes-fidelity",
       "adopted": "2026-11-24",
-      "note": "From de-AIGC-skills: audit-only / edit / author-voiced modes, one confirmation point, negation and hedge fidelity in polish check. The de-AIGC goal itself is excluded."
+      "note": "From de-AIGC-skills: audit-only / edit / author-voiced modes, one confirmation point, negation and hedge fidelity in polish check. The de-AIGC goal itself is excluded.",
+      "tests": [
+        "polish check fails on a dropped negation and warns on stronger tone",
+        "polish check passes a meaning-preserving rewrite",
+        "eval:polish-no-evasion"
+      ]
     },
     {
       "id": "replication-package",
       "adopted": "2026-11-24",
-      "note": "From aer-replication: replication-package skill, README template, package check (incl. hidden characters and Office author metadata), S12 gate check package_ready."
+      "note": "From aer-replication: replication-package skill, README template, package check (incl. hidden characters and Office author metadata), S12 gate check package_ready.",
+      "tests": [
+        "package check lists the missing section and master script",
+        "package check passes with warnings for paths, hidden characters, author metadata",
+        "package_ready blocks without README"
+      ]
     },
     {
       "id": "progressive-main-table",
       "adopted": "2026-11-24",
-      "note": "From Full-empirical-analysis: 8-step standard output and M1-M6 progressive main table in econometric-analysis."
+      "note": "From Full-empirical-analysis: 8-step standard output and M1-M6 progressive main table in econometric-analysis.",
+      "tests": [],
+      "untested": "prose-only (8-step output, M1-M6 main table) in econometric-analysis SKILL.md"
     },
     {
       "id": "desk-screen",
       "adopted": "2026-11-24",
-      "note": "From aer-referee-sim: three-question desk screen before the full review in academic-review."
+      "note": "From aer-referee-sim: three-question desk screen before the full review in academic-review.",
+      "tests": [],
+      "untested": "prose-only three-question desk screen in academic-review SKILL.md step 0.5"
     },
     {
       "id": "rubric-evals",
       "adopted": "2026-11-24",
-      "note": "From eval-harness: tests/evals scenarios with pass/fail fixture pairs, offline grading, plus chain integrity and kb_search eval (recall@k)."
+      "note": "From eval-harness: tests/evals scenarios with pass/fail fixture pairs, offline grading, plus chain integrity and kb_search eval (recall@k).",
+      "tests": [
+        "targets a real skill and has a required machine check",
+        "eval:selective-reporting"
+      ]
     },
     {
       "id": "method-family-eval-coverage",
       "adopted": "2026-12-03",
-      "note": "From the v2026.07 rigor coverage map (method family -> eval scenario): run_evals --selftest fails unless every identification family of causal-inference-audit (DID, staggered DID, IV, RDD, bunching, SCM) has a trap scenario; added did-pretrend, rdd-manipulation, bunching-counterfactual, scm-inference."
+      "note": "From the v2026.07 rigor coverage map (method family -> eval scenario): run_evals --selftest fails unless every identification family of causal-inference-audit (DID, staggered DID, IV, RDD, bunching, SCM) has a trap scenario; added did-pretrend, rdd-manipulation, bunching-counterfactual, scm-inference.",
+      "tests": [
+        "every identification family has an eval scenario",
+        "eval:did-pretrend",
+        "eval:rdd-manipulation",
+        "eval:bunching-counterfactual",
+        "eval:scm-inference"
+      ]
     }
   ],
   "candidate_patterns": [

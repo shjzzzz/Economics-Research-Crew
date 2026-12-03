@@ -43,7 +43,7 @@ jobs:
             --description "Upstream changes to review for native adoption" 2>/dev/null || true
           # GitHub issue bodies are capped at 65536 characters
           head -c 60000 upstream-brief.md > body.md
-          printf '\n\n---\nAdoption is a reviewed native rewrite. After reviewing, run: python tools/check_upstreams.py mark-audited --repo NAME --sha SHA [--tag TAG]\n' >> body.md
+          printf '\n\n---\nAdoption is a reviewed native rewrite. After reviewing, write tools/upstreams/reviews/NAME-YYYY-MM-DD.md (format: tools/upstreams/reviews/README.md), link each adopted pattern to its tests, then run: python tools/check_upstreams.py verify and python tools/check_upstreams.py mark-audited --repo NAME --sha SHA [--tag TAG]\n' >> body.md
           existing=$(gh issue list --label upstream-update --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body-file body.md

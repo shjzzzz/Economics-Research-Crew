@@ -14,12 +14,19 @@
     {
       "id": "soft-gate-override-audit",
       "adopted": "2026-11-23",
-      "note": "ERC already had researcher gates with --force and a required note; added the waived conditions (unmet) to the run ledger and a wiki_lint warning when more than 30% of the last 10 gate passes were forced. Native rewrite, report-only."
+      "note": "ERC already had researcher gates with --force and a required note; added the waived conditions (unmet) to the run ledger and a wiki_lint warning when more than 30% of the last 10 gate passes were forced. Native rewrite, report-only.",
+      "tests": [
+        "forced gate pass records the waived conditions (unmet) in the ledger",
+        "wiki_lint warns when more than 30% of the last 10 gate passes were forced"
+      ]
     },
     {
       "id": "focus-driven-ingest",
       "adopted": "2026-11-23",
-      "note": "ingest-source reads a source under an explicit focus (project research question by default) and appends a per-focus section on re-ingestion instead of creating a duplicate card; focus is optional so existing cards stay valid."
+      "note": "ingest-source reads a source under an explicit focus (project research question by default) and appends a per-focus section on re-ingestion instead of creating a duplicate card; focus is optional so existing cards stay valid.",
+      "tests": [
+        "ingest-source supports per-focus (re-)ingestion"
+      ]
     }
   ],
   "candidate_patterns": [

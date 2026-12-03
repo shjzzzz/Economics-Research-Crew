@@ -14,7 +14,12 @@
     {
       "id": "autorater-checks",
       "adopted": "2026-11-23",
-      "note": "native rewrite, report-first"
+      "note": "native rewrite, report-first",
+      "tests": [
+        "validate_paper warns on unknown citation key in a draft",
+        "unknown result id is an error; bare statistics warned",
+        "report --json outputs claims_defined and claims_covered"
+      ]
     }
   ],
   "candidate_patterns": [

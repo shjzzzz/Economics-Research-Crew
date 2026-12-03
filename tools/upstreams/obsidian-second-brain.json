@@ -14,27 +14,44 @@
     {
       "id": "freshness-policy",
       "adopted": "2026-11-23",
-      "note": "native rewrite, report-first"
+      "note": "native rewrite, report-first",
+      "tests": [
+        "stale evidence page gets one freshness warning"
+      ]
     },
     {
       "id": "retrieval-eval",
       "adopted": "2026-11-23",
-      "note": "native rewrite, report-first"
+      "note": "native rewrite, report-first",
+      "tests": [
+        "eval: recall@5 = 2/3 and the miss is listed"
+      ]
     },
     {
       "id": "supersession-rerank",
       "adopted": "2026-12-03",
-      "note": "native rewrite (#417 idea): kb_search moves superseded_by/supersedes/status-stale pages and retracted or expired fact lines after current hits, labelled stale"
+      "note": "native rewrite (#417 idea): kb_search moves superseded_by/supersedes/status-stale pages and retracted or expired fact lines after current hits, labelled stale",
+      "tests": [
+        "superseded_by page ranks after its replacement with a stale reason",
+        "a page listed under supersedes: is demoted",
+        "chunk whose fact lines are past valid_to is marked stale"
+      ]
     },
     {
       "id": "hop-retrieval-cases",
       "adopted": "2026-12-03",
-      "note": "native rewrite (#440 idea): kb_search eval scores hop:true cases apart, plain vs --expand-links 1"
+      "note": "native rewrite (#440 idea): kb_search eval scores hop:true cases apart, plain vs --expand-links 1",
+      "tests": [
+        "eval scores hop cases apart, with and without link expansion"
+      ]
     },
     {
       "id": "frontmatter-trailing-comment",
       "adopted": "2026-12-03",
-      "note": "own bug found while checking #420/#423: wiki_lint.parse_frontmatter kept ' # comment' in unquoted values"
+      "note": "own bug found while checking #420/#423: wiki_lint.parse_frontmatter kept ' # comment' in unquoted values",
+      "tests": [
+        "frontmatter: a trailing ' # comment' is not part of the value"
+      ]
     }
   ],
   "candidate_patterns": [

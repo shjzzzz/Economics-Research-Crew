@@ -2,7 +2,7 @@
 """Adaptive upstream update tracker (ARS by default; any manifest-driven upstream via --manifest).
 
 Pure standard library, zero LLM quota. Fetches ARS releases and commits since the
-last audited baseline in a manifest (default payload/Meta/upstream-ars.json), classifies relevant changes
+last audited baseline in a manifest (default tools/upstreams/ars.json), classifies relevant changes
 onto Economics Research Crew (ERC) modules, filters explicitly excluded areas, and
 emits a structured native-adoption brief (design patterns only, never copies upstream code).
 See check_upstreams.py for the multi-upstream entry point.
@@ -23,7 +23,7 @@ import sys
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_MANIFEST = os.path.join(ROOT, "payload", "Meta", "upstream-ars.json")
+DEFAULT_MANIFEST = os.path.join(ROOT, "tools", "upstreams", "ars.json")
 
 
 def load_json(path):

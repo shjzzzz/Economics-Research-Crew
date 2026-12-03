@@ -8,25 +8,117 @@
   "last_audited_sha": "97ae9e79",
   "last_audited_date": "2026-12-03",
   "adopted_patterns": [
-    "socratic-non-generation-guardrail",
-    "devils-advocate-concession-threshold",
-    "frame-lock-check",
-    "l3-citation-locator-and-claim-alignment",
-    "data-access-level-isolation",
-    "7-mode-ai-failure-gate",
-    "style-calibration-and-ai-tells-check",
-    "rr-rebuttal-traceability-matrix",
-    "reviewer-quote-and-suggested-reference-verification",
-    "literature-date-cutoff-and-distributional-stakeholder-check",
-    "unsupported-core-premise-and-advisory-watchlist",
-    "evidence-first-review-and-no-unconfirmed-venue",
-    "honest-null-for-repro-source",
-    "author-language-revision-brief",
-    "exact-normalized-title-and-first-author-match",
-    "resolver-unavailable-is-not-a-miss",
-    "retraction-status-with-disputed-ordering",
-    "citation-recheck-after-revision",
-    "claim-premise-decomposition"
+    {
+      "id": "socratic-non-generation-guardrail",
+      "tests": [],
+      "untested": "prose-only rule in research-question/theory-modeling SKILL.md and literature-agent.md"
+    },
+    {
+      "id": "devils-advocate-concession-threshold",
+      "tests": [],
+      "untested": "prose-only rule in academic-review SKILL.md, academic-reviewer.md, paper-refine SKILL.md"
+    },
+    {
+      "id": "frame-lock-check",
+      "tests": [],
+      "untested": "prose-only in academic-review SKILL.md, academic-reviewer.md, research-standards.md and S6 gate wording"
+    },
+    {
+      "id": "l3-citation-locator-and-claim-alignment",
+      "tests": [
+        "cite add accepts --locator and --claim-scope",
+        "claim check --strict passes with locator and aligned causal wording",
+        "claim check --strict flags causal verb overstatement against outline"
+      ]
+    },
+    {
+      "id": "data-access-level-isolation",
+      "tests": [],
+      "untested": "prose-only data_access_level declarations in ECONOMICS-RESEARCH.md"
+    },
+    {
+      "id": "7-mode-ai-failure-gate",
+      "tests": [],
+      "untested": "prose-only (research-standards.md section 5, academic-review, S6/S12 gate text)"
+    },
+    {
+      "id": "style-calibration-and-ai-tells-check",
+      "tests": [
+        "polish scan flags a formulaic opener and an over-claiming verb"
+      ]
+    },
+    {
+      "id": "rr-rebuttal-traceability-matrix",
+      "tests": [],
+      "untested": "template and paper-refine SKILL.md prose only"
+    },
+    {
+      "id": "reviewer-quote-and-suggested-reference-verification",
+      "tests": [
+        "review verify catches misquoted passage and hallucinated suggested reference"
+      ]
+    },
+    {
+      "id": "literature-date-cutoff-and-distributional-stakeholder-check",
+      "tests": [],
+      "untested": "prose-only in academic-review SKILL.md / academic-reviewer.md"
+    },
+    {
+      "id": "unsupported-core-premise-and-advisory-watchlist",
+      "tests": [],
+      "untested": "prose-only in academic-review SKILL.md / academic-reviewer.md"
+    },
+    {
+      "id": "evidence-first-review-and-no-unconfirmed-venue",
+      "tests": [],
+      "untested": "prose-only in academic-review SKILL.md and writing skills"
+    },
+    {
+      "id": "honest-null-for-repro-source",
+      "tests": [
+        "results register accepts --no-source-reason honest null",
+        "results register rejects --source + --no-source-reason together"
+      ]
+    },
+    {
+      "id": "author-language-revision-brief",
+      "tests": [],
+      "untested": "prose-only rule in paper-refine SKILL.md"
+    },
+    {
+      "id": "exact-normalized-title-and-first-author-match",
+      "tests": [
+        "cite add: a similar but different title is not verified (exact normalized title)",
+        "cite add: different first author is not verified",
+        "cite add: typeset dash and ASCII hyphen compare equal"
+      ]
+    },
+    {
+      "id": "resolver-unavailable-is-not-a-miss",
+      "tests": [
+        "cite add: Crossref unavailable is reported as unavailable, not as a missing work"
+      ]
+    },
+    {
+      "id": "retraction-status-with-disputed-ordering",
+      "tests": [
+        "cite check: retracted key is an error; year-only vs day notice is disputed (warning)",
+        "--strict turns a disputed retraction into an error",
+        "researcher confirm acknowledges citing a retracted work"
+      ]
+    },
+    {
+      "id": "citation-recheck-after-revision",
+      "tests": [
+        "refine record refuses a version that adds an unverified citation",
+        "refine status warns when final.md citations differ from the adopted version"
+      ]
+    },
+    {
+      "id": "claim-premise-decomposition",
+      "tests": [],
+      "untested": "prose-only premise-check mode in query-wiki SKILL.md section 4c"
+    }
   ],
   "capability_map": [
     {
