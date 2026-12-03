@@ -188,6 +188,14 @@ $cq5 = ([IO.File]::ReadAllText((Join-Path $vq "CLAUDE.md"), $enc) -replace [rege
 $incP = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 $incQ = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 Ok ($cp5 -ceq $cq5 -and $cp5 -match "本地规则 P1" -and $incP -eq 1 -and $incQ -eq 1) "PS and Python -Update agree (merged CLAUDE.md, incoming/ for edited template)"
+# research domain written in CLAUDE.md and synced to AGENTS.md survives -Update -Platform all (AGENTS block stays in sync)
+$va = New-Vault; Run-Install $va @("-Platform","all") | Out-Null
+$ca = Join-Path $va "CLAUDE.md"
+[IO.File]::WriteAllText($ca, ([IO.File]::ReadAllText($ca, $enc) -replace '(?s)(<!-- ERC:DOMAIN:BEGIN[^\n]*\n).*?(<!-- ERC:DOMAIN:END -->)', ('$1' + "## 研究方向`n我的研究方向 DOM2`n" + '$2')), $enc)
+& $shell -NoProfile -File (Join-Path $pkg "Sync-AgentsMd.ps1") -VaultPath $va *> $null
+Run-Install $va @("-Platform","all","-Update") | Out-Null
+& $shell -NoProfile -File (Join-Path $pkg "Sync-AgentsMd.ps1") -VaultPath $va -Check *> $null; $rcSyncA = $LASTEXITCODE
+Ok ($rcSyncA -eq 0 -and ([IO.File]::ReadAllText((Join-Path $va "AGENTS.md"), $enc)) -match "DOM2" -and ([IO.File]::ReadAllText($ca, $enc)) -match "DOM2") "research domain survives -Update in both CLAUDE.md and the AGENTS.md block (still in sync)"
 $domP = Get-BlockText $cp5
 Ok ($domP -match "我的研究方向 DOM1" -and ([regex]::Matches($cp5, "DOM1")).Count -eq 1 -and $cp5.IndexOf("DOM1") -lt $cp5.IndexOf("## 一、")) "research domain block keeps the vault's text in place on -Update (PS and Python), not moved to the local section"
 # the same release is offered in incoming/ once: a second -Update with no payload change adds nothing

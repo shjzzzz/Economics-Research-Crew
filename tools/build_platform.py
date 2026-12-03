@@ -263,8 +263,9 @@ def merge_agents_md(target, block_file, update):
         print("appended")
         return "appended"
     i, end = block_span(cur)
-    # the vault map inside the block is per-vault content, not part of the release: keep the installed one
+    # the vault map and the research domain inside the block are per-vault content, not part of the release: keep the installed ones
     block = _with_map(block, _map_body(cur[i:end]))
+    block = _with_block(block, _block_body(cur[i:end], DOMAIN_BEGIN, DOMAIN_END), DOMAIN_BEGIN, DOMAIN_END)
     if cur[i:end] + "\n" == block:
         print("unchanged")
         return "unchanged"
