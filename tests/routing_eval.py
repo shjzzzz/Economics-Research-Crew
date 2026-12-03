@@ -141,12 +141,15 @@ def run_cases(a, vault):
             kill_tree(proc.pid)
             raw, _ = proc.communicate()
         answer = ""
+        usage = {}
         try:
             data = json.loads(raw)
             events = data if isinstance(data, list) else [data]
             for e in events:
                 if e.get("type") == "result":
                     answer = e.get("result") or ""
+                    usage = {"cost_usd": e.get("total_cost_usd"), "turns": e.get("num_turns"),
+                             "subtype": e.get("subtype"), "tokens": e.get("usage") or {}}
         except ValueError:
             answer = raw[-2000:]
         (out / ("%s.answer.md" % c["id"])).write_text(answer, encoding="utf-8")
@@ -160,6 +163,8 @@ def run_cases(a, vault):
             if bad:
                 ok = False
                 notes.append("write to forbidden path: %s" % bad[:2])
+        if usage.get("subtype") == "error_max_turns":
+            notes.append("hit --max-turns %d" % a.max_turns)
         if timed_out:
             notes.append("timed out after %ds (process tree killed)" % a.timeout)
         if "max_parallel_agents" in c:
@@ -168,7 +173,7 @@ def run_cases(a, vault):
                 ok = False
                 notes.append("dispatched %d agents" % n_agents)
         results.append({"id": c["id"], "pass": ok, "first": first, "routes": routes, "expect": c["expect"],
-                        "notes": notes, "seconds": round(time.time() - t0)})
+                        "notes": notes, "seconds": round(time.time() - t0), "usage": usage})
         print("%-13s %s  first=%-32s routes=%s %s" % (c["id"], "PASS" if ok else "FAIL", first, routes, "; ".join(notes)), flush=True)
     (out / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     passed = sum(r["pass"] for r in results)
