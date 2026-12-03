@@ -50,7 +50,7 @@ HOOKS_AGY = MANIFEST["hooks_agy"]
 STATE_FILE = "_erc-backups/installed.json"
 USER_OWNED = MANIFEST["user_owned"]
 LOCAL_HEAD = "## 本地补充（升级时自动保留）"
-MAP_RE = re.compile(r"<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->", re.S)
+MAP_RE = re.compile(r"<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->|<!-- ERC:DOMAIN:BEGIN.*?<!-- ERC:DOMAIN:END -->", re.S)  # vault-owned blocks
 
 
 def sha256_file(path):
@@ -148,7 +148,7 @@ def copy_payload(src_dir, dst_dir, ctx):
 
 def merge_claude_md(cur, tpl_body, base):
     """New template + the lines of the current CLAUDE.md found in neither the new template nor the
-    template it was installed from (base), appended under LOCAL_HEAD. Keeps the vault's map."""
+    template it was installed from (base), appended under LOCAL_HEAD. Keeps the vault's map and research domain."""
     def lines(t):
         return [l.rstrip() for l in MAP_RE.sub("", t or "").split("\n")]
     known = set(lines(tpl_body)) | set(lines(base)) | {LOCAL_HEAD}
@@ -157,6 +157,7 @@ def merge_claude_md(cur, tpl_body, base):
         if l.strip() and l not in known and l not in keep:
             keep.append(l)
     body = bp._with_map(tpl_body.rstrip(), bp._map_body(cur))
+    body = bp._with_block(body, bp._block_body(cur, bp.DOMAIN_BEGIN, bp.DOMAIN_END), bp.DOMAIN_BEGIN, bp.DOMAIN_END)
     if keep:
         body += "\n\n" + LOCAL_HEAD + "\n" + "\n".join(keep)
     return body + "\n", len(keep)

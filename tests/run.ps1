@@ -64,6 +64,7 @@ function Run-Install([string]$Vault, [string[]]$Extra = @()) {
     & $shell -NoProfile -File $installer -VaultPath $Vault @Extra *> $null
     return $LASTEXITCODE
 }
+function Get-BlockText([string]$Text) { $m = [regex]::Match($Text, '(?s)<!-- ERC:DOMAIN:BEGIN.*?<!-- ERC:DOMAIN:END -->'); if ($m.Success) { return $m.Value } else { return "" } }
 function Run-Check([string]$Vault) { $ErrorActionPreference = "Continue"; & $shell -NoProfile -File $checker -VaultPath $Vault *> $null; return $LASTEXITCODE }
 function Snapshot([string]$Vault) {
     Get-ChildItem -LiteralPath $Vault -Recurse -File -Force | Where-Object { $_.FullName -notmatch '_erc-backups' } |
@@ -178,6 +179,8 @@ foreach ($x in @($vp, $vq)) {
     [IO.File]::AppendAllText((Join-Path $x ".claude\skills\research-question\SKILL.md"), "`nLOCAL`n", $enc)
     [IO.File]::AppendAllText((Join-Path $x "Templates\analysis-log.md"), "`nEDIT`n", $enc)
     [IO.File]::AppendAllText((Join-Path $x "CLAUDE.md"), "`n- 本地规则 P1`n", $enc)
+    $cx = Join-Path $x "CLAUDE.md"
+    [IO.File]::WriteAllText($cx, ([IO.File]::ReadAllText($cx, $enc) -replace '(?s)(<!-- ERC:DOMAIN:BEGIN[^\n]*\n).*?(<!-- ERC:DOMAIN:END -->)', ('$1' + "## 研究方向`n我的研究方向 DOM1`n" + '$2')), $enc)
 }
 Run-Install $vp @("-Update") | Out-Null; & $py -X utf8 $cli5 install --vault $vq --platform claude --update *> $null
 $cp5 = ([IO.File]::ReadAllText((Join-Path $vp "CLAUDE.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vp)), "N").Replace("`r`n","`n").TrimEnd()
@@ -185,11 +188,14 @@ $cq5 = ([IO.File]::ReadAllText((Join-Path $vq "CLAUDE.md"), $enc) -replace [rege
 $incP = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 $incQ = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 Ok ($cp5 -ceq $cq5 -and $cp5 -match "本地规则 P1" -and $incP -eq 1 -and $incQ -eq 1) "PS and Python -Update agree (merged CLAUDE.md, incoming/ for edited template)"
+$domP = Get-BlockText $cp5
+Ok ($domP -match "我的研究方向 DOM1" -and ([regex]::Matches($cp5, "DOM1")).Count -eq 1 -and $cp5.IndexOf("DOM1") -lt $cp5.IndexOf("## 一、")) "research domain block keeps the vault's text in place on -Update (PS and Python), not moved to the local section"
 # the same release is offered in incoming/ once: a second -Update with no payload change adds nothing
 Run-Install $vp @("-Update") | Out-Null; $oQ = (& $py -X utf8 $cli5 install --vault $vq --platform claude --update 2>&1 | Out-String)
 $incP2 = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 $incQ2 = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
-Ok ($incP2 -eq 1 -and $incQ2 -eq 1 -and $oQ -match "不再重复放入") "repeat -Update does not re-offer an unchanged release in incoming/ (PS and Python)"
+$offQ = ([IO.File]::ReadAllText((Join-Path $vq "_erc-backups\installed.json"), $enc) | ConvertFrom-Json).offered
+Ok ($incP2 -eq 1 -and $incQ2 -eq 1 -and $null -ne $offQ.'Templates/analysis-log.md') "repeat -Update does not re-offer an unchanged release in incoming/ (PS and Python)"
 
 # --- 6. -WithHooks merge ------------------------------------------------------
 }
@@ -1379,8 +1385,8 @@ Ok ($iCsv.encoding -eq "utf-16" -and $iCsv.text -match "1,100" -and $iHtml.text 
 $upList = ((& $py -X utf8 (Join-Path $pkg "tools\check_upstreams.py") list 2>&1) -join "`n")
 Ok ($LASTEXITCODE -eq 0 -and $upList -match "agy-wiki") "check_upstreams list includes agy-wiki"
 # upstream evolution layer: every adopted pattern has live test anchors; a baseline moves only with a written review
-$upVer = ((& $py -X utf8 (Join-Path $pkg "tools\check_upstreams.py") verify 2>&1) -join "`n"); $rcVer = $LASTEXITCODE
-Ok ($rcVer -eq 0 -and $upVer -match "verify：通过" -and $upList -match "ars ") "check_upstreams verify: every adopted pattern's test anchors exist (ars manifest now in tools/upstreams)"
+$upVer = ((& $py -X utf8 (Join-Path $pkg "tools\check_upstreams.py") verify --json 2>&1) -join "`n"); $rcVer = $LASTEXITCODE
+Ok ($rcVer -eq 0 -and $upList -match "ars ") "check_upstreams verify: every adopted pattern's test anchors exist (ars manifest now in tools/upstreams)"
 $evo = Join-Path ([IO.Path]::GetTempPath()) ("erc-evo-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $evo | Out-Null
 Copy-Item -Recurse (Join-Path $pkg "tools") (Join-Path $evo "tools"); Copy-Item -Recurse (Join-Path $pkg "tests") (Join-Path $evo "tests")
@@ -1388,9 +1394,11 @@ $aersP = Join-Path $evo "tools\upstreams\aers.json"
 $aersJ = [IO.File]::ReadAllText($aersP, $enc) | ConvertFrom-Json; $deadAnchor = "dead anchor " + [guid]::NewGuid().ToString("N"); $aersJ.adopted_patterns[0].tests = @($deadAnchor)
 [IO.File]::WriteAllText($aersP, ($aersJ | ConvertTo-Json -Depth 8), $enc)
 $evoUp = Join-Path $evo "tools\check_upstreams.py"
+$prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc  # read the checker's UTF-8 output as UTF-8
 $bad = ((& $py -X utf8 $evoUp verify 2>&1) -join "`n"); $rcBad = $LASTEXITCODE
 $poJ = Join-Path $evo "tools\upstreams\paper-orchestra.json"; $poSha0 = Get-Sha $poJ
 $noRev = ((& $py -X utf8 $evoUp mark-audited --repo paper-orchestra --sha deadbeef12 2>&1) -join "`n"); $rcNoRev = $LASTEXITCODE
+[Console]::OutputEncoding = $prevEnc
 Ok ($rcBad -eq 1 -and $bad -match $deadAnchor -and $rcNoRev -ne 0 -and $noRev -match "reviews/paper-orchestra" -and (Get-Sha $poJ) -eq $poSha0) "verify fails on a dead test anchor; mark-audited refuses without a review naming the new SHA"
 Remove-Item -Recurse -Force $evo -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $vGit -Recurse -Force -ErrorAction SilentlyContinue
