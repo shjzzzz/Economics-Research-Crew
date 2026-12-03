@@ -571,6 +571,29 @@ Ok ((PT @("cite","add","--key","law1","--title","某通知","--type","legal","--
 Ok ((PT @("cite","add","--key","off1","--title","Example Study of Tax Salience","--offline")) -match "unverified") "--offline never queries Crossref"
 Ok ((PT @("cite","confirm","--key","zh1")) -match "rc=1") "confirm without --note refused"
 Ok ((PT @("cite","confirm","--key","zh1","--note","已在知网核对原文")) -match "已由研究者确认") "researcher confirm works with note"
+# ARS v3.24.5 patterns (native rewrite): exact normalized title + first author, unavailable vs miss, retraction status
+$mockA = Join-Path $v12 "crossref-mock-ars.json"
+$mockAObj = [ordered]@{ "title:tax salience evidence from india" = @(@{doi="10.9/china"; title="Tax Salience: Evidence from China"; year=2012; venue="J"; authors=@("B. Writer")});
+    "title:tax salience and filing" = @(@{doi="10.9/dash"; title="Tax$([char]0x2013)Salience and Filing"; year=2015; venue="J"; authors=@("C. Filer")});
+    "title:example study of tax salience" = @(@{doi="10.9999/example.001"; title="Example Study of Tax Salience"; year=2009; venue="Example Journal"; authors=@("A. Author")});
+    "title:offline paper" = $null;
+    "doi:10.9/retracted" = @(@{doi="10.9/retracted"; title="Retracted Tax Study"; year=2018; venue="J"; authors=@("D. Gone"); updates=@(@{type="retraction"; doi="10.9/notice"; date=@(2020,5,1)})});
+    "doi:10.9/disputed" = @(@{doi="10.9/disputed"; title="Disputed Tax Study"; year=2018; venue="J"; authors=@("E. Maybe"); updates=@(@{type="retraction"; doi="10.9/n1"; date=@(2021)}, @{type="reinstatement"; doi="10.9/n2"; date=@(2021,6,1)})}) }
+[IO.File]::WriteAllText($mockA, ($mockAObj | ConvertTo-Json -Depth 8), $enc)
+function PTA([string[]]$A) { $ErrorActionPreference = "Continue"; $env:ERC_CROSSREF_MOCK = $mockA; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+    try { $o = ((& $py -X utf8 $pt --vault $v12 @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev; Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue } }
+$o = PTA @("cite","add","--key","india1","--title","Tax Salience: Evidence from India","--year","2012"); Ok ($o -match "unverified" -and $o -match "标题不完全一致") "cite add: a similar but different title is not verified (exact normalized title)"
+Ok ((PTA @("cite","add","--key","dash1","--title","Tax-Salience and Filing","--year","2015")) -match "dash1 -> verified") "cite add: typeset dash and ASCII hyphen compare equal"
+$o = PTA @("cite","add","--key","au2","--title","Example Study of Tax Salience","--year","2009","--authors","Z. Other"); Ok ($o -match "unverified" -and $o -match "第一作者") "cite add: different first author is not verified"
+$o = PTA @("cite","add","--key","down1","--title","Offline Paper","--year","2010"); Ok ($o -match "unverified" -and $o -match "暂不可用") "cite add: Crossref unavailable is reported as unavailable, not as a missing work"
+Ok ((PTA @("cite","add","--key","rt1","--title","Retracted Tax Study","--year","2018","--doi","10.9/retracted")) -match "rt1 -> verified") "cite add: retracted work still verifies as existing"
+$null = PTA @("cite","add","--key","dp1","--title","Disputed Tax Study","--year","2018","--doi","10.9/disputed")
+$rtDraft = Join-Path $v12 "rt-draft.md"; [IO.File]::WriteAllText($rtDraft, "见 [@rt1]。另见 [@dp1]。`n", $enc)
+$o = PTA @("cite","check",$rtDraft); Ok ($o -match "rc=1" -and $o -match "rt1 已被撤稿（2020-05-01）" -and $o -match "dp1 撤稿与恢复通知的先后无法确定") "cite check: retracted key is an error; year-only vs day notice is disputed (warning)"
+Ok ((PTA @("cite","retraction","--key","rt1")) -match "rt1\s+retracted") "cite retraction re-checks a DOI"
+$null = PTA @("cite","confirm","--key","rt1","--note","讨论该撤稿文献本身")
+$o = PTA @("cite","check",$rtDraft); Ok ($o -match "rc=0" -and $o -notmatch "rt1 已被撤稿") "researcher confirm acknowledges citing a retracted work"
+$o = PTA @("cite","check",$rtDraft,"--strict"); Ok ($o -match "rc=1" -and $o -match "dp1") "--strict turns a disputed retraction into an error"
 $res = Join-Path $v12 "06-Data\processed\t.csv"
 New-Item -ItemType Directory -Force (Split-Path $res) | Out-Null
 [IO.File]::WriteAllText($res, "row,coef`nDID,-0.12345`n", $enc)
@@ -655,6 +678,11 @@ $o = PT @("--project","demo2","refine","record","--version","v1","--carried-fata
 Ok ($o -match "v1：revert") "Fatal down but Major up -> revert"
 $o = PT @("--project","demo2","refine","record","--version","v2","--carried-fatal","2","--carried-major","1","--scores","a=5")
 Ok ($o -match "v2：revert" -and $o -match "评分维度不一致") "missing score dimension -> revert (cannot compare)"
+[IO.File]::WriteAllText((Join-Path $dr2 "versions\v3.md"), "新增引用 [@nobody2000]`n", $enc)
+$o = PT @("--project","demo2","refine","record","--version","v3","--carried-fatal","1","--carried-major","1","--scores","a=5,b=5")
+Ok ($o -match "rc=1" -and $o -match "新增的引文没有通过核验" -and $o -match "nobody2000") "refine record refuses a version that adds an unverified citation"
+[IO.File]::WriteAllText((Join-Path $dr2 "final.md"), "终稿引用 [@author2009]`n", $enc)
+Ok ((PT @("--project","demo2","refine","status")) -match "没有经过复评") "refine status warns when final.md citations differ from the adopted version"
 # ARS-inspired L3 claim-source alignment & locator anchors
 Ok ((PT @("cite","add","--key","loc1","--title","Tax Salience","--locator","p.112, Table 3","--claim-scope","US state panel","--offline")) -match "unverified") "cite add accepts --locator and --claim-scope"
 $o_claim = PT @("claim","check",$d1)

@@ -24,6 +24,7 @@ task_type: open-ended
    - 通过修改正文直接化解弱点，保留评审认可的“优点”段落；遵守 `Meta/style-guide.md` 避免引入 AI 套话。
    - 表或图更新后，按 `/paper-draft`“表图与正文数字同源”重新 `results import` → `render` → `check`，并复核解释该表图的句子方向、显著性措辞是否仍成立。
    - 严守受限输入：数字仍只用 `{{res:id}}`，引用只用 `[@key]`，**不得擅自补分析或改数据**。
+   - 本轮新增的引文须先 `cite add`/`cite verify` 核验通过，否则 `refine record` 拒绝登记；增删的引文会记入 `reviews.json`。采用版复制为 `final.md` 后若再改引文，`refine status` 会提示“没有经过复评”，终检前须重跑 `cite check --strict`。
    - 评审要求的**新实验/新稳健性/新基线**：绝不忽略，也不自行跑回归，逐条写入 `Meta/review-queue.md`（标“需要新分析，待研究者决定”）。
    - 每轮写 `paper/worklog-vN.md`：逐条记录回应了哪些编号问题、具体修改位置与未处理原因。
 4. **按基线清单复评与机械判优**：
@@ -42,7 +43,7 @@ task_type: open-ended
 1. 向研究者提交**简洁中文修改简报**（不含内部机读标签，逐条映射全部 Fatal/Major 到具体修改动作或待决项）以及：精修版本轨迹、当前采用版、剩余 Fatal/Major、`Advisory/Watchlist` 提示、`review verify` 结果及转入 `Meta/review-queue.md` 的“需新分析”清单。
 2. **内容定稿后，可选调用 `/paper-polish`** 做纯语言精修：必须通过 `polish check`（引文、`{{res}}`、主张标注、问答标记、数字全不变）并经研究者认可。
 3. 研究者确认采用版后，复制为 `paper/final.md`（需要 Word 稿时：先 `paper_tools.py results render paper/final.md` 填入数字（默认写到 `_erc-tmp/final.rendered.md`），再 `pandoc _erc-tmp/final.rendered.md -o paper/final.docx`，期刊有模板加 `--reference-doc <模板.docx>`；随后 `officecli validate paper/final.docx` 与 `officecli view paper/final.docx issues` 检查，格式微调一律用 `officecli set`，不用 python-docx 或手改 XML；Word 稿只是导出物，改内容回到 `final.md` 重新导出；导出完删掉 `_erc-tmp/`）；运行 `orchestrator.py artifact paper/reviews.json paper/final.md` 与 `verify`，等研究者表态再 `gate`。
-4. **S12 终检准备**：运行 `cite check --strict`、`results check`、`claim check --strict`、`questions`，清零 7 类 AI 失效模式，依据 `orchestrator.py log` 与 `Meta/run-ledger.jsonl` 起草 `paper/ai-disclosure.md` 交研究者审定；结项后经研究者同意将“主张—证据对照”回流为 `08-Research-Notes/` 的 `type: synthesis` 页并刷新双地图。
+4. **S12 终检准备**：先运行 `cite retraction`（按 DOI 重查撤稿、恢复与关注声明；已撤稿文献在 `cite check` 中报错，确需引用由研究者 `cite confirm` 说明），再运行 `cite check --strict`、`results check`、`claim check --strict`、`questions`，清零 7 类 AI 失效模式，依据 `orchestrator.py log` 与 `Meta/run-ledger.jsonl` 起草 `paper/ai-disclosure.md` 交研究者审定；结项后经研究者同意将“主张—证据对照”回流为 `08-Research-Notes/` 的 `type: synthesis` 页并刷新双地图。
 
 ## 5. 硬性禁止
 禁止为拉高评分而弱化或删除真实的识别局限；禁止把“需新分析”悄悄当作已完成；禁止修改已登记结果数值；禁止替研究者接受或拒绝审稿意见（A3）。

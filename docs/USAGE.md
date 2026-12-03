@@ -123,7 +123,8 @@ claude
 3. **引文管理（S9）**：
    - 从知识库文献卡直接桥接：`paper_tools.py cite from-note 03-Literature/<卡片>.md`；
    - 手动新增：`paper_tools.py cite add --key k --title "…" --year Y --locator "p.12, Table 2" --claim-scope "…" [--doi D | --type chinese | --type legal --doc-no … --effective …]`；
-   - 人工确认：`paper_tools.py cite confirm --key k --note "…"`（只能由研究者自己执行）；导出 BibTeX：`cite bib -o paper/citations.bib`。
+   - 核验规则：标题规范化后须完全一致，并核对第一作者姓氏与年份；Crossref 不可用时注明“暂不可用”而不判为不存在；`cite retraction` 按 DOI 重查撤稿（撤稿与恢复先后无法确定时记为 disputed），已撤稿文献在 `cite check` 中报错。
+   - 人工确认：`paper_tools.py cite confirm --key k --note "…"`（只能由研究者自己执行；也用于说明为何仍引用已撤稿文献）；导出 BibTeX：`cite bib -o paper/citations.bib`。
    - 随机抽查（S9、S12）：`cite sample --n 3`、`results sample --n 2`，打印 seed 可复现，研究者对照原文核对。
    - **EndNote / Zotero 互通**（引文表仍是唯一依据，导入条目一律 `unverified`，中文条目为 `manual`）：
      - 导入：EndNote 选 *Reference Manager (RIS)* 或 BibTeX 导出，Zotero 选 RIS / BibTeX / CSL JSON 导出，然后 `paper_tools.py cite import 文件 [--dry-run] [--attach] [--pdf-dir DIR]`；同一 DOI 或同标题同年份自动跳过重复，`--replace` 才覆盖；GBK 编码的导出文件自动识别。

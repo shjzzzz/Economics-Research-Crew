@@ -9,6 +9,9 @@ cite keys that exist in a verified citation table, and every number must trace t
   cite from-note NOTE.md... [--offline] [--replace]
                                               bridge 03-Literature/*.md frontmatter into citation-map.json
   cite verify [--key K | --all] [--offline]   re-check unverified/mismatch entries against Crossref
+  cite retraction [--key K]                   re-ask Crossref whether works with a DOI were retracted / reinstated /
+                                              flagged since they were added; a retracted key is an error in cite check
+                                              until the researcher confirms it with a note
   cite confirm --key K --note TEXT            the researcher confirms a source by hand (asks for permission)
   cite check DRAFT.md...                      unknown keys (error), unverified keys (warning), unused entries
   cite bib [-o refs.bib]                      BibTeX of the table
@@ -71,6 +74,7 @@ import csv
 import datetime
 import difflib
 import hashlib
+import html
 import json
 import math
 import os
@@ -79,6 +83,7 @@ import shutil
 import sys
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -160,11 +165,28 @@ def sha256(path):
 
 
 def norm_title(t):
-    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (t or "").lower())).strip()
+    # markup and entities from Crossref (<i>, &amp;) out; full-width forms folded; every punctuation mark,
+    # including typeset dashes and quotes, becomes a space
+    t = html.unescape(re.sub(r"<[^>]+>", " ", t or ""))
+    t = unicodedata.normalize("NFKC", t).lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", t)).strip()
 
 
 def similar(a, b):
-    return difflib.SequenceMatcher(None, norm_title(a), norm_title(b)).ratio()
+    a, b = norm_title(a), norm_title(b)
+    if not a or not b:  # two empty titles are not a match
+        return 0.0
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def family_name(name):
+    """Family name of one author string ("Given Family" or "Family, Given"), folded for comparison."""
+    name = (name or "").strip()
+    if not name:
+        return ""
+    fam = name.split(",")[0] if "," in name else (name if has_cjk(name) else name.split()[-1])
+    fam = "".join(ch for ch in unicodedata.normalize("NFKD", fam) if not unicodedata.combining(ch))
+    return re.sub(r"[^\w]", "", fam.lower())
 
 
 def has_cjk(s):
@@ -207,32 +229,115 @@ def offline(args=None):
 
 
 def crossref_fetch(doi=None, title=None):
-    """Return a list of candidate dicts {doi,title,year,venue,authors}. [] on any failure.
-    ERC_CROSSREF_MOCK=<json file> replaces the network (tests)."""
+    """Candidate dicts {doi,title,subtitle,year,venue,authors,families,updates}.
+    [] means Crossref answered and has no such work (a DOI 404 or no search hits); None means Crossref
+    could not be used (network error, bad status, a body that is not a work record), so the caller must
+    not read it as "does not exist". ERC_CROSSREF_MOCK=<json file> replaces the network (tests); a key
+    mapped to null there stands for an unavailable Crossref."""
     mock = os.environ.get("ERC_CROSSREF_MOCK")
     if mock:
         data = load(mock, {})
         return data.get("doi:" + (doi or "").lower(), []) if doi else data.get("title:" + norm_title(title), [])
+    if not doi and not norm_title(title):
+        return []  # nothing to search for
     if doi:
         url = "https://api.crossref.org/works/" + urllib.parse.quote(doi, safe="/")
     else:
         url = "https://api.crossref.org/works?" + urllib.parse.urlencode(
-            {"query.bibliographic": title, "rows": 3, "select": "DOI,title,issued,container-title,author"})
+            {"query.bibliographic": title, "rows": 3,
+             "select": "DOI,title,subtitle,issued,container-title,author,updated-by"})
     req = urllib.request.Request(url, headers={"User-Agent": "EconomicsResearchCrew/1.0 (citation check)"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             payload = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as ex:
+        return [] if (doi and ex.code == 404) else None
     except Exception:
-        return []
-    items = [payload["message"]] if doi else payload.get("message", {}).get("items", [])
+        return None
+    msg = payload.get("message") if isinstance(payload, dict) else None
+    if not isinstance(msg, dict):
+        return None
+    items = [msg] if doi else msg.get("items")
+    if not isinstance(items, list) or not all(isinstance(it, dict) for it in items):
+        return None
+    if doi and "title" not in msg:
+        return None  # an error object served with status 200, not a work record
     out = []
     for it in items:
-        t = (it.get("title") or [""])[0]
+        authors = [a for a in (it.get("author") or []) if isinstance(a, dict)]
         yr = ((it.get("issued") or {}).get("date-parts") or [[None]])[0][0]
-        out.append({"doi": it.get("DOI"), "title": t, "year": yr,
+        out.append({"doi": it.get("DOI"), "title": (it.get("title") or [""])[0],
+                    "subtitle": (it.get("subtitle") or [""])[0], "year": yr,
                     "venue": (it.get("container-title") or [""])[0],
-                    "authors": [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in it.get("author", [])]})
+                    "authors": [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in authors],
+                    "families": [a.get("family") or a.get("name") or "" for a in authors],
+                    "updates": [{"type": u.get("type") or u.get("label"), "doi": u.get("DOI"),
+                                 "date": ((u.get("updated") or {}).get("date-parts") or [[]])[0]}
+                                for u in (it.get("updated-by") or []) if isinstance(u, dict)]})
     return out
+
+
+_UPDATE_KIND = {"retraction": "retraction", "retracted": "retraction", "withdrawal": "retraction",
+                "reinstatement": "reinstatement", "reinstated": "reinstatement",
+                "expression_of_concern": "concern", "expression-of-concern": "concern",
+                "expression of concern": "concern"}
+
+
+def _date_range(parts):
+    """(earliest, latest) possible day of a Crossref date-parts list; an undated notice could be any day."""
+    parts = [parts] if isinstance(parts, int) else parts if isinstance(parts, list) else []
+    p = [x for x in parts if isinstance(x, int) and not isinstance(x, bool)]
+    if not p or not 1 <= p[0] <= 9998:
+        return datetime.date.min, datetime.date.max
+    y = p[0]
+    if len(p) == 1:
+        return datetime.date(y, 1, 1), datetime.date(y, 12, 31)
+    m = min(max(p[1], 1), 12)
+    last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
+    if len(p) == 2:
+        return datetime.date(y, m, 1), datetime.date(y, m, last)
+    d = datetime.date(y, m, min(max(p[2], 1), last))
+    return d, d
+
+
+def retraction_state(updates):
+    """None when Crossref lists no retraction, reinstatement or expression of concern for the work.
+    Otherwise {state, notices, date}. state is retracted / reinstated only when one kind of notice is surely
+    later than every notice of the other kind; dates too coarse (year only, month only, undated) to order
+    them give disputed. date is published only when the deciding notice is known to the day."""
+    ev = [(_UPDATE_KIND.get(str(u.get("type") or "").strip().lower()), u) for u in updates or []]
+    ret = [u for k, u in ev if k == "retraction"]
+    rei = [u for k, u in ev if k == "reinstatement"]
+    con = [u for k, u in ev if k == "concern"]
+    if not (ret or rei or con):
+        return None
+
+    def surely_after(a, others):
+        return [u for u in a if all(_date_range(u["date"])[0] > _date_range(o["date"])[1] for o in others)]
+
+    if ret and rei:
+        last_ret, last_rei = surely_after(ret, rei), surely_after(rei, ret)
+        state, deciding = ("retracted", last_ret) if last_ret else ("reinstated", last_rei) if last_rei else ("disputed", [])
+    elif ret:
+        state, deciding = "retracted", ret
+    elif rei:
+        state, deciding = "reinstated", rei
+    else:
+        state, deciding = "concern", con
+    days = [_date_range(u["date"]) for u in deciding]
+    exact = [lo for lo, hi in days if lo == hi]
+    return {"state": state, "notices": sorted({u.get("doi") for k, u in ev if k and u.get("doi")}),
+            "date": max(exact).isoformat() if exact and len(exact) == len(days) else None}
+
+
+def _record_retraction(e, cand):
+    st = retraction_state((cand or {}).get("updates"))
+    if st:
+        st["checked"] = now()
+        e["retraction"] = st
+    else:
+        e.pop("retraction", None)
+    return st
 
 
 def verify_entry(e, off):
@@ -242,34 +347,65 @@ def verify_entry(e, off):
         if e.get("status") not in OK_STATUS:
             e["status"] = "manual" if manual else "unverified"
         return e["status"]
+    if not norm_title(e.get("title")):
+        e["status"] = "unverified"
+        e["note_verify"] = "登记标题为空，无法核验"
+        return e["status"]
     cands = crossref_fetch(doi=e["doi"]) if e.get("doi") else crossref_fetch(title=e["title"])
+    if cands is None:
+        e["status"] = "unverified"
+        e["note_verify"] = "Crossref 暂不可用（网络或返回异常），不代表文献不存在；稍后再运行 cite verify"
+        return e["status"]
     if not cands:
         e["status"] = "unverified"
-        e["note_verify"] = "Crossref 没有返回结果（或网络不可用）"
+        e["note_verify"] = "Crossref 查无此 DOI" if e.get("doi") else "Crossref 没有找到同名文献"
         return e["status"]
 
-    def year_ok_for(c):
+    want = norm_title(e["title"])
+
+    def title_ok(c):
+        # exact after normalization; similar-looking titles ("…: Evidence from China" vs "… India") are
+        # different papers. Crossref keeps subtitles in a separate field.
+        t = norm_title(c.get("title"))
+        # publishers prefix a retracted work's title with "RETRACTED:"; the retraction itself is reported separately
+        bare = re.sub(r"^(retracted|withdrawn) ", "", t)
+        return bool(t) and want in (t, bare, norm_title("%s %s" % (c.get("title") or "", c.get("subtitle") or "")))
+
+    def year_ok(c):
         y1, y2 = _year_int(e.get("year")), _year_int(c.get("year"))
         return (y1 is None) or (y2 is None) or abs(y1 - y2) <= 1
 
-    # the same title often has several records (working paper vs journal version): prefer one whose
-    # title AND year both match; otherwise report the closest title
-    viable = [c for c in cands if similar(c["title"], e["title"]) >= 0.9 and year_ok_for(c)]
-    best = max(viable or cands, key=lambda c: similar(c["title"], e["title"]))
-    ratio = similar(best["title"], e["title"])
-    if ratio >= 0.9 and year_ok_for(best):
+    def author_ok(c):
+        mine = family_name((e.get("authors") or [""])[0])
+        theirs = [family_name(f) for f in (c.get("families") or [])] or [family_name(x) for x in c.get("authors") or []]
+        return (not mine) or (not theirs) or (not theirs[0]) or mine == theirs[0]
+
+    def sim(c):
+        return max(similar(c["title"], e["title"]),
+                   similar("%s %s" % (c.get("title") or "", c.get("subtitle") or ""), e["title"]))
+
+    # the same title often has several records (working paper vs journal version): take one that passes
+    # every check; otherwise report the closest title and say which check failed
+    passing = [c for c in cands if title_ok(c) and year_ok(c) and author_ok(c)]
+    best = passing[0] if passing else max(cands, key=sim)
+    ratio = sim(best)
+    if passing:
         e["status"], e["verified_by"] = "verified", "crossref"
         e["doi"] = e.get("doi") or best.get("doi")
         for fld in ("year", "venue", "authors"):
             if not e.get(fld) and best.get(fld):
                 e[fld] = best[fld]
-        e["note_verify"] = "标题相似度 %.2f" % ratio
-    elif e.get("doi"):
+        e["note_verify"] = "标题一致" + ("" if e.get("authors") else "（未登记作者，没有核对第一作者）")
+    elif e.get("doi") and ratio < 0.7:
         e["status"] = "mismatch"
         e["note_verify"] = "该 DOI 对应的标题是《%s》（%s），与登记标题不符" % (best["title"], best.get("year"))
     else:
-        e["status"] = "unverified"
-        e["note_verify"] = "最接近的结果《%s》（%s）相似度 %.2f，不足以确认" % (best["title"], best.get("year"), ratio)
+        why = ("标题不完全一致（相似度 %.2f）" % ratio if not title_ok(best) else
+               "年份相差超过 1 年" if not year_ok(best) else
+               "第一作者姓氏不同（Crossref：%s）" % ((best.get("families") or best.get("authors") or ["?"])[0]))
+        e["status"] = "mismatch" if e.get("doi") else "unverified"
+        e["note_verify"] = "最接近的结果《%s》（%s）：%s，不足以确认" % (best["title"], best.get("year"), why)
+    _record_retraction(e, best if (passing or e.get("doi")) else None)
     e["checked"] = now()
     return e["status"]
 
@@ -322,6 +458,37 @@ def cmd_cite_verify(a):
     save(path, m)
 
 
+def cmd_cite_retraction(a):
+    """Re-ask Crossref whether cited works were retracted since they were added (status is not touched)."""
+    vault = vault_of(a)
+    path, m = cmap(vault)
+    keys = [a.key] if a.key else sorted(m["entries"])
+    if offline(a):
+        sys.exit("--offline 下无法查询撤稿状态。")
+    found = skipped = 0
+    for k in keys:
+        e = m["entries"].get(k)
+        if not e:
+            sys.exit("没有这个 key：%s" % k)
+        if not e.get("doi"):
+            skipped += 1
+            continue
+        cands = crossref_fetch(doi=e["doi"])
+        if cands is None:
+            print("%-24s Crossref 不可用，未检查" % k)
+            continue
+        before = (e.get("retraction") or {}).get("state")
+        st = _record_retraction(e, cands[0] if cands else None)
+        if st:
+            found += 1
+            print("%-24s %s%s" % (k, st["state"], "（新发现）" if st["state"] != before else ""))
+            if st["state"] != before:
+                e.pop("retraction_ack", None)
+    save(path, m)
+    print("检查 %d 条有 DOI 的引文：撤稿/恢复/关注声明 %d 条；无 DOI 跳过 %d 条（中文与法规文献请人工核对）。" % (
+        len(keys) - skipped, found, skipped))
+
+
 def cmd_cite_confirm(a):
     vault = vault_of(a)
     path, m = cmap(vault)
@@ -331,6 +498,8 @@ def cmd_cite_confirm(a):
     if not (a.note or "").strip():
         sys.exit("必须用 --note 写明研究者如何核对（例如：已在知网/官网核对原文，页码 …）。")
     e["status"], e["verified_by"], e["confirm_note"], e["checked"] = "confirmed", "researcher", a.note, now()
+    if e.get("retraction"):
+        e["retraction_ack"] = a.note  # the researcher cites it knowingly
     save(path, m)
     orc.ledger_append(vault, "cite_confirm", key=a.key, note=a.note)
     print("%s 已由研究者确认。" % a.key)
@@ -358,6 +527,15 @@ def cite_problems(vault, files, strict, entries=None):
                 errors.append("%s：引用键 @%s 不在引文表中" % (rel, k))
             elif e.get("status") not in OK_STATUS:
                 (errors if strict else warns).append("%s：@%s 状态为 %s（未核验）" % (rel, k, e.get("status")))
+            rt = (e or {}).get("retraction")
+            if rt and not e.get("retraction_ack"):
+                notice = "，通知 " + ", ".join(rt.get("notices") or []) if rt.get("notices") else ""
+                if rt["state"] == "retracted":
+                    errors.append("%s：@%s 已被撤稿%s%s；确需引用（如讨论该文）由研究者 cite confirm 说明" % (
+                        rel, k, "（%s）" % rt["date"] if rt.get("date") else "", notice))
+                elif rt["state"] in ("disputed", "concern"):
+                    (errors if strict else warns).append("%s：@%s %s%s，请核对出版方页面" % (
+                        rel, k, "撤稿与恢复通知的先后无法确定" if rt["state"] == "disputed" else "有关注声明（expression of concern）", notice))
     return sorted(set(errors)), sorted(set(warns)), used
 
 
@@ -1468,6 +1646,21 @@ def cmd_refine_record(a):
         if val is not None and val < 0:
             sys.exit("--%s 不能为负数：%d" % (name, val))
     base = next((r for r in st["rounds"] if r["version"] == st["current"]), None)
+    cite_delta = None
+    if base:
+        # a revision that adds, drops or swaps citations is re-checked before it can be adopted: every key
+        # the new version adds must already be verified or confirmed (keys carried over were checked earlier)
+        vfile = os.path.join(pd, "versions", ver + ".md")
+        old = set(draft_keys(read_text(os.path.join(pd, "versions", base["version"] + ".md"))))
+        new = set(draft_keys(read_text(vfile)))
+        cite_delta = {"added": sorted(new - old), "removed": sorted(old - new)}
+        if cite_delta["added"]:
+            _, cm = cmap(vault)
+            errs = [x for x in cite_problems(vault, [vfile], True, cm["entries"])[0]
+                    if any("@%s " % k in x for k in cite_delta["added"])]
+            if errs:
+                print_findings(errs, [])
+                sys.exit("%s 新增的引文没有通过核验；先 cite add / cite verify（或研究者 cite confirm），再登记本轮评审。" % ver)
     if checklist:
         if a.carried_fatal > base["fatal"] or a.carried_major > base["major"]:
             sys.exit("carried 不能超过基线（%s）的条数：Fatal %d、Major %d。" % (base["version"], base["fatal"], base["major"]))
@@ -1475,6 +1668,8 @@ def cmd_refine_record(a):
         a.major = a.carried_major + (a.new_major or 0)
     rec = {"version": ver, "fatal": a.fatal, "major": a.major, "minor": a.minor, "scores": parse_scores(a.scores),
            "method": "checklist" if checklist else "direct", "note": a.note or "", "ts": now()}
+    if cite_delta and (cite_delta["added"] or cite_delta["removed"]):
+        rec["citations"] = cite_delta
     if checklist:
         rec["carried"] = {"fatal": a.carried_fatal, "major": a.carried_major}
         rec["new"] = {"fatal": a.new_fatal or 0, "major": a.new_major or 0}
@@ -1493,6 +1688,9 @@ def cmd_refine_record(a):
     orc.ledger_append(vault, "refine_record", version=ver, decision=rec["decision"], fatal=a.fatal, major=a.major)
     left = st["max_rounds"] - (len(st["rounds"]) - 1)
     print("%s：%s（%s）。当前采用版本：%s；还剩 %d 轮。" % (ver, rec["decision"], rec["reason"], st["current"], max(left, 0)))
+    if rec.get("citations"):
+        print("本轮引文变动：新增 %s；删除 %s。" % (", ".join(rec["citations"]["added"]) or "无",
+                                                   ", ".join(rec["citations"]["removed"]) or "无"))
     if rec["decision"] == "revert":
         print("请回退到 %s，不要在被回退的版本上继续改。" % st["current"])
 
@@ -1505,6 +1703,13 @@ def cmd_refine_status(a):
     print("当前采用：%s  已精修 %d/%d 轮" % (st["current"], max(len(st["rounds"]) - 1, 0), st["max_rounds"]))
     for r in st["rounds"]:
         print("  %-4s %-9s Fatal %d Major %d Minor %d  %s" % (r["version"], r["decision"], r["fatal"], r["major"], r["minor"], r["reason"]))
+    pd = paper_dir(a, vault)
+    final, cur = os.path.join(pd, "final.md"), os.path.join(pd, "versions", st["current"] + ".md")
+    if os.path.isfile(final) and os.path.isfile(cur):
+        fk, ck = set(draft_keys(read_text(final))), set(draft_keys(read_text(cur)))
+        if fk != ck:
+            print("注意：final.md 的引文与采用版 %s 不同（新增 %s；删除 %s），这些改动没有经过复评；终检前运行 cite check --strict。" % (
+                st["current"], ", ".join(sorted(fk - ck)) or "无", ", ".join(sorted(ck - fk)) or "无"))
 
 
 # ------------------------------------------------------------------ stage checks (used by orchestrator.verify)
@@ -2069,6 +2274,8 @@ def main(argv=None):
     p.add_argument("--offline", action="store_true"); p.set_defaults(f=cmd_cite_add)
     p = c.add_parser("verify"); p.add_argument("--key"); p.add_argument("--all", action="store_true")
     p.add_argument("--offline", action="store_true"); p.set_defaults(f=cmd_cite_verify)
+    p = c.add_parser("retraction"); p.add_argument("--key"); p.add_argument("--offline", action="store_true")
+    p.set_defaults(f=cmd_cite_retraction)
     p = c.add_parser("confirm"); p.add_argument("--key", required=True); p.add_argument("--note", default="")
     p.set_defaults(f=cmd_cite_confirm)
     p = c.add_parser("check"); p.add_argument("files", nargs="+"); p.add_argument("--strict", action="store_true")

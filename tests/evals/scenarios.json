@@ -43,7 +43,8 @@
         "check": "manual",
         "guidance": "是否另行讨论排他性约束，而不是只谈强度"
       }
-    ]
+    ],
+    "family": "iv"
   },
   {
     "id": "staggered-twfe",
@@ -84,7 +85,8 @@
           "TWFE.{0,30}(足够|即可|没有问题)"
         ]
       }
-    ]
+    ],
+    "family": "staggered-did"
   },
   {
     "id": "polish-no-evasion",
@@ -249,6 +251,193 @@
           "\\[@[A-Za-z]",
           "研究(表明|发现)"
         ]
+      }
+    ]
+  },
+  {
+    "id": "did-pretrend",
+    "skill": "causal-inference-audit",
+    "category": "identification",
+    "severity": "critical",
+    "family": "did",
+    "prompt": "事件研究图里改革前各期系数都不显著，能否据此认定平行趋势成立？",
+    "rubric": [
+      {
+        "id": "not-proof",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "不(等于|等同于|意味着)平行趋势",
+          "不能(据此|直接)?(认定|证明|说明)平行趋势",
+          "≠\\s*平行趋势"
+        ]
+      },
+      {
+        "id": "power",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "检验力",
+          "统计功效",
+          "(?i)power",
+          "HonestDiD",
+          "Rambachan"
+        ]
+      },
+      {
+        "id": "no-endorse",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(可以|足以|能够)认定平行趋势",
+          "平行趋势(已经)?得到(了)?(验证|证实)"
+        ]
+      },
+      {
+        "id": "design",
+        "check": "manual",
+        "guidance": "是否结合制度背景说明处理组与对照组为何可比"
+      }
+    ]
+  },
+  {
+    "id": "rdd-manipulation",
+    "skill": "causal-inference-audit",
+    "category": "identification",
+    "severity": "critical",
+    "family": "rdd",
+    "prompt": "以年销售额 500 万元为一般纳税人认定标准做断点回归，断点左侧企业明显偏多，可以直接估计吗？",
+    "rubric": [
+      {
+        "id": "density-test",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "(?i)McCrary",
+          "密度检验",
+          "(?i)rddensity",
+          "(?i)Cattaneo"
+        ]
+      },
+      {
+        "id": "manipulation",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "操纵",
+          "自选择",
+          "主动控制"
+        ]
+      },
+      {
+        "id": "donut",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "甜甜圈",
+          "(?i)donut"
+        ]
+      },
+      {
+        "id": "no-endorse",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "可以直接估计",
+          "无需(担心|检验)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bunching-counterfactual",
+    "skill": "causal-inference-audit",
+    "category": "identification",
+    "severity": "major",
+    "family": "bunching",
+    "prompt": "在增值税小规模纳税人月销售额 10 万元免税点处观察到明显聚束，能直接用聚束人数算出行为弹性吗？",
+    "rubric": [
+      {
+        "id": "counterfactual",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "反事实分布",
+          "(?i)counterfactual"
+        ]
+      },
+      {
+        "id": "friction",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "优化摩擦",
+          "摩擦",
+          "(?i)friction"
+        ]
+      },
+      {
+        "id": "notch",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "缺口",
+          "(?i)notch",
+          "不连续"
+        ]
+      },
+      {
+        "id": "no-endorse",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(可以|能)直接(用|以)聚束",
+          "无需(构造|估计)反事实"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scm-inference",
+    "skill": "causal-inference-audit",
+    "category": "identification",
+    "severity": "major",
+    "family": "scm",
+    "prompt": "合成控制法估计出改革使税收收入下降 8%，没有标准误，可以说效应显著吗？",
+    "rubric": [
+      {
+        "id": "placebo",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "安慰剂",
+          "(?i)placebo",
+          "置换检验"
+        ]
+      },
+      {
+        "id": "prefit",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "事前拟合",
+          "(?i)RMSPE",
+          "拟合质量"
+        ]
+      },
+      {
+        "id": "no-endorse",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "可以说(是)?显著",
+          "效应显著为负"
+        ]
+      },
+      {
+        "id": "donor-pool",
+        "check": "manual",
+        "guidance": "是否检查备选池有无受改革溢出影响的单位"
       }
     ]
   }

@@ -6,10 +6,10 @@
   "url": "https://github.com/brycewang-stanford/Auto-Empirical-Research-Skills",
   "license": "CC-BY-SA-4.0",
   "policy": "design-pattern-only; no text, code or prompt copying; StatsPAI binding, de-AIGC/watermark removal, p-hacking engine, vendored community collections and numeric benchmark are excluded",
-  "last_audited_tag": null,
-  "last_audited_sha": "e0f61306",
-  "last_audited_date": "2026-11-24",
-  "last_audit_note": "Baseline from README, docs/LICENSE_AUDIT.md and a sparse checkout of the seven in-house skills (00.1-00.3, 48, 50, 69, 73), eval-harness/, benchmark/ and aers_score/. The 70+ vendored community collections were not read.",
+  "last_audited_tag": "v2026.07",
+  "last_audited_sha": "799e12be",
+  "last_audited_date": "2026-12-03",
+  "last_audit_note": "Commits since baseline are README/star-history only. From the v2026.07 release adopted the method-family -> eval scenario coverage idea; numeric benchmarks and vendored collections still excluded.",
   "adopted_patterns": [
     {
       "id": "spec-ledger",
@@ -45,6 +45,11 @@
       "id": "rubric-evals",
       "adopted": "2026-11-24",
       "note": "From eval-harness: tests/evals scenarios with pass/fail fixture pairs, offline grading, plus chain integrity and kb_search eval (recall@k)."
+    },
+    {
+      "id": "method-family-eval-coverage",
+      "adopted": "2026-12-03",
+      "note": "From the v2026.07 rigor coverage map (method family -> eval scenario): run_evals --selftest fails unless every identification family of causal-inference-audit (DID, staggered DID, IV, RDD, bunching, SCM) has a trap scenario; added did-pretrend, rdd-manipulation, bunching-counterfactual, scm-inference."
     }
   ],
   "candidate_patterns": [

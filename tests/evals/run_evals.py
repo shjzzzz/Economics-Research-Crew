@@ -100,7 +100,14 @@ def scenarios():
     return data
 
 
+# identification families the causal-inference-audit skill covers (its §3 list); after AERS's rigor coverage map,
+# every family needs at least one scenario that checks the agent avoids that method's known trap
+FAMILIES = ["did", "staggered-did", "iv", "rdd", "bunching", "scm"]
+
+
 def selftest():
+    have = {sc.get("family") for sc in json.loads(read(os.path.join(HERE, "scenarios.json")))}
+    chk(set(FAMILIES) <= have, "every identification family has an eval scenario: missing %s" % sorted(set(FAMILIES) - have))
     for sc in scenarios():
         d = os.path.join(HERE, "fixtures", sc["id"])
         st_pass, _, _ = grade(sc, read(os.path.join(d, "pass.md")))
