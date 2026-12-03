@@ -567,6 +567,61 @@ $v11c = New-Vault
 $null = Run-Install $v11c @("-Platform","claude")
 Remove-Item -LiteralPath $cache -Recurse -Force
 Ok (@(Get-ChildItem $v11c -Recurse -Force -Directory -Filter __pycache__ -ErrorAction SilentlyContinue).Count -eq 0) "installer does not copy __pycache__"
+# 11b. cross-stage links: H# (PROJECT.md) -> M# -> analysis-plan test rows / spec ids -> outline claims C# -> ledgers -> draft
+$orcC = Join-Path $v11c ".claude\scripts\orchestrator.py"
+function LK([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+    try { $o = ((& $py -X utf8 $orcC --vault $v11c --project lk @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
+$lkd = Join-Path $v11c "01-Research-Projects\lk"
+& $py -X utf8 $orcC --vault $v11c init 01-Research-Projects\lk *> $null
+function LW11([string]$Rel, [string]$Text) { $p = Join-Path $v11c $Rel; New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, $Text, $enc) }
+LW11 "01-Research-Projects\lk\PROJECT.md" "# lk`n- 主假说与竞争性假说（H1..Hk）：`n  - H1：`n"
+Ok ((LK @("links")) -match "缺口 0 处.*rc=0") "links: nothing to check before numbered hypotheses exist"
+LW11 "01-Research-Projects\lk\PROJECT.md" "# lk`n- H1：可见性提高遵从`n- H2：执法强度提高遵从`n- M1（H1）：凸显性，推论：低关注企业反应更大`n"
+LW11 "01-Research-Projects\lk\analysis-plan.md" "| 检验对象 | 威胁 | 检验 | 证伪 | 规格 id |`n|---|---|---|---|---|`n| H1 | 预期 | 事件研究 | 前趋势显著 | lk.s1 |`n| M1 | 同期政策 | 分组 | 无差异 | lk.s9 |`n"
+LW11 "Meta\spec-ledger.json" '{"version": 1, "entries": {"lk.s1": {"id": "lk.s1"}}}'
+LW11 "Meta\results-ledger.json" '{"version": 1, "entries": {"lk.t2.b": {"value": "0.1"}}}'
+LW11 "01-Research-Projects\lk\paper\outline.md" "| 编号 | 主张 | 类型 | estimand | 证据 | 措辞 | 局限 | 假说 |`n|---|---|---|---|---|---|---|---|`n| C1 | 可见性提高遵从 | 因果 | ATT | res:lk.t2.b | 因果 | 无 | H1 |`n| C2 | 描述 | 描述 | | res:lk.t9.b | | | H7 |`n"
+LW11 "01-Research-Projects\lk\paper\draft.md" "效应 {{res:lk.t2.b}}，另见 {{res:lk.t5.a:pct}}。`n"
+$lk = LK @("links")
+Ok ($lk -match "假说 H2 没有对应的 S3 机制") "links: hypothesis without a mechanism is a gap"
+Ok ($lk -match "H2 在 analysis-plan.md 的检验矩阵里没有检验行" -and $lk -notmatch "H1 在 analysis-plan") "links: hypothesis without a test row in the analysis plan is a gap"
+Ok ($lk -match "规格 lk.s9 不在 Meta/spec-ledger.json" -and $lk -notmatch "规格 lk.s1") "links: planned spec id missing from the spec ledger is a gap"
+Ok ($lk -match "主张 C2 的证据 res:lk.t9.b 不在" -and $lk -match "主张 C2 指向未定义的假说 H7" -and $lk -notmatch "res:lk.t2.b 不在") "links: claim evidence missing from the results ledger and unknown H# are gaps"
+Ok ($lk -match "假说 H2 没有进入大纲主张清单") "links: hypothesis not carried into any outline claim is a gap"
+Ok ($lk -match "提醒  .*draft.md 引用的 res:lk.t5.a 不属于任何大纲主张" -and $lk -notmatch "res:lk.t2.b 不属于") "links: draft result id outside every claim is a warning"
+Ok ($lk -match "rc=0$" -and (LK @("links","--strict")) -match "rc=1$") "links is advisory (exit 0); --strict exits 1 on gaps"
+Ok ((LK @("next")) -match "跨阶段衔接：\d+ 处缺口") "next prints a one-line cross-stage link summary"
+LW11 "Meta\decisions.md" "- 2026-12-01 放弃 H2：数据不支持`n"
+Ok ((LK @("links")) -notmatch "H2 没有进入大纲主张清单") "links: a hypothesis recorded as dropped in decisions.md needs no claim"
+LW11 "01-Research-Projects\lk\PROJECT.md" "# lk`n- H1：可见性提高遵从`n- M1（H1）：凸显性`n"
+LW11 "01-Research-Projects\lk\analysis-plan.md" "| 检验对象 | 威胁 | 检验 | 证伪 | 规格 id |`n|---|---|---|---|---|`n| H1 | 预期 | 事件研究 | 前趋势显著 | lk.s1 |`n| M1 | 同期政策 | 分组 | 无差异 | lk.s1 |`n"
+LW11 "01-Research-Projects\lk\paper\outline.md" "| C1 | 可见性提高遵从 | 因果 | ATT | res:lk.t2.b | 因果 | 无 | H1 |`n"
+LW11 "01-Research-Projects\lk\paper\draft.md" "效应 {{res:lk.t2.b:pct}}。`n"
+Ok ((LK @("links","--strict")) -match "缺口 0 处，提醒 0 处.*rc=0$") "links: a fully linked chain passes --strict"
+$tplP = [IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-plan.md"), $enc); $tplO = [IO.File]::ReadAllText((Join-Path $payload "Templates\paper-outline.md"), $enc); $tplR = [IO.File]::ReadAllText((Join-Path $payload "Templates\research-project.md"), $enc)
+Ok ($tplP -match "检验对象（H#/M#）" -and $tplP -match "规格 id" -and $tplO -match "局限与边界 \| 假说（H#） \|" -and $tplR -match "M1（H1）") "templates carry the H#/M#/spec-id columns (claim column appended last so claim check keeps its positions)"
+# 11c. evolve.py: usage records -> ranked skill / agent proposals (read-only unless --write)
+$evo = Join-Path $v11c ".claude\scripts\evolve.py"
+function EV([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+    try { $o = ((& $py -X utf8 $evo --vault $v11c @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
+$led11 = Join-Path $v11c "Meta\run-ledger.jsonl"
+$evl = @()
+1..3 | ForEach-Object { $evl += '{"ts": "2026-11-01T10:00:00", "event": "fail", "agent": "theory-agent", "stage": "S3", "reason": "missing hypothesis ids"}' }
+$evl += '{"ts": "2026-11-01T10:00:00", "event": "fail", "agent": "general-purpose", "stage": "S3", "reason": "x"}'
+1..3 | ForEach-Object { $evl += '{"ts": "2026-11-02T10:00:00", "event": "gate", "stage": "S4", "decision": "pass", "forced": true, "unmet": ["researcher_prior"], "project": "lk"}' }
+1..3 | ForEach-Object { $evl += '{"ts": "2026-11-03T10:00:00", "event": "stop", "agent": "paper-writer-agent", "stage": "S10", "final_chars": 30000, "duration_ms": 1000, "project": "lk"}' }
+[IO.File]::AppendAllText($led11, (($evl -join "`n") + "`n"), $enc)
+LW11 "Meta\memory\rules.md" "---`ntype: memory`n---`n- DID 必须报告事件研究图`n- 平行趋势检验要给 HonestDiD 敏感性`n- 交错 DID 用 Callaway-Sant'Anna 估计`n"
+$evo1 = EV @("report")
+Ok ($evo1 -match "theory-agent.md\s+信号：派发失败 3 次" -and $evo1 -match "missing hypothesis ids ×3" -and $evo1 -notmatch "general-purpose") "evolve: repeated failures of a project agent become a proposal for that agent file (built-in agents ignored)"
+Ok ($evo1 -match "causal-inference-audit/SKILL.md\s+信号：S4 关卡被强制放行 3 次" -and $evo1 -match "researcher_prior ×3") "evolve: forced gate passes point at the stage owner skill with the unmet checks"
+Ok ($evo1 -match "paper-writer-agent.md\s+信号：汇报中位长度 30000 字") "evolve: oversized agent reports become an output-format proposal"
+Ok ($evo1 -match "研究者纠正 3 条涉及该 Skill" -and $evo1 -match "Meta/memory/rules.md:4") "evolve: researcher corrections are mapped to skills through routing triggers, cited by file:line"
+Ok ((EV @("report","--min","5")) -match "数据不足  theory-agent 失败（3 次，少于 5）") "evolve: signals below --min are listed as insufficient data, not proposals"
+Ok (-not (Test-Path (Join-Path $v11c "Meta\evolution"))) "evolve report without --write writes nothing"
+$null = EV @("report","--write"); $evf = @(Get-ChildItem (Join-Path $v11c "Meta\evolution") -Filter *.md -ErrorAction SilentlyContinue)
+Ok ($evf.Count -eq 1 -and ([IO.File]::ReadAllText($evf[0].FullName, $enc)) -match "type: evolution-report" -and ([IO.File]::ReadAllText($evf[0].FullName, $enc)) -match "研究者审阅后才改") "evolve --write saves Meta/evolution/<date>.md marked as proposals"
+Ok ((EV @("report","--since","2099-01-01","--json")) -match '"events": 0') "evolve --since filters ledger events by date"
 # agy / Codex get the script + stages file
 $v11b = New-Vault
 Ok ((Run-Install $v11b @("-Platform","all")) -eq 0 -and (Test-Path (Join-Path $v11b ".agents\scripts\orchestrator.py")) -and (Test-Path (Join-Path $v11b ".agents\pipeline-stages.json"))) "agy/Codex install includes orchestrator + stages"
@@ -691,6 +746,41 @@ $trashed = @(Get-ChildItem (Join-Path $v12 "_erc-trash") -Recurse -Filter old.pn
 Ok ($trashed.Count -eq 1 -and $trashed[0].FullName -match "processed.rf" -and -not (Test-Path (Join-Path $rfDir "old.png")) -and ($led.PSObject.Properties.Name -notcontains "run_started")) "results refresh: outdated file moved to _erc-trash/<time>/<path>; run_started cleared"
 Ok ((Test-Path (Join-Path $rfDir "new.png")) -and (Test-Path $rfCsv) -and (Test-Path $rfCsv2) -and (Test-Path (Join-Path $rfDir "keep.png"))) "results refresh keeps regenerated, registered-output and draft-referenced files"
 Ok ($o -match "r2.csv" -and $o -match "keep.png") "results refresh warns about the registered output and the draft-referenced file it left alone"
+# 12d. layout check: scripts, data, tables and figures in their fixed folders; academic plot styles
+$lv = Join-Path (Split-Path $v12) ("erc-layout-" + [guid]::NewGuid().ToString("N").Substring(0,8))
+foreach ($d in "Meta","01-Research-Projects\p1\output\figures","01-Research-Projects\p1\output\tables","01-Research-Projects\p1\data","01-Research-Projects\p1\paper","06-Data\processed\p1","07-Code\stata\p1") { New-Item -ItemType Directory -Force (Join-Path $lv $d) | Out-Null }
+function PngBytes([int]$Dpi) { $ppm = [int][math]::Round($Dpi / 0.0254); $b = New-Object Collections.Generic.List[byte]
+    $b.AddRange([byte[]](0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A, 0,0,0,13, 0x49,0x48,0x44,0x52, 0,0,7,8, 0,0,4,176, 8,2,0,0,0, 0,0,0,0))
+    $p = [BitConverter]::GetBytes([uint32]$ppm); [Array]::Reverse($p)
+    $b.AddRange([byte[]](0,0,0,9, 0x70,0x48,0x59,0x73)); $b.AddRange($p); $b.AddRange($p); $b.AddRange([byte[]](1, 0,0,0,0)); return ,$b.ToArray() }
+function LW([string]$Rel, [string]$Text = "x") { [IO.File]::WriteAllText((Join-Path $lv $Rel), $Text, $enc) }
+LW "07-Code\stata\p1\01_clean.do"; LW "06-Data\processed\p1\panel.dta"; LW "01-Research-Projects\p1\output\tables\t1.csv" "row,coef`na,1`n"; LW "01-Research-Projects\p1\output\figures\fig1.pdf"
+[IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\output\figures\fig1.png"), (PngBytes 300))
+function PL([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+    try { $o = ((& $py -X utf8 $pt --vault $lv @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
+Ok ((PL @("layout","check")) -match "错误 0 条，提醒 0 条" -and (PL @("layout","check")) -match "rc=0$") "layout check: scripts, data, tables and figures in their fixed folders pass"
+LW "01-Research-Projects\p1\data\clean.do"; LW "01-Research-Projects\p1\data\all.dta"; LW "01-Research-Projects\p1\data\annual_report.pdf"
+[IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\paper\fig2.png"), (PngBytes 300)); LW "01-Research-Projects\p1\paper\fig2.pdf"
+[IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\output\figures\fig3_v3.png"), (PngBytes 72))
+$lo = PL @("layout","check")
+Ok ($lo -match "p1/data/clean.do：脚本应放在 07-Code/stata/" -and $lo -match "rc=1") "layout check: script outside 07-Code/<lang>/<project>/ is an error (exit 1)"
+Ok ($lo -match "p1/data/all.dta：数据文件应放在 06-Data/processed/") "layout check: data file inside a project folder is an error"
+Ok ($lo -match "p1/paper/fig2.png：图应放在" -and $lo -match "p1/paper/fig2.pdf：图应放在") "layout check: figures outside <project>/output/figures/ are errors"
+Ok ($lo -match "fig3_v3.png：文件名带版本后缀") "layout check: version-suffixed file name is an error"
+Ok ($lo -notmatch "annual_report.pdf") "layout check: a PDF document (not a figure) is not treated as a figure"
+Ok ($lo -match "fig3_v3：缺矢量版") "layout check: figure without its PDF twin is a warning"
+Ok ($lo -match "fig3_v3.png：分辨率 72 dpi，低于 300 dpi") "layout check: PNG under 300 dpi (pHYs) is a warning"
+New-Item -ItemType Directory -Force (Join-Path $lv "07-Code\python\p2") | Out-Null; LW "07-Code\python\p2\run_v2.py"
+$lp = PL @("--project","p2","layout","check")
+Ok ($lp -match "run_v2.py" -and $lp -notmatch "clean.do") "layout check --project limits the report to one project"
+$psd = Join-Path $payload "Templates\plot-style"
+$mpls = [IO.File]::ReadAllText((Join-Path $psd "erc.mplstyle"), $enc); $rth = [IO.File]::ReadAllText((Join-Path $psd "erc_theme.R"), $enc); $sgr = [IO.File]::ReadAllText((Join-Path $psd "erc_graph.do"), $enc)
+Ok ($mpls -match "savefig.dpi: 300" -and $mpls -match "linestyle" -and $rth -match "plot.title = element_blank\(\)" -and $rth -match "dpi = 300" -and $sgr -match "s1mono" -and $sgr -match "width\(1800\)") "plot styles: no in-figure title, grayscale-safe series, PDF + 300-dpi PNG in matplotlib, ggplot2 and Stata"
+$ErrorActionPreference = "Continue"; & $py -c "import matplotlib" 2>$null; $mplOk = ($LASTEXITCODE -eq 0); $mplRc = 0
+if ($mplOk) { & $py -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt, sys; plt.style.use(sys.argv[1])" (Join-Path $psd "erc.mplstyle") 2>$null; $mplRc = $LASTEXITCODE }
+$ErrorActionPreference = "Stop"
+Ok ($mplRc -eq 0) "erc.mplstyle loads in matplotlib (skipped when matplotlib is not installed)"
+Remove-Item -Recurse -Force $lv -ErrorAction SilentlyContinue
 Ok ((PT @("questions",$d1)) -match "rc=1") "unanswered researcher question detected"
 Ok ((PT @("results","render",$d1,"-o",(Join-Path $dr "r.md"))) -match "rc=0" -and ([IO.File]::ReadAllText((Join-Path $dr "r.md"), $enc) -match "系数为 -0\.123，")) "render fills placeholders with requested decimals"
 $d2 = Join-Path $dr "bad.md"

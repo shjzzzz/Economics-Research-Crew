@@ -53,12 +53,26 @@ def chain():
         owners = set(re.findall(r"/([a-z][a-z-]+)", s["owner"]))
         chk(owners <= skills and set(s.get("agents", [])) <= agents and set(s.get("checks", [])) <= set(paper_tools.STAGE_CHECKS),
             "%s %s: owners %s, agents and checks exist" % (s["id"], s["name"], sorted(owners)))
+    staged = {a: [s["id"] for s in stages if a in s.get("agents", [])] for a in agents}
+    bad_contracts = []
+    for a in sorted(agents):
+        body = read(os.path.join(CLAUDE, "agents", a + ".md"))
+        m = re.search(r"^## 交接契约\n(.*?)(?=^## |\Z)", body, re.M | re.S)
+        sec = m.group(1) if m else ""
+        fields = dict(re.findall(r"^- (阶段|实现 Skill|输入|输出|写入边界)：(.+)$", sec, re.M))
+        own = re.findall(r"\bS\d+\b", fields.get("阶段", ""))[:1]
+        named = set(re.findall(r"\x60/([a-z][a-z-]+)\x60", fields.get("实现 Skill", "")))
+        if len(fields) < 5 or not own or own[0] not in staged[a] or not named or not named <= skills:
+            bad_contracts.append(a)
+    chk(not bad_contracts and all(staged.values()),
+        "every pipeline agent has a 交接契约 (stage it is dispatched in, existing skill, inputs, outputs, write bounds): bad %s"
+        % (bad_contracts or [a for a, v in staged.items() if not v]))
     cited = set()
     for root in (os.path.join(CLAUDE, "skills"), os.path.join(CLAUDE, "agents")):
         for dp, _, fs in os.walk(root):
             for f in fs:
                 if f.endswith(".md"):
-                    for m in re.finditer(r"(paper_tools|kb_search|orchestrator|wiki_lint)\.py\x60? ([a-z][a-z-]+)(?: ([a-z][a-z-]+))?", read(os.path.join(dp, f))):
+                    for m in re.finditer(r"(paper_tools|kb_search|orchestrator|wiki_lint|evolve)\.py\x60? ([a-z][a-z-]+)(?: ([a-z][a-z-]+))?", read(os.path.join(dp, f))):
                         cited.add(m.groups())
     bad = []
     for script, cmd, sub in sorted(cited, key=str):

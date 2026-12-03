@@ -8,7 +8,7 @@
 - **18 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 16 个 S1–S12 研究写作与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
 - **单源项目规则**（`CLAUDE.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
-- **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `07-Code/<语言>/<项目>/`。
+- **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `07-Code/<语言>/<项目>/`。
 
 它不包含计量软件，也不会擅自运行回归；它确保每项研究遵循“识别先行、数字与引文机械可追溯、研究者把关”的纪律。
 
@@ -72,7 +72,7 @@ claude
 目录按**四层知识流 + Meta 控制面**分工（详见 `Meta/vault-map.md`）：
 - **Tier 0 原始只读层**：`03-Literature/_sources/`、`06-Data/raw/`、库内既有笔记（文献库/知识库；不移动、不改写，不进双链图）。
 - **Tier 1 跨项目复利层**：`02-Areas/`（长期职责与主题领域）、`03-Literature/`（含 `cite_key` 与 `locator`）、`04-Theories/`、`05-Methods/`、`08-Research-Notes/`（`synthesis`/`query`）、`MOC/`。
-- **Tier 2 项目执行与手稿层**：`01-Research-Projects/<项目>/`（`PROJECT.md` 为唯一进索引/双链图的项目入口；`STATE.json`、`analysis-plan.md`、`analysis-log.md` 与 `paper/` 子目录为项目工作产物，不污染全库双链图与多项目重名检查）、`06-Data/{processed,metadata}`、`07-Code/{stata,python,R}/<项目>/`。
+- **Tier 2 项目执行与手稿层**：`01-Research-Projects/<项目>/`（`PROJECT.md` 为唯一进索引/双链图的项目入口；`STATE.json`、`analysis-plan.md`、`analysis-log.md` 与 `paper/` 子目录为项目工作产物，不污染全库双链图与多项目重名检查）、`06-Data/{processed,metadata}`、`07-Code/{stata,python,R}/<项目>/`；结果表与图放 `01-Research-Projects/<项目>/output/{tables,figures}/`，文件名固定不带版本后缀，`paper_tools.py layout check` 只报告放错的位置；出版图样式在 `Templates/plot-style/`（matplotlib、ggplot2、Stata 各一份）。
 - **Tier 3 独立交付与归档层**：`09-Writing/`（仅放非完整研究项目的政策简报、书评、讲义与投稿导出包）、`10-Archive/`。
 
 全周期论证脊柱（S1–S12）：
@@ -115,6 +115,7 @@ claude
   - `python .claude/scripts/orchestrator.py next`（当前阶段缺口、重试额度与上次失败原因）
   - `python .claude/scripts/orchestrator.py verify`（检查退出条件与机械检查项）
   - `python .claude/scripts/orchestrator.py log -n 20`（最近派出与关卡记录）
+  - `python .claude/scripts/orchestrator.py links`（跨阶段衔接：假说是否都有机制与检验行、计划的规格是否已登记、主张证据是否在结果登记簿、假说是否落到主张；只提示，`--strict` 有缺口退出 1）
 - **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 只能由研究者自己执行（AI 代跑被 hook 拦截）；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，S4 还要求分析计划中研究者亲填的事前预测（`researcher_prior`），原则见 `Meta/collaboration-protocol.md`「认知所有权」；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭拦截用 `enforce off`。
 
 ## 9. 论文写作工具链（`paper_tools.py`）

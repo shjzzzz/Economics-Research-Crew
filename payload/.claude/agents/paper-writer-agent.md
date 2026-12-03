@@ -18,6 +18,13 @@ task_type: open-ended
 - `Meta/style-guide.md`（只读「读取范围」表中写作环节所列章节）、目标期刊骨架 `Templates/venues/*.md`
 - 精修轮次另含：审稿编号意见清单与上一采用版稿件 `paper/versions/vN.md`
 
+## 交接契约
+- 阶段：S10（S11 精修再次派出）
+- 实现 Skill：`/paper-draft`、`/paper-refine`
+- 输入：本文件「唯一允许的输入」所列路径
+- 输出：指定的 `paper/` 目标文件，加返回格式所列清单
+- 写入边界：`01-Research-Projects/<项目>/paper/` 下指定文件
+
 ## 批判性协作准则（研究者指定）
 
 1. 在执行任务之前，先检查研究者的思路有没有错误前提、逻辑漏洞或者信息缺失。

@@ -18,6 +18,9 @@ Commands (run from the vault root, or pass --vault):
   enforce on|off                     toggle hook enforcement for this project
   log [-n N]                         tail the run ledger
   trace [--json]                     summarize per-stage dispatches, fails, duration and forced gates
+  links [--json] [--strict]          cross-stage id chain: hypotheses H# (PROJECT.md) -> mechanisms M# (S3) -> test rows
+                                     in analysis-plan.md (H#/M#, spec ids) -> spec ledger -> outline claims C# (H#, res:id)
+                                     -> results ledger -> draft {{res:id}}; advisory, exit 1 on gaps only with --strict
 """
 import argparse
 import datetime
@@ -349,6 +352,9 @@ def cmd_next(a):
             if n and last:
                 print("    上次失败原因：%s（重试时必须把它附进任务简报）" % last[-1].get("reason", ""))
     problems = verify_stage(vault, cfg, st, sid)
+    gaps, _ = link_report(vault, path, st)
+    if gaps:
+        print("  跨阶段衔接：%d 处缺口（orchestrator.py links 查看）" % len(gaps))
     if problems:
         print_problems("通过关卡前还缺：", problems)
     else:
@@ -565,6 +571,140 @@ def cmd_trace(a):
              summary["total_duration_ms"] / 1000.0, summary["total_final_chars"], summary["total_forced_gates"]))
 
 
+
+# ---------------------------------------------------------------- links (cross-stage hand-offs)
+LINK_DEF = r"^\s*(?:[-*+]\s*|\|\s*)?\**(%s\d+)\**\s*(?:[（(][^）)]*[）)])?\s*[|:：.、]\s*(.*)$"
+SPEC_ID_RE = re.compile(r"\b([A-Za-z0-9_\-]+\.s\d+)\b")
+RES_ID_RE = re.compile(r"res:([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)*)")
+DROP_RE = re.compile(r"放弃|删除|不再检验|舍弃|drop", re.I)
+
+
+def _read(p):
+    try:
+        with open(p, encoding="utf-8-sig", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def _defs(texts, letter):
+    """{id: line} for lines that define an id (`H1：…`, `- M2（H1）：…`, `| C3 | …`) with non-empty content."""
+    pat = re.compile(LINK_DEF % letter)
+    out = {}
+    for text in texts:
+        in_code = False
+        for line in text.splitlines():
+            if line.strip().startswith("```"):
+                in_code = not in_code
+                continue
+            m = pat.match(line)
+            if not in_code and m and m.group(2).replace("|", "").strip():
+                out.setdefault(m.group(1), line)
+    return out
+
+
+def _ids(line, letter):
+    return set(re.findall(r"\b(%s\d+)\b" % letter, line))
+
+
+def link_report(vault, path, st):
+    """(gaps, warnings) for the S1→S3→S4→S5→S8→S10 id chain; links are checked only once the later artifact exists."""
+    pdir = os.path.dirname(path)
+    arts = lambda *sids: [os.path.join(vault, r) for s in sids for r in st["stages"].get(s, {}).get("artifacts", [])
+                          if r.lower().endswith(".md") and os.path.isfile(os.path.join(vault, r))]
+    proj_md = os.path.join(pdir, "PROJECT.md")
+    plan = [p for p in arts("S4") if re.search(r"analysis-plan|分析计划", os.path.basename(p))] or \
+           [p for p in [os.path.join(pdir, "analysis-plan.md")] if os.path.isfile(p)]
+    outline = [p for p in arts("S8") if re.search(r"outline|大纲", os.path.basename(p), re.I)] or \
+              [p for p in [os.path.join(pdir, "paper", "outline.md")] if os.path.isfile(p)]
+    drafts = arts("S10", "S11", "S12") or [p for p in (os.path.join(pdir, "paper", n) for n in ("draft.md", "final.md"))
+                                           if os.path.isfile(p)]
+    s3 = [_read(p) for p in arts("S3")]
+    hyp_texts = [_read(proj_md)] + s3
+    hyps = _defs(hyp_texts, "H")
+    mechs = _defs(hyp_texts, "M")
+    gaps, warns = [], []
+    if not hyps:
+        if plan or outline:
+            gaps.append("PROJECT.md 没有编号假说（每条一行 `H1：…`），后续阶段无法对上")
+        return gaps, warns
+    mech_h = {}
+    for mid, line in mechs.items():
+        hs = _ids(line, "H")
+        if not hs:
+            gaps.append("机制 %s 没写服务于哪条假说（H#）" % mid)
+        for h in hs:
+            mech_h.setdefault(h, []).append(mid)
+            if h not in hyps:
+                gaps.append("机制 %s 指向未定义的假说 %s" % (mid, h))
+    if s3 or mechs:
+        for h in sorted(hyps, key=lambda x: int(x[1:])):
+            if h not in mech_h:
+                gaps.append("假说 %s 没有对应的 S3 机制（M#）" % h)
+    spec_path = os.path.join(vault, "Meta", "spec-ledger.json")
+    specs = (rjson(spec_path).get("entries", {}) if os.path.isfile(spec_path) else {})
+    if plan:
+        tested, spec_rows = set(), []
+        for line in _read(plan[0]).splitlines():
+            if not line.lstrip().startswith("|"):
+                continue
+            ids = _ids(line, "H") | _ids(line, "M")
+            if ids:
+                tested |= ids
+                spec_rows.append((sorted(ids), SPEC_ID_RE.findall(line)))
+        for x in sorted(set(hyps) | set(mechs), key=lambda x: (x[0], int(x[1:]))):
+            if x not in tested:
+                gaps.append("%s 在 analysis-plan.md 的检验矩阵里没有检验行" % x)
+        for ids, sids in spec_rows:
+            if not sids:
+                warns.append("analysis-plan.md 中检验 %s 的行没写规格 id（如 <项目>.s1）" % "/".join(ids))
+            elif specs:
+                for sid in sids:
+                    if sid not in specs:
+                        gaps.append("检验 %s 的规格 %s 不在 Meta/spec-ledger.json（还没跑或没登记）" % ("/".join(ids), sid))
+    claim_res = set()
+    if outline:
+        res_path = os.path.join(vault, "Meta", "results-ledger.json")
+        results = (rjson(res_path).get("entries", {}) if os.path.isfile(res_path) else {})
+        claims = _defs([_read(outline[0])], "C")
+        covered = set()
+        for cid, line in claims.items():
+            for h in _ids(line, "H"):
+                covered.add(h)
+                if h not in hyps:
+                    gaps.append("主张 %s 指向未定义的假说 %s" % (cid, h))
+            for rid in RES_ID_RE.findall(line):
+                claim_res.add(rid)
+                if rid not in results:
+                    gaps.append("主张 %s 的证据 res:%s 不在 Meta/results-ledger.json" % (cid, rid))
+        dec = _read(os.path.join(vault, "Meta", "decisions.md")) + _read(os.path.join(pdir, "decisions.md"))
+        dropped = {h for line in dec.splitlines() if DROP_RE.search(line) for h in _ids(line, "H")}
+        for h in sorted(hyps, key=lambda x: int(x[1:])):
+            if h not in covered and h not in dropped:
+                gaps.append("假说 %s 没有进入大纲主张清单，也没在 decisions.md 记为放弃" % h)
+    if outline and drafts:
+        for p in drafts:
+            for rid in sorted(set(re.findall(r"\{\{res:([A-Za-z0-9_.\-]+?)(?::[a-z0-9]+)?\}\}", _read(p))) - claim_res):
+                warns.append("%s 引用的 res:%s 不属于任何大纲主张" % (os.path.relpath(p, vault).replace("\\", "/"), rid))
+    return gaps, warns
+
+
+def cmd_links(a):
+    vault, path, st = project_ctx(a, readonly=True)
+    gaps, warns = link_report(vault, path, st)
+    if a.json:
+        print(json.dumps({"project": st["project"], "gaps": gaps, "warnings": warns}, ensure_ascii=False, indent=2))
+    else:
+        for g in gaps:
+            print("缺口  " + g)
+        for w in warns:
+            print("提醒  " + w)
+        print("衔接检查（%s）：缺口 %d 处，提醒 %d 处%s" % (st["project"], len(gaps), len(warns),
+              ""))
+    if a.strict and gaps:
+        sys.exit(1)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -588,6 +728,8 @@ def main(argv=None):
     p = sub.add_parser("enforce"); p.add_argument("mode", choices=["on", "off"]); p.set_defaults(f=cmd_enforce)
     p = sub.add_parser("log"); p.add_argument("-n", type=int, default=20); p.set_defaults(f=cmd_log)
     p = sub.add_parser("trace"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_trace)
+    p = sub.add_parser("links"); p.add_argument("--json", action="store_true"); p.add_argument("--strict", action="store_true")
+    p.set_defaults(f=cmd_links)
     a = ap.parse_args(argv)
     a.f(a)
 

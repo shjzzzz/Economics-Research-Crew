@@ -24,7 +24,7 @@ task_type: open-ended
 
 ## 3. 核心架构设计流程
 1. **主张清单（Claim List）——全稿机械校验基线**：
-   - 每条一行：`C编号 | 主张 | 类型（描述/因果/机制/政策含义）| estimand | 证据（结果登记簿 id）| 允许的措辞强度 | 局限与边界`。
+   - 每条一行：`C编号 | 主张 | 类型（描述/因果/机制/政策含义）| estimand | 证据（结果登记簿 id）| 允许的措辞强度 | 局限与边界 | 假说（H#）`；假说列用 `PROJECT.md` 的编号，每条假说至少落到一条主张，未落地的在 `Meta/decisions.md` 记为放弃。
    - 因果主张措辞强度不得高于 `analysis-plan.md` 与 `/causal-inference-audit` 冻结上限；识别未获确认的标“仅相关性/关联”；机制检验无法排除竞争解释的标“与……一致/推测”。
    - **无 `res:id` 支撑的主张标“无证据”**，禁止直接入稿，改写成 `⟦问：…⟧` 交研究者决定（补分析 / 降级 / 删除）。
 2. **经济学 6 步引言蓝图（顶刊标准）**：
@@ -43,6 +43,7 @@ task_type: open-ended
 5. **图表叙事计划**：一表一问——每张表/图注明编号、它在论证链中回答的**唯一核心问题**、对应主张、来源 `res:id` 与注释要点。
 
 ## 4. 产出与停点（C1 检查点）
+- 交研究者前运行 `python .claude/scripts/orchestrator.py links`，把“假说未落到主张”“主张证据不在结果登记簿”等缺口改掉或写进待决项。
 - 写引言八段或理论模型一节的结构时参照 `Templates/intro-model-blueprint.md`（只给结构，不提供内容）。
 - 按 `Templates/paper-outline.md` 写入 `01-Research-Projects/<项目>/paper/outline.md`。
 - 在流程中运行 `python .claude/scripts/orchestrator.py artifact <路径>` 与 `verify`；向研究者汇报主张清单、无证据主张与未决 `⟦问⟧`。**C1 检查点：必须等研究者表态后再推进至 S9/S10。**

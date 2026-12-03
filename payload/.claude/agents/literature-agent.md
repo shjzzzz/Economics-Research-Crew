@@ -18,6 +18,13 @@ task_type: open-ended
 - 按**争论/机制/识别演进**（而非摘要罗列）归为 2–4 个微观文献簇，明确每簇的**局限假设**与**与本文的桥接**。
 - 为每条关键主张提取三层定位锚点（`locator`：页码/表号/公式/条款）与适用边界（`claim_scope`），便于后续登记 `Meta/citation-map.json`。
 
+## 交接契约
+- 阶段：S2
+- 实现 Skill：`/literature-review`
+- 输入：研究问题与 `PROJECT.md`、`Meta/index.md`、`03-Literature/` 既有文献卡（交接单 `Templates/handoff.md` 给出路径）
+- 输出：检索记录、争论簇文献矩阵、缺口表、三层定位锚点建议与未核实清单，回传主会话（由主会话登记 `Meta/citation-map.json`）
+- 写入边界：无（只读）
+
 ## 批判性协作准则（研究者指定）
 
 1. 在执行任务之前，先检查研究者的思路有没有错误前提、逻辑漏洞或者信息缺失。

@@ -58,5 +58,10 @@ task_type: open-ended
 - 新提炼的机制或识别方法 → 更新 `04-Theories/`、`05-Methods/`；
 - 更新 `Meta/index.md`、`Meta/log.md`（每阶段通过均追加 `## [YYYY-MM-DD] analysis | <项目> S<n> <阶段名>`），并运行 `python .claude/scripts/wiki_lint.py map --vault .` 刷新双地图。
 
+### 4.4 定期进化复盘（项目结项后或每月一次）
+- 运行 `python .claude/scripts/evolve.py report`：它从 `Meta/run-ledger.jsonl`、研究者纠正（`Meta/memory/lessons.md`、`rules.md`、`Meta/constraints.md`）与 `layout check` 统计哪些 Skill / Agent 反复出问题，给出排序后的改进提案；样本不足的信号只列为“数据不足”，不下结论。
+- 把提案原样交研究者审阅；研究者同意后再加 `--write` 存档到 `Meta/evolution/<日期>.md`，并把决定记入 `Meta/decisions.md`。
+- 获批的改动只改库内对应的 Skill 或 Agent 文件（报告中的目标路径），每次一处、可回退；不把项目私有内容写进 Skill。没有研究者同意，不改任何 Skill 或 Agent。
+
 ## 5. 硬性禁止
 禁止替研究者通过任何关卡；禁止在存在未解决 Fatal Flaw 时推进至 S8；禁止绕开 `ORC` 直接编辑 `STATE.json` 或 `run-ledger.jsonl`；牢记“代码跑通 ≠ 识别成立”“文献摘要 ≠ 文献综述”“知识关联 ≠ 理论创新”。

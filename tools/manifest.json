@@ -1,6 +1,6 @@
 {
   "_comment": "Single source of truth for Economics Research Crew installer and checkers (used by Install-EconomicsResearchCrew.ps1, Test-EconomicsResearchCrew.ps1 and tools/erc_cli.py).",
-  "expected_tests": 600,
+  "expected_tests": 632,
   "agents_md_limit": 24000,
   "agents": [
     "literature-agent",
@@ -104,6 +104,7 @@
     ".claude/scripts/paper_tools.py",
     ".claude/scripts/refmgr.py",
     ".claude/scripts/kb_search.py",
+    ".claude/scripts/evolve.py",
     ".claude/hooks/validate_paper.py",
     ".claude/pipeline-stages.json",
     "Templates/handoff.md",
@@ -112,7 +113,10 @@
     "Templates/rebuttal-matrix.md",
     "Templates/replication-readme.md",
     "Templates/paper-study.md",
-    "Templates/area-page.md"
+    "Templates/area-page.md",
+    "Templates/plot-style/erc.mplstyle",
+    "Templates/plot-style/erc_theme.R",
+    "Templates/plot-style/erc_graph.do"
   ],
   "agents_required": [
     ".agents/scripts/wiki_lint.py",
@@ -120,6 +124,7 @@
     ".agents/scripts/paper_tools.py",
     ".agents/scripts/refmgr.py",
     ".agents/scripts/kb_search.py",
+    ".agents/scripts/evolve.py",
     ".agents/pipeline-stages.json"
   ],
   "hooks_claude": [

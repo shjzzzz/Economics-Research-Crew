@@ -53,6 +53,10 @@ cite keys that exist in a verified citation table, and every number must trace t
                                               registered output: changed numbers updated (old value kept in history),
                                               new cells added, vanished cells deleted or, if a draft cites them, flagged
                                               stale (exit 1); outdated table/figure files moved to _erc-trash/<time>/
+  layout check [--project NAME] [--json]     scripts outside 07-Code/<lang>/<project>/, data outside 06-Data, tables
+                                              and figures outside <project>/output/{tables,figures}/, version-suffixed
+                                              names (error, exit 1); figure missing its PDF/PNG twin, PNG under 300 dpi
+                                              (warning); report only, never moves files
   review verify --review R.md --manuscript M.md [--offline] [--strict] [--json]
                                               verify reviewer quotes against manuscript (NFC) & suggested references
   refine start DRAFT.md                       snapshot paper/versions/v0.md
@@ -2484,6 +2488,129 @@ def cmd_review_verify(a):
 
 
 # ------------------------------------------------------------------ cli
+
+# --- layout check: where scripts, data, tables and figures belong ---------------------------------
+LAYOUT_LANG = {".do": "stata", ".ado": "stata", ".r": "R", ".rmd": "R", ".py": "python", ".ipynb": "python"}
+LAYOUT_DATA = {".dta", ".parquet", ".feather", ".sav", ".rds", ".rdata", ".sas7bdat", ".pkl", ".h5"}
+LAYOUT_FIG = {".png", ".pdf", ".svg", ".eps", ".tif", ".tiff", ".jpg", ".jpeg"}
+LAYOUT_TAB = {".csv", ".xlsx", ".xls", ".rtf"}
+LAYOUT_ROOTS = ("01-research-projects", "06-data", "07-code")
+LAYOUT_EXEMPT = ("replication", "_sources", "archive", "attachments")
+VERSION_RE = re.compile(r"(?i)(?:^|[_\-\s.])(?:v\d+(?:[._]\d+)*|final|copy|bak|backup)(?=$|[_\-\s.])|备份|副本|最终|\(\d+\)$")
+
+
+def png_dpi(path):
+    """(dpi or None, pixel width) from the PNG pHYs / IHDR chunks; (None, 0) if not a PNG."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(1 << 16)
+    except OSError:
+        return None, 0
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None, 0
+    width = int.from_bytes(data[16:20], "big")
+    i = 8
+    while i + 8 <= len(data):
+        n = int.from_bytes(data[i:i + 4], "big")
+        kind = data[i + 4:i + 8]
+        if kind == b"pHYs" and i + 17 <= len(data):
+            ppu = int.from_bytes(data[i + 8:i + 12], "big")
+            return (round(ppu * 0.0254) if data[i + 16] == 1 else None), width
+        if kind in (b"IDAT", b"IEND"):
+            break
+        i += 12 + n
+    return None, width
+
+
+def layout_problems(vault, project=None):
+    errors, warns = [], []
+    figs = {}
+    for root, dirs, files in os.walk(vault):
+        rel_root = relpath(root, vault)
+        dirs[:] = [d for d in dirs if not d.startswith((".", "_erc")) and d != "Templates"]
+        parts = [] if rel_root == "." else rel_root.split("/")
+        low = [p.lower() for p in parts]
+        if not low or low[0] not in LAYOUT_ROOTS or any(p in LAYOUT_EXEMPT for p in low):
+            continue
+        if project and project not in parts:
+            continue
+        for f in files:
+            stem, ext = os.path.splitext(f)
+            ext = ext.lower()
+            rel = "/".join(parts + [f])
+            if ext not in LAYOUT_LANG and ext not in LAYOUT_DATA and ext not in LAYOUT_FIG and ext not in LAYOUT_TAB:
+                continue
+            if ext == ".pdf" and not (any("fig" in p or "图" in p for p in low)
+                                      or any(os.path.exists(os.path.join(root, stem + x)) for x in (".png", ".jpg", ".tif"))):
+                continue  # a PDF document (paper, report, annual report), not a figure
+            if low[:2] == ["06-data", "raw"]:
+                continue
+            if VERSION_RE.search(stem):
+                errors.append((rel, "文件名带版本后缀，改成固定文件名（旧版本由 results refresh 的 history 和 _erc-trash 管理）"))
+            if ext in LAYOUT_LANG:
+                lang = LAYOUT_LANG[ext]
+                if low[0] != "07-code" or len(parts) < 3 or parts[1] != lang:
+                    errors.append((rel, "脚本应放在 07-Code/%s/<项目>/" % (lang)))
+            elif ext in LAYOUT_DATA:
+                if low[0] != "06-data":
+                    errors.append((rel, "数据文件应放在 06-Data/processed/<项目>/"))
+                elif low[1:2] == ["processed"] and len(parts) < 3:
+                    warns.append((rel, "衍生数据应放在 06-Data/processed/<项目>/ 子目录"))
+            else:
+                is_fig = ext in LAYOUT_FIG
+                want = "figures" if is_fig else "tables"
+                ok = (low[0] == "01-research-projects" and len(low) >= 4 and low[2] == "output" and low[3] == want)
+                if is_fig and ok:
+                    figs.setdefault(root, {}).setdefault(stem, set()).add(ext)
+                if ok or (ext == ".csv" and low[0] == "06-data"):
+                    continue
+                errors.append((rel, "图应放在 01-Research-Projects/<项目>/output/figures/" if is_fig else
+                               "结果表应放在 01-Research-Projects/<项目>/output/tables/，数据应放在 06-Data/"))
+    for root, stems in sorted(figs.items()):
+        for stem, exts in sorted(stems.items()):
+            rel = relpath(os.path.join(root, stem), vault)
+            raster = exts & {".png", ".tif", ".tiff", ".jpg", ".jpeg"}
+            vector = exts & {".pdf", ".svg", ".eps"}
+            if raster and not vector:
+                warns.append((rel, "缺矢量版（PDF），出版图同名导出 PDF 和 300 dpi PNG"))
+            if vector and ".png" not in exts:
+                warns.append((rel, "缺 PNG 版（300 dpi，供 Word 与预览）"))
+            if ".png" in exts:
+                dpi, width = png_dpi(os.path.join(root, stem + ".png"))
+                if dpi is not None and dpi < 295:
+                    warns.append((rel + ".png", "分辨率 %d dpi，低于 300 dpi" % dpi))
+                elif dpi is None and 0 < width < 1200:
+                    warns.append((rel + ".png", "未写分辨率且宽度仅 %d 像素，可能低于 300 dpi" % width))
+    return layout_group(errors), layout_group(warns)
+
+
+
+def layout_group(items, limit=3):
+    """One line per finding, but one summary line when a folder has more than `limit` files with the same finding."""
+    groups = {}
+    for rel, msg in items:
+        groups.setdefault((rel.rsplit("/", 1)[0] if "/" in rel else ".", msg), []).append(rel)
+    out = []
+    for (folder, msg), rels in groups.items():
+        if len(rels) > limit:
+            names = "、".join(r.rsplit("/", 1)[-1] for r in rels[:2])
+            out.append("%s/（%d 个文件，如 %s）：%s" % (folder, len(rels), names, msg))
+        else:
+            out.extend("%s：%s" % (r, msg) for r in rels)
+    return out
+
+def cmd_layout_check(a):
+    vault = vault_of(a)
+    errors, warns = layout_problems(vault, getattr(a, "project", None))
+    if a.json:
+        print(json.dumps({"errors": errors, "warnings": warns}, ensure_ascii=False, indent=2))
+    else:
+        print_findings(errors, warns)
+        print("layout check：错误 %d 条，提醒 %d 条（只报告，不移动文件）" % (len(errors), len(warns)))
+    if errors:
+        sys.exit(1)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -2606,6 +2733,9 @@ def main(argv=None):
     p = pk.add_parser("check"); p.add_argument("dir"); p.add_argument("--fix", action="store_true")
     p.set_defaults(f=cmd_package_check)
 
+    ly = top.add_parser("layout").add_subparsers(dest="cmd", required=True)
+    p = ly.add_parser("check"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_layout_check)
     p = top.add_parser("questions"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_questions)
     p = top.add_parser("report"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_report)
     a = ap.parse_args(argv)

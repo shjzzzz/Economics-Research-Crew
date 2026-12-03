@@ -1,0 +1,32 @@
+# ERC academic figure style for matplotlib (plt.style.use("Templates/plot-style/erc.mplstyle"))
+# No in-figure title (the caption lives in the paper); serif Latin (Times New Roman) with SimSun fallback
+# for Chinese; series differ by line style and marker, so they stay distinct in grayscale print.
+# Export each figure twice with the same base name: fig.savefig("name.pdf"); fig.savefig("name.png")
+font.family: serif
+font.serif: Times New Roman, SimSun, DejaVu Serif
+font.size: 10
+mathtext.fontset: stix
+axes.unicode_minus: False
+axes.titlesize: 0
+axes.labelsize: 10
+axes.linewidth: 0.8
+axes.spines.top: False
+axes.spines.right: False
+axes.grid: False
+axes.prop_cycle: cycler("color", ["000000", "4d4d4d", "808080", "b3b3b3"]) + cycler("linestyle", ["-", "--", ":", "-."]) + cycler("marker", ["o", "s", "^", "D"])
+lines.linewidth: 1.2
+lines.markersize: 4
+errorbar.capsize: 3
+xtick.labelsize: 9
+ytick.labelsize: 9
+xtick.direction: out
+ytick.direction: out
+legend.fontsize: 9
+legend.frameon: False
+figure.figsize: 6, 4
+figure.dpi: 100
+savefig.dpi: 300
+savefig.bbox: tight
+savefig.pad_inches: 0.05
+pdf.fonttype: 42
+ps.fonttype: 42
