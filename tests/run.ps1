@@ -1171,6 +1171,8 @@ Ok ((($man.skills | Sort-Object) -join ",") -eq ($diskSkills -join ",")) "manife
 Ok ((($man.hooks_claude | Sort-Object) -join ",") -eq ($diskHooks -join ",")) "manifest.hooks_claude matches payload/.claude/hooks"
 $missingMeta = @($man.meta_required | Where-Object { -not (Test-Path (Join-Path $payload ($_ -replace '/', '\'))) })
 Ok ($missingMeta.Count -eq 0) "all manifest.meta_required files exist in payload"
+$ppRef = Join-Path $payload ".claude\skills\paper-polish\references\chinese-editing.md"
+Ok ((Test-Path $ppRef) -and ([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-polish\SKILL.md"), $enc)) -match "references/chinese-editing\.md" -and ([IO.File]::ReadAllText($ppRef, $enc)) -match "忠实原意") "paper-polish links the researcher's Chinese editing spec (references/chinese-editing.md)"
 $docBad = @()
 foreach ($df in @("README.md","docs\USAGE.md","CLAUDE.md")) {
     $dt = [IO.File]::ReadAllText((Join-Path $pkg $df), $enc)

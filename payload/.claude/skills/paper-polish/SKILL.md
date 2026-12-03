@@ -1,6 +1,6 @@
 ---
 name: paper-polish
-description: "Language and voice pass for an economics draft: strip generic AI phrasing and over-claiming, keep claim wording within the evidence, match the author's voice and the target venue; never changes a number, citation key, {{res:id}} placeholder or marker, and is not for evading AI-use detection or disclosure. Use for 润色、去AI味、语言精修、文风校准、统一文风、消除套话、表达打磨."
+description: "Language and voice pass for an economics draft: strip generic AI phrasing and over-claiming, keep claim wording within the evidence, match the author's voice and the target venue; never changes a number, citation key, {{res:id}} placeholder or marker, and is not for evading AI-use detection or disclosure. Use for 润色、中文润色、学术润色、去AI味、语言精修、文风校准、统一文风、消除套话、表达打磨."
 argument-hint: "[draft path, optional: author sample / target venue]"
 data_access_level: verified_only
 task_type: open-ended
@@ -26,6 +26,7 @@ task_type: open-ended
 
 ## 2. 前置读取
 - 采用版稿件（`paper/draft.md` 或精修采用版）、`Meta/style-guide.md`（仅 §II、§III、§VIII）、`paper/outline.md` 主张表、`Meta/ai-tells.json`。
+- **中文稿件**另读本 Skill 的 `references/chinese-editing.md`（研究者的经济学中文润色规范：忠实原意、准确优先、克制表达、术语一致、分章节要求与禁止事项），四层改写按其执行。
 - 若研究者提供代表作段落或目标期刊模板（`Templates/venues/*.md`），先提取其句长节奏、连接词习惯、限定语位置、段首写法与固定术语；未提供则使用克制精准的中性学术文风，并用 `⟦问：…⟧` 询问偏好。
 
 ## 3. 核心流程与四层改写准则
@@ -38,6 +39,7 @@ task_type: open-ended
    - **保留项（绝不误删）**：与证据挂钩的审慎限定语、识别局限的诚实陈述、学术惯用“本文/我们”与必要被动语态、作者固定术语译法（`Meta/style-guide.md`）、变量与公式。
    - **章节层诊断（仅提问题，结构修改交研究者）**：摘要先发现后识别不评他人；引言前 2–3 页见主结果与量级、文献成对话而非罗列；结论简短不引新结果且延伸建议具体；标题点出问题与方法/结果且不夸大。
    - 中文破折号、英文 em-dash 按作者与期刊习惯保留或调整，既不刻意添加也不机械删光。
+3.5 **直接润色（不在项目流程内）**：研究者直接贴来一段或一篇中文文本、只要求润色时，按 `references/chinese-editing.md` 第六、七节执行：默认只输出润色后的完整文本，保留标题、段落数、公式、编号与参考文献标注；发现实质性逻辑问题、证据不足或概念错误时不擅自修正，在润色文本之后单独列出。仍遵守第 1 节的“绝对不碰 / 绝对不加”与合规红线；文本属于某个项目稿件时，回到上面的模式与 `polish check` 流程。
 4. **机械不变性核对（必过闸门）**：运行 `python .claude/scripts/paper_tools.py polish check --before <原稿> --after paper/polished.md`。引文键、`{{res}}` 占位符、主张标注、问答标记、正文数字与**否定词**必须与润色前**完全一致**（否定词增减往往改变句意），否则退回修改；“限定语减少或强断言增加”告警，须逐处确认措辞仍在证据允许范围内；章节标题变化告警。
 
 ## 4. 产出与知识回流
