@@ -15,7 +15,7 @@ lint    : frontmatter, sources[] resolvability, broken wikilinks, orphan pages,
           Scope = new research folders only (legacy tax-law notes are never scanned).
 map     : generate Meta/folder-map.md (real folders) and Meta/link-map.md (wikilink graph: hubs,
           adjacency, orphans, broken links, duplicate names; legacy notes summarised per folder
-          only) and refresh the compact map between ERC:MAP markers in CLAUDE.md and AGENTS.md.
+          only) and refresh the compact map between ERC:MAP markers in CLAUDE.local.md (legacy vaults: CLAUDE.md) and AGENTS.md.
           --check reports drift without writing (exit 1).
 hash    : print SHA256 of FILE and report whether Meta/source-registry.md
           already contains it (exit 10 if already registered).
@@ -580,7 +580,7 @@ MAP_END = "<!-- ERC:MAP:END -->"
 GRAPH_DIRS = SCOPE + ["MOC", "Meta"]
 MAP_HIDDEN = {".obsidian", ".claude", ".agents", ".codex", ".git", ".agentero", "node_modules", "_vendor"}
 GENERATED_MAPS = {"folder-map.md", "link-map.md"}
-ROOT_RULE_FILES = {"claude.md", "agents.md"}
+ROOT_RULE_FILES = {"claude.md", "claude.local.md", "agents.md"}
 ROLES = {
     "00-Inbox": "待整理（含既有资料）",
     "01-Research-Projects": "研究项目（每项目一目录；PROJECT.md 为入口，论文在 paper/）",
@@ -605,7 +605,7 @@ ADJ_CAP = 12
 
 def _map_pages(vault):
     """(graph_pages, legacy_pages, all_pages) for the maps. Generated maps, root rule files
-    (CLAUDE.md / AGENTS.md) and project-internal sub-artifacts (paper drafts/worklogs/logs under
+    (CLAUDE.md / CLAUDE.local.md / AGENTS.md) and project-internal sub-artifacts (paper drafts/worklogs/logs under
     01-Research-Projects/<proj>/) are left out so regenerating never changes the graph and
     multi-project manuscripts do not pollute the cross-project wikilink graph."""
     def keep(p):
@@ -876,8 +876,12 @@ def cmd_map(vault, check=False, embed=True, quiet=False, graph=None):
             say("%s: written" % name)
     if embed:
         block = render_compact(vault, g, entries)
-        for fname, limit in (("CLAUDE.md", None), ("AGENTS.md", 24000)):
+        for fname, limit in (("CLAUDE.local.md", None), ("AGENTS.md", 24000)):
             r = embed_block(vault / fname, block, check, limit)
+            if fname == "CLAUDE.local.md" and r in ("missing", "no-markers"):
+                r_old = embed_block(vault / "CLAUDE.md", block, check, limit)  # legacy vault: map markers still in CLAUDE.md
+                if r_old not in ("missing", "no-markers"):
+                    fname, r = "CLAUDE.md", r_old
             say("%s: %s" % (fname, r))
             if r == "drift":
                 drift = True

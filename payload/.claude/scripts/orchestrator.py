@@ -203,7 +203,7 @@ def project_ctx(args, need=True, readonly=False):
     if proj:
         p = os.path.join(vault, PROJECTS_DIR, proj, "STATE.json") if not os.path.isabs(proj) else os.path.join(proj, "STATE.json")
         if not os.path.exists(p):
-            sys.exit("没有找到 %s" % p)
+            sys.exit("没有找到 %s；先运行：orchestrator.py init %s/<项目名>" % (p, PROJECTS_DIR))
         return vault, p, rjson(p)
     ap = active_project(vault)
     if not ap and readonly:  # stopped/completed projects can still be inspected

@@ -88,6 +88,10 @@ $skillCount = (Get-ChildItem (Join-Path $v ".claude\skills") -Directory).Count
 $agentCount = (Get-ChildItem (Join-Path $v ".claude\agents") -Filter *.md).Count
 Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $skillCount)"
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
+$rl = Join-Path $pkg "tests\repo_lint.py"
+& $py -X utf8 $rl $pkg *> $null; $rlTree = $LASTEXITCODE
+& $py -X utf8 $rl --selftest *> $null; $rlSelf = $LASTEXITCODE
+Ok (($rlTree -eq 0) -and ($rlSelf -eq 0)) "repo_lint: tree clean and selftest fires"
 Ok (Test-Path (Join-Path $v ".claude\skills\thu-digitizer\SKILL.md")) "built-in plot/table skills installed by default"
 $extraSkillDirs = if (Test-Path (Join-Path $pkg "payload-extras\skills")) { @(Get-ChildItem (Join-Path $pkg "payload-extras\skills") -Directory) } else { @() }
 if ($extraSkillDirs.Count -gt 0) {
@@ -100,8 +104,9 @@ $script:optional += ($script:pass + $script:fail) - $optStart
 }
 $mapRe = '(?s)<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->'
 $tpl = ([IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md")).Replace("`r`n","`n").Replace("{{PROJECT_NAME}}", (Split-Path -Leaf $v)) -replace $mapRe,"MAP").TrimEnd()
-$got = ([IO.File]::ReadAllText((Join-Path $v "CLAUDE.md")).Replace("`r`n","`n") -replace $mapRe,"MAP").TrimEnd()
-Ok ($got -eq $tpl) "root CLAUDE.md equals template (UTF-8, no mojibake)"
+$got = ([IO.File]::ReadAllText((Join-Path $v "CLAUDE.local.md")).Replace("`r`n","`n") -replace $mapRe,"MAP").TrimEnd()
+Ok ($got -eq $tpl) "root CLAUDE.local.md equals template (UTF-8, no mojibake)"
+Ok (-not (Test-Path (Join-Path $v "CLAUDE.md"))) "fresh install does not create a root CLAUDE.md (researcher-owned)"
 Ok (Test-Path (Join-Path $v "03-Literature\_sources")) "_sources dir created"
 Ok (Test-Path (Join-Path $v "02-Areas") -PathType Container) "02-Areas dir created"
 
@@ -120,12 +125,14 @@ $v3 = New-Vault
 $orig = "# 我的 CLAUDE`n中文内容：税收遵从`n"
 [IO.File]::WriteAllText((Join-Path $v3 "CLAUDE.md"), $orig, $enc)
 Ok ((Run-Install $v3) -eq 0) "install exit 0"
-$c = [IO.File]::ReadAllText((Join-Path $v3 "CLAUDE.md"), $enc).Replace("`r`n","`n")
-Ok ($c.StartsWith($orig)) "original Chinese content preserved byte-for-byte"
-Ok (([regex]::Matches($c, [regex]::Escape("@.claude/ECONOMICS-RESEARCH.md"))).Count -eq 1) "import appended once"
+$c = [IO.File]::ReadAllText((Join-Path $v3 "CLAUDE.md"), $enc)
+$l3 = [IO.File]::ReadAllText((Join-Path $v3 "CLAUDE.local.md"), $enc).Replace("`r`n","`n")
+Ok ($c -ceq $orig) "existing researcher CLAUDE.md left untouched byte-for-byte"
+Ok (([regex]::Matches($l3, [regex]::Escape("@.claude/ECONOMICS-RESEARCH.md"))).Count -eq 1) "ERC rules written to CLAUDE.local.md, import once"
 Run-Install $v3 | Out-Null
-$c2 = [IO.File]::ReadAllText((Join-Path $v3 "CLAUDE.md"), $enc).Replace("`r`n","`n")
-Ok ($c2 -eq $c) "re-run does not duplicate import"
+$c2 = [IO.File]::ReadAllText((Join-Path $v3 "CLAUDE.md"), $enc)
+$l3b = [IO.File]::ReadAllText((Join-Path $v3 "CLAUDE.local.md"), $enc).Replace("`r`n","`n")
+Ok ($c2 -ceq $c -and $l3b -ceq $l3) "re-run changes neither file"
 Ok ((Get-ChildItem (Join-Path $v3 "_erc-backups") -Recurse -Filter CLAUDE.md).Count -ge 1) "backup of CLAUDE.md written"
 
 # --- 4. -WhatIf writes nothing ------------------------------------------------
@@ -140,13 +147,13 @@ Ok ((Get-ChildItem -LiteralPath $v4 -Force).Count -eq 0) "WhatIf left vault empt
 if (Begin-Sec "5" "-Update") {
 $skill = Join-Path $v ".claude\skills\research-question\SKILL.md"
 [IO.File]::AppendAllText($skill, "`nLOCAL EDIT`n", $enc)
-$shaClaude5 = Get-Sha (Join-Path $v "CLAUDE.md")
+$shaClaude5 = Get-Sha (Join-Path $v "CLAUDE.local.md")
 Ok ((Run-Install $v @("-Update")) -eq 0) "update exit 0"
 Ok ((Get-Sha $skill) -eq (Get-Sha (Join-Path $payload ".claude\skills\research-question\SKILL.md"))) "edited program file replaced in place by the release version"
 Ok (@(Get-ChildItem (Join-Path $v "_erc-backups") -Recurse -File -Filter SKILL.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "LOCAL EDIT" }).Count -eq 1) "old program file moved into _erc-backups/<stamp>/"
 $left5 = @(Get-ChildItem $v -Recurse -Force -File | Where-Object { $_.FullName -notmatch '_erc-backups' -and $_.Name -match '\.(new|bak)$' }).Count
 Ok ($left5 -eq 0) "no .new/.bak left beside any file (got $left5)"
-Ok ((Get-Sha (Join-Path $v "CLAUDE.md")) -eq $shaClaude5) "CLAUDE.md equal to template is left unchanged"
+Ok ((Get-Sha (Join-Path $v "CLAUDE.local.md")) -eq $shaClaude5) "CLAUDE.local.md equal to template is left unchanged"
 # fingerprints: unedited template -> updated; edited template -> kept, new version in incoming/; user ledger -> untouched
 $stF = Join-Path $v "_erc-backups\installed.json"
 Ok ((Test-Path $stF) -and ([IO.File]::ReadAllText($stF, $enc) | ConvertFrom-Json).files.'Templates/handoff.md') "install fingerprints recorded in _erc-backups/installed.json"
@@ -162,40 +169,52 @@ Ok ((Get-Sha $tA) -eq (Get-Sha (Join-Path $payload "Templates\handoff.md"))) "un
 $inc5 = @(Get-ChildItem (Join-Path $v "_erc-backups") -Recurse -File -Filter analysis-log.md | Where-Object { $_.FullName -match '\\incoming\\' })
 Ok (([IO.File]::ReadAllText($tB, $enc) -match "MY TEMPLATE EDIT") -and $inc5.Count -eq 1) "edited template kept; new version put in _erc-backups/<stamp>/incoming/"
 Ok (([IO.File]::ReadAllText($lg5, $enc) -match "my log line") -and @(Get-ChildItem (Join-Path $v "_erc-backups") -Recurse -File -Filter log.md).Count -eq 0) "user-owned ledger (Meta/log.md) never touched or copied"
-# CLAUDE.md: new template + local lines kept under the local section; no CLAUDE.md.new; idempotent
+# CLAUDE.local.md: new template + local lines kept under the local section; no CLAUDE.local.md.new; idempotent
 $v5 = New-Vault
-[IO.File]::WriteAllText((Join-Path $v5 "CLAUDE.md"), "# old`n@.claude/ECONOMICS-RESEARCH.md`n- 我的规则 ABC`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v5 "CLAUDE.local.md"), "# old`n@.claude/ECONOMICS-RESEARCH.md`n- 我的规则 ABC`n", $enc)
 Run-Install $v5 @("-Update") | Out-Null
-$c5 = [IO.File]::ReadAllText((Join-Path $v5 "CLAUDE.md"), $enc)
-Ok ($c5 -match "Research Workspace" -and $c5 -match "## 本地补充（升级时自动保留）" -and $c5 -match "- 我的规则 ABC" -and -not (Test-Path (Join-Path $v5 "CLAUDE.md.new"))) "-Update replaces CLAUDE.md with the template and keeps local lines; no CLAUDE.md.new"
-Ok (@(Get-ChildItem (Join-Path $v5 "_erc-backups") -Recurse -File -Filter CLAUDE.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc).StartsWith("# old") }).Count -eq 1) "old CLAUDE.md backed up"
-$sha5 = Get-Sha (Join-Path $v5 "CLAUDE.md")
+$c5 = [IO.File]::ReadAllText((Join-Path $v5 "CLAUDE.local.md"), $enc)
+Ok ($c5 -match "Research Workspace" -and $c5 -match "## 本地补充（升级时自动保留）" -and $c5 -match "- 我的规则 ABC" -and -not (Test-Path (Join-Path $v5 "CLAUDE.local.md.new"))) "-Update replaces CLAUDE.local.md with the template and keeps local lines; no CLAUDE.local.md.new"
+Ok (@(Get-ChildItem (Join-Path $v5 "_erc-backups") -Recurse -File -Filter CLAUDE.local.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc).StartsWith("# old") }).Count -eq 1) "old CLAUDE.local.md backed up"
+$sha5 = Get-Sha (Join-Path $v5 "CLAUDE.local.md")
 Run-Install $v5 @("-Update") | Out-Null
-Ok ((Get-Sha (Join-Path $v5 "CLAUDE.md")) -eq $sha5) "re-running -Update keeps merged CLAUDE.md unchanged"
+Ok ((Get-Sha (Join-Path $v5 "CLAUDE.local.md")) -eq $sha5) "re-running -Update keeps merged CLAUDE.local.md unchanged"
 # installer parity: PowerShell and Python installers give the same vault for the same upgrade
 $vp = New-Vault; $vq = New-Vault; $cli5 = Join-Path $pkg "tools\erc_cli.py"
 Run-Install $vp | Out-Null; & $py -X utf8 $cli5 install --vault $vq --platform claude *> $null
 foreach ($x in @($vp, $vq)) {
     [IO.File]::AppendAllText((Join-Path $x ".claude\skills\research-question\SKILL.md"), "`nLOCAL`n", $enc)
     [IO.File]::AppendAllText((Join-Path $x "Templates\analysis-log.md"), "`nEDIT`n", $enc)
-    [IO.File]::AppendAllText((Join-Path $x "CLAUDE.md"), "`n- 本地规则 P1`n", $enc)
-    $cx = Join-Path $x "CLAUDE.md"
+    [IO.File]::AppendAllText((Join-Path $x "CLAUDE.local.md"), "`n- 本地规则 P1`n", $enc)
+    $cx = Join-Path $x "CLAUDE.local.md"
     [IO.File]::WriteAllText($cx, ([IO.File]::ReadAllText($cx, $enc) -replace '(?s)(<!-- ERC:DOMAIN:BEGIN[^\n]*\n).*?(<!-- ERC:DOMAIN:END -->)', ('$1' + "## 研究方向`n我的研究方向 DOM1`n" + '$2')), $enc)
 }
 Run-Install $vp @("-Update") | Out-Null; & $py -X utf8 $cli5 install --vault $vq --platform claude --update *> $null
-$cp5 = ([IO.File]::ReadAllText((Join-Path $vp "CLAUDE.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vp)), "N").Replace("`r`n","`n").TrimEnd()
-$cq5 = ([IO.File]::ReadAllText((Join-Path $vq "CLAUDE.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vq)), "N").Replace("`r`n","`n").TrimEnd()
+$cp5 = ([IO.File]::ReadAllText((Join-Path $vp "CLAUDE.local.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vp)), "N").Replace("`r`n","`n").TrimEnd()
+$cq5 = ([IO.File]::ReadAllText((Join-Path $vq "CLAUDE.local.md"), $enc) -replace [regex]::Escape((Split-Path -Leaf $vq)), "N").Replace("`r`n","`n").TrimEnd()
 $incP = @(Get-ChildItem (Join-Path $vp "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
 $incQ = @(Get-ChildItem (Join-Path $vq "_erc-backups") -Recurse -File | Where-Object { $_.FullName -match '\\incoming\\' }).Count
-Ok ($cp5 -ceq $cq5 -and $cp5 -match "本地规则 P1" -and $incP -eq 1 -and $incQ -eq 1) "PS and Python -Update agree (merged CLAUDE.md, incoming/ for edited template)"
-# research domain written in CLAUDE.md and synced to AGENTS.md survives -Update -Platform all (AGENTS block stays in sync)
+Ok ($cp5 -ceq $cq5 -and $cp5 -match "本地规则 P1" -and $incP -eq 1 -and $incQ -eq 1) "PS and Python -Update agree (merged CLAUDE.local.md, incoming/ for edited template)"
+# research domain written in CLAUDE.local.md and synced to AGENTS.md survives -Update -Platform all (AGENTS block stays in sync)
 $va = New-Vault; Run-Install $va @("-Platform","all") | Out-Null
-$ca = Join-Path $va "CLAUDE.md"
+$ca = Join-Path $va "CLAUDE.local.md"
 [IO.File]::WriteAllText($ca, ([IO.File]::ReadAllText($ca, $enc) -replace '(?s)(<!-- ERC:DOMAIN:BEGIN[^\n]*\n).*?(<!-- ERC:DOMAIN:END -->)', ('$1' + "## 研究方向`n我的研究方向 DOM2`n" + '$2')), $enc)
 & $shell -NoProfile -File (Join-Path $pkg "Sync-AgentsMd.ps1") -VaultPath $va *> $null
 Run-Install $va @("-Platform","all","-Update") | Out-Null
 & $shell -NoProfile -File (Join-Path $pkg "Sync-AgentsMd.ps1") -VaultPath $va -Check *> $null; $rcSyncA = $LASTEXITCODE
-Ok ($rcSyncA -eq 0 -and ([IO.File]::ReadAllText((Join-Path $va "AGENTS.md"), $enc)) -match "DOM2" -and ([IO.File]::ReadAllText($ca, $enc)) -match "DOM2") "research domain survives -Update in both CLAUDE.md and the AGENTS.md block (still in sync)"
+Ok ($rcSyncA -eq 0 -and ([IO.File]::ReadAllText((Join-Path $va "AGENTS.md"), $enc)) -match "DOM2" -and ([IO.File]::ReadAllText($ca, $enc)) -match "DOM2") "research domain survives -Update in both CLAUDE.local.md and the AGENTS.md block (still in sync)"
+# legacy vault: an ERC-generated root CLAUDE.md migrates to CLAUDE.local.md on -Update (PS and Python agree)
+$vm = New-Vault; $vn = New-Vault; $vk = New-Vault; $vj = New-Vault
+foreach ($x in @($vm, $vn, $vk, $vj)) { Run-Install $x | Out-Null; Move-Item -LiteralPath (Join-Path $x "CLAUDE.local.md") -Destination (Join-Path $x "CLAUDE.md") }
+foreach ($x in @($vm, $vn)) { [IO.File]::AppendAllText((Join-Path $x "CLAUDE.md"), "`n- 旧库研究者规则 M1`n", $enc) }
+Run-Install $vm @("-Update") | Out-Null; & $py -X utf8 $cli5 install --vault $vn --platform claude --update *> $null
+$lmP = [IO.File]::ReadAllText((Join-Path $vm "CLAUDE.local.md"), $enc); $cmP = [IO.File]::ReadAllText((Join-Path $vm "CLAUDE.md"), $enc)
+Ok ($lmP -match [regex]::Escape("@.claude/ECONOMICS-RESEARCH.md") -and $lmP -notmatch "M1" -and $cmP -match "M1" -and $cmP -notmatch "ECONOMICS-RESEARCH" -and @(Get-ChildItem (Join-Path $vm "_erc-backups") -Recurse -File -Filter CLAUDE.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "ECONOMICS-RESEARCH" }).Count -eq 1) "migration: rules moved to CLAUDE.local.md, researcher line stays in CLAUDE.md, original backed up"
+$nrm = { param($f, $d) ([IO.File]::ReadAllText($f, $enc) -replace [regex]::Escape((Split-Path -Leaf $d)), "N").Replace("`r`n","`n").TrimEnd() }
+Ok ((& $nrm (Join-Path $vm "CLAUDE.local.md") $vm) -ceq (& $nrm (Join-Path $vn "CLAUDE.local.md") $vn) -and (& $nrm (Join-Path $vm "CLAUDE.md") $vm) -ceq (& $nrm (Join-Path $vn "CLAUDE.md") $vn)) "migration: PS and Python agree on both files"
+Run-Install $vk @("-Update") | Out-Null; & $py -X utf8 $cli5 install --vault $vj --platform claude --update *> $null
+Ok (-not (Test-Path (Join-Path $vk "CLAUDE.md")) -and (Test-Path (Join-Path $vk "CLAUDE.local.md")) -and @(Get-ChildItem (Join-Path $vk "_erc-backups") -Recurse -File -Filter CLAUDE.md).Count -ge 1) "migration without researcher lines (PS): CLAUDE.md moved into the backup"
+Ok (-not (Test-Path (Join-Path $vj "CLAUDE.md")) -and (Test-Path (Join-Path $vj "CLAUDE.local.md")) -and @(Get-ChildItem (Join-Path $vj "_erc-backups") -Recurse -File -Filter CLAUDE.md).Count -ge 1) "migration without researcher lines (Python): CLAUDE.md moved into the backup"
 $domP = Get-BlockText $cp5
 Ok ($domP -match "我的研究方向 DOM1" -and ([regex]::Matches($cp5, "DOM1")).Count -eq 1 -and $cp5.IndexOf("DOM1") -lt $cp5.IndexOf("## 一、")) "research domain block keeps the vault's text in place on -Update (PS and Python), not moved to the local section"
 # the same release is offered in incoming/ once: a second -Update with no payload change adds nothing
@@ -373,7 +392,7 @@ if (Begin-Sec "10" "multi-platform") {
 $v10 = New-Vault
 Ok ((Run-Install $v10 @("-Platform","all","-WithHooks")) -eq 0) "all-platform install exit 0"
 Ok ((Run-Check $v10) -eq 0) "checker passes for all platforms"
-Ok ((Test-Path (Join-Path $v10 "CLAUDE.md")) -and (Test-Path (Join-Path $v10 ".claude\skills"))) "Claude files present"
+Ok ((Test-Path (Join-Path $v10 "CLAUDE.local.md")) -and (Test-Path (Join-Path $v10 ".claude\skills"))) "Claude files present"
 $sk = @(Get-ChildItem (Join-Path $v10 ".agents\skills") -Directory)
 Ok ($sk.Count -eq $man0.skills.Count) ".agents has all manifest skills (got $($sk.Count))"
 $badName = @($sk | Where-Object { ([IO.File]::ReadAllText((Join-Path $_.FullName "SKILL.md"), $enc)) -notmatch ("(?m)^name:\s*" + [regex]::Escape($_.Name) + "\s*$") })
@@ -405,7 +424,7 @@ $am2 = [IO.File]::ReadAllText((Join-Path $v10b "AGENTS.md"), $enc)
 Ok ($am2.StartsWith("# 我的规则`n保留这一行") -and $am2 -match "ERC:BEGIN") "existing AGENTS.md kept, block appended"
 $hj2 = [IO.File]::ReadAllText((Join-Path $v10b ".agents\hooks.json"), $enc) | ConvertFrom-Json
 Ok ($null -ne $hj2.mine -and $null -ne $hj2.'economics-research-crew') "existing hooks.json key kept, ours added"
-Ok (-not (Test-Path (Join-Path $v10b "CLAUDE.md")) -and -not (Test-Path (Join-Path $v10b ".claude"))) "agy-only install leaves no Claude files"
+Ok (-not (Test-Path (Join-Path $v10b "CLAUDE.md")) -and -not (Test-Path (Join-Path $v10b "CLAUDE.local.md")) -and -not (Test-Path (Join-Path $v10b ".claude"))) "agy-only install leaves no Claude files"
 Ok (@(Get-ChildItem (Join-Path $v10b "_erc-backups") -Recurse -File -Filter AGENTS.md).Count -eq 1) "existing AGENTS.md backed up"
 # -Update with a stale block -> block replaced in place, user content kept, old version backed up
 [IO.File]::WriteAllText((Join-Path $v10b "AGENTS.md"), $am2.Replace("路由规则", "路由规则（旧）"), $enc)
@@ -420,13 +439,13 @@ Ok ((Run-Install $v10c @("-Platform","codex","-WithHooks")) -eq 0) "codex instal
 Ok ((Run-Check $v10c) -eq 0) "checker passes for codex"
 Ok ((Test-Path (Join-Path $v10c "AGENTS.md")) -and -not (Test-Path (Join-Path $v10c ".agents\hooks.json")) -and -not (Test-Path (Join-Path $v10c ".agents\hooks"))) "codex: AGENTS.md, no agy hooks"
 
-# CLAUDE.md <-> AGENTS.md sync
+# CLAUDE.local.md <-> AGENTS.md sync
 $syncer = Join-Path $pkg "Sync-AgentsMd.ps1"
 function Run-Sync([string]$Vault, [string[]]$Extra = @()) { $ErrorActionPreference = "Continue"; & $shell -NoProfile -File $syncer -VaultPath $Vault @Extra *> $null; return $LASTEXITCODE }
-Ok ((Run-Sync $v10 @("-Check")) -eq 0) "fresh install: CLAUDE.md and AGENTS.md are in sync"
-$cm = Join-Path $v10 "CLAUDE.md"
+Ok ((Run-Sync $v10 @("-Check")) -eq 0) "fresh install: CLAUDE.local.md and AGENTS.md are in sync"
+$cm = Join-Path $v10 "CLAUDE.local.md"
 [IO.File]::WriteAllText($cm, ([IO.File]::ReadAllText($cm, $enc).TrimEnd() + "`n`n## 我的补充规则`n- 同步测试标记 XYZ123`n"), $enc)
-Ok ((Run-Sync $v10 @("-Check")) -eq 1) "after editing CLAUDE.md: -Check reports out of sync"
+Ok ((Run-Sync $v10 @("-Check")) -eq 1) "after editing CLAUDE.local.md: -Check reports out of sync"
 $shaAm = Get-Sha (Join-Path $v10 "AGENTS.md")
 Ok ((Get-Sha (Join-Path $v10 "AGENTS.md")) -eq $shaAm) "-Check does not write"
 Ok ((Run-Sync $v10) -eq 0) "sync exit 0"
@@ -484,6 +503,8 @@ Ok ((Orc @("gate","--decision","pass")) -ne 0) "gate without --note refused"
 [IO.File]::WriteAllText((Join-Path $v11 "Meta\q.md"), "question", $enc)
 Ok ((Orc @("artifact","Meta\q.md")) -eq 0) "artifact registered"
 Ok ((Orc @("artifact","..\..\outside.md")) -ne 0) "artifact outside vault refused"
+[IO.File]::WriteAllText((Join-Path $v11 "Meta\empty.md"), "", $enc)
+Ok ((Orc @("artifact","Meta\empty.md")) -ne 0 -and (Orc @("artifact","Meta\nope.md")) -ne 0) "artifact missing or empty refused (evidence file must exist)"
 Ok ((Orc @("gate","--decision","pass","--note","研究者确认问题")) -eq 0) "S1 gate passes with artifact + note"
 Ok ((OrcOut @("status")) -match "当前阶段：S2") "now at S2"
 # guard: ordering, retries, concurrency, gate prompt, protected files
@@ -888,14 +909,14 @@ Ok ((Hint "按审稿意见修改稿件") -match "paper-refine") "routing: revise
 Ok ((Test-Path (Join-Path $v12 ".agents\skills\paper-draft\SKILL.md")) -and (Test-Path (Join-Path $v12 ".agents\agents\paper-writer-agent.md"))) "agy gets paper skills and agent"
 Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le $man0.agents_md_limit) "AGENTS.md still within manifest.agents_md_limit"
 
-# two maps: folder map + wikilink map, embedded in CLAUDE.md and AGENTS.md
+# two maps: folder map + wikilink map, embedded in CLAUDE.local.md and AGENTS.md
 $lintPy = Join-Path $v12 ".claude\scripts\wiki_lint.py"
 $builderPy = Join-Path $pkg "tools\build_platform.py"
 function LM([string[]]$A) { $ErrorActionPreference = "Continue"; return ((& $py -X utf8 $lintPy @A 2>&1) -join "`n") + "|rc=$LASTEXITCODE" }
 function MapBlock([string]$File) { $t = [IO.File]::ReadAllText($File, $enc).Replace("`r`n","`n"); $m = [regex]::Match($t, "(?s)<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->"); return $m.Value }
 Ok ((Test-Path (Join-Path $v12 "Meta\folder-map.md")) -and (Test-Path (Join-Path $v12 "Meta\link-map.md"))) "install generates folder-map and link-map"
-$cb = MapBlock (Join-Path $v12 "CLAUDE.md"); $ab = MapBlock (Join-Path $v12 "AGENTS.md")
-Ok ($cb -match "文件夹地图" -and $cb -match "双链地图" -and $cb -notmatch "尚未生成") "CLAUDE.md carries both maps (generated, not placeholder)"
+$cb = MapBlock (Join-Path $v12 "CLAUDE.local.md"); $ab = MapBlock (Join-Path $v12 "AGENTS.md")
+Ok ($cb -match "文件夹地图" -and $cb -match "双链地图" -and $cb -notmatch "尚未生成") "CLAUDE.local.md carries both maps (generated, not placeholder)"
 Ok ($cb.Length -gt 0 -and $cb -eq $ab) "AGENTS.md carries the identical map block"
 $lit = Join-Path $v12 "03-Literature"; $legacy = Join-Path $v12 "00-Inbox\old-tax"
 New-Item -ItemType Directory -Force $legacy | Out-Null
@@ -910,7 +931,7 @@ Ok ($lm -match "ghost" -and $lm -notmatch "图\.base") "map: broken link listed;
 $adj = [regex]::Match($lm, "(?s)## 邻接表.*?## 无入链页").Value
 Ok ($lm -match "旧资料" -and $lm -match "00-Inbox" -and $adj -notmatch "law1" -and $adj -notmatch "law2") "map: legacy notes summarised per folder, not in the graph"
 $ab2 = MapBlock (Join-Path $v12 "AGENTS.md")
-Ok ($ab2 -match "alpha" -and $ab2 -eq (MapBlock (Join-Path $v12 "CLAUDE.md")) -and $ab2 -ne $ab) "map: compact block refreshed in both files and still identical"
+Ok ($ab2 -match "alpha" -and $ab2 -eq (MapBlock (Join-Path $v12 "CLAUDE.local.md")) -and $ab2 -ne $ab) "map: compact block refreshed in both files and still identical"
 $r2 = LM @("map","--vault",$v12)
 Ok ($r2 -notmatch "written|updated|drift" -and $r2 -match "rc=0") "map: second run changes nothing (deterministic)"
 Ok ((LM @("map","--vault",$v12,"--check")) -match "rc=0") "map --check: no drift right after generating"
@@ -918,7 +939,21 @@ Ok ((LM @("map","--vault",$v12,"--check")) -match "rc=0") "map --check: no drift
 Ok ((LM @("map","--vault",$v12,"--check")) -match "drift.*rc=1|rc=1") "map --check: drift after a new note"
 $null = LM @("map","--vault",$v12)
 Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le $man0.agents_md_limit) "AGENTS.md within manifest.agents_md_limit after map refresh"
-Ok ((& $py -X utf8 $builderPy sync-vault $v12 --check 2>&1) -match "in-sync") "sync-vault --check: AGENTS.md block still in sync with CLAUDE.md after map"
+Ok ((& $py -X utf8 $builderPy sync-vault $v12 --check 2>&1) -match "in-sync") "sync-vault --check: AGENTS.md block still in sync with CLAUDE.local.md after map"
+# map target: CLAUDE.local.md; a researcher's CLAUDE.md is never touched; a legacy vault whose markers sit in CLAUDE.md still works
+$vg = New-Vault; Run-Install $vg | Out-Null
+$researcherMd = "# 我自己的 CLAUDE`n不要动我`n"
+[IO.File]::WriteAllText((Join-Path $vg "CLAUDE.md"), $researcherMd, $enc)
+$mb0 = MapBlock (Join-Path $vg "CLAUDE.local.md")
+[IO.File]::WriteAllText((Join-Path $vg "03-Literature\delta.md"), "---`ntype: literature`n---`n新页 delta`n", $enc)
+$rg = (& $py -X utf8 (Join-Path $vg ".claude\scripts\wiki_lint.py") map --vault $vg 2>&1) -join "`n"
+Ok ($rg -match "CLAUDE\.local\.md: updated" -and (MapBlock (Join-Path $vg "CLAUDE.local.md")) -ne $mb0 -and [IO.File]::ReadAllText((Join-Path $vg "CLAUDE.md"), $enc) -ceq $researcherMd) "map writes the compact map into CLAUDE.local.md and leaves the researcher's CLAUDE.md alone"
+$vh = New-Vault; Run-Install $vh | Out-Null
+Move-Item -LiteralPath (Join-Path $vh "CLAUDE.local.md") -Destination (Join-Path $vh "CLAUDE.md")
+$mh0 = MapBlock (Join-Path $vh "CLAUDE.md")
+[IO.File]::WriteAllText((Join-Path $vh "03-Literature\delta.md"), "---`ntype: literature`n---`n新页 delta`n", $enc)
+$rh = (& $py -X utf8 (Join-Path $vh ".claude\scripts\wiki_lint.py") map --vault $vh 2>&1) -join "`n"
+Ok ($rh -match "CLAUDE\.md: updated" -and -not (Test-Path (Join-Path $vh "CLAUDE.local.md")) -and (MapBlock (Join-Path $vh "CLAUDE.md")) -ne $mh0) "map fallback: legacy vault with markers only in CLAUDE.md still refreshed"
 [IO.File]::WriteAllText((Join-Path $v12 "04-Theories\alpha.md"), "---`ntype: theory`n---`n同名页`n", $enc)
 Ok ((LM @("lint","--vault",$v12)) -match "duplicate") "lint warns about duplicate page names"
 Remove-Item (Join-Path $v12 "04-Theories\alpha.md") -Force
@@ -1223,7 +1258,7 @@ $shaPy3 = Get-Sha $sj16
 Ok ((Get-Sha $sj16) -eq $shaPy3) "merge_hooks 'py -3' prefix is idempotent"
 $origAg = [IO.File]::ReadAllText((Join-Path $v16 "AGENTS.md"), $enc)
 [IO.File]::WriteAllText((Join-Path $v16 "AGENTS.md"), ("x" * 10000) + "`n" + $origAg, $enc)
-[IO.File]::AppendAllText((Join-Path $v16 "CLAUDE.md"), "`n- trigger sync`n", $enc)
+[IO.File]::AppendAllText((Join-Path $v16 "CLAUDE.local.md"), "`n- trigger sync`n", $enc)
 & $py -X utf8 (Join-Path $pkg "tools\build_platform.py") sync-vault $v16 *> $null
 Ok ($LASTEXITCODE -ne 0) "sync-vault refuses when total AGENTS.md (custom + block) exceeds 24,000 bytes"
 Remove-Item -LiteralPath (Join-Path $v16 ".agents\hooks\protect_raw.py") -Force

@@ -14,7 +14,7 @@ the installer then copies into the vault without overwriting:
 Usage:
   build_platform.py build <payload_dir> <stage_dir> --platforms agy,codex
   build_platform.py merge-agents-md <vault_AGENTS.md> <block_file> [--update]
-  build_platform.py sync-vault <vault> [--check]   regenerate AGENTS.md block from the vault's CLAUDE.md
+  build_platform.py sync-vault <vault> [--check]   regenerate AGENTS.md block from the vault's CLAUDE.local.md (fallback CLAUDE.md)
   build_platform.py merge-agy-hooks <vault_hooks.json> <snippet.json>
 """
 import datetime
@@ -163,7 +163,7 @@ def convert_agent(text, fallback_name):
 
 def build_rules_block(payload=None, claude_md=None, rules_md=None):
     """Rules block for AGENTS.md. Sources: the payload (install) or a vault's own
-    CLAUDE.md + .claude/ECONOMICS-RESEARCH.md (sync), so user edits propagate."""
+    CLAUDE.local.md (or legacy CLAUDE.md) + .claude/ECONOMICS-RESEARCH.md (sync), so user edits propagate."""
     tpl = rd(claude_md or os.path.join(payload, "CLAUDE.template.md"))
     rules = rd(rules_md or os.path.join(payload, ".claude", "ECONOMICS-RESEARCH.md"))
     tpl = "\n".join(l for l in tpl.split("\n") if l.strip() != "@.claude/ECONOMICS-RESEARCH.md").rstrip()
@@ -279,14 +279,17 @@ def merge_agents_md(target, block_file, update):
 
 
 def sync_vault(vault, check):
-    """Regenerate the ERC block of <vault>/AGENTS.md from the vault's current CLAUDE.md and
+    """Regenerate the ERC block of <vault>/AGENTS.md from the vault's current CLAUDE.local.md (fallback CLAUDE.md) and
     ECONOMICS-RESEARCH.md. Only the marked block changes; the rest of AGENTS.md is untouched.
     --check only reports (exit 1 when out of sync)."""
-    if not (os.path.exists(os.path.join(vault, "CLAUDE.md"))
+    src_md = os.path.join(vault, "CLAUDE.local.md")
+    if not os.path.exists(src_md):  # legacy vault: the rules still live in CLAUDE.md
+        src_md = os.path.join(vault, "CLAUDE.md")
+    if not (os.path.exists(src_md)
             and os.path.exists(os.path.join(vault, ".claude", "ECONOMICS-RESEARCH.md"))):
-        print("skipped (no CLAUDE.md / .claude/ECONOMICS-RESEARCH.md here, so nothing to sync from)")
+        print("skipped (no CLAUDE.local.md / CLAUDE.md / .claude/ECONOMICS-RESEARCH.md here, so nothing to sync from)")
         return
-    block = build_rules_block(claude_md=os.path.join(vault, "CLAUDE.md"),
+    block = build_rules_block(claude_md=src_md,
                               rules_md=os.path.join(vault, ".claude", "ECONOMICS-RESEARCH.md"))
     target = os.path.join(vault, "AGENTS.md")
     cur = rd(target) if os.path.exists(target) else ""

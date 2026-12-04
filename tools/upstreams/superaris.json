@@ -1,0 +1,126 @@
+{
+  "_comment": "Upstream design-pattern tracker for wanshuiyin/SuperARIS (MIT; derived from wanshuiyin/Auto-claude-code-research-in-sleep). A multi-agent research workbench: Herdr/Orca/Rex hosted main/engineer/writer roles with persistent sessions, watch/report handles and an append-only memory command. Audited 2026-12-05: no code-level evidence-handoff format exists upstream; its two useful principles (completion is not acceptance; acknowledgement needs an existing evidence file) already exist in ERC (researcher gate; orchestrator artifact refuses missing/empty/outside files). Nothing adopted. No code or prompts are copied. The researcher's fork shjzzzz/SuperARIS was identical at the audited commit.",
+  "name": "superaris",
+  "label": "SuperARIS",
+  "repo": "wanshuiyin/SuperARIS",
+  "url": "https://github.com/wanshuiyin/SuperARIS",
+  "license": "MIT",
+  "policy": "design-pattern-only; no code or prompt copying; workbench/session runtime, multi-model presets and runtime ARIS skill fetching are excluded",
+  "last_audited_tag": "",
+  "last_audited_sha": "bbfecd31",
+  "last_audited_date": "2026-12-05",
+  "last_audit_note": "First audit at bbfecd31: 2 INSPIRE candidates (review-independence-label, typed-memory-events), rest already in ERC or excluded. See reviews/superaris-2026-12-05.md.",
+  "adopted_patterns": [],
+  "candidate_patterns": [
+    {
+      "id": "review-independence-label",
+      "idea": "Record whether the independent reviewer shares the author's model family; same-family review is marked provisional instead of accepted",
+      "erc_files": [
+        "payload/.claude/agents/academic-reviewer.md",
+        "payload/.claude/skills/paper-refine/SKILL.md",
+        "payload/.claude/scripts/paper_tools.py"
+      ],
+      "status": "candidate (INSPIRE, review 2026-12-05); upstream has this only as prose (coordination.md), no code; needs a field in ERC's review record and a check"
+    },
+    {
+      "id": "typed-memory-events",
+      "idea": "Append-only memory events with a fixed kind (correction, decision, delivery, failure, handoff), Scope and Source lines, and a stale-write guard (expected mtime)",
+      "erc_files": [
+        "payload/Meta/memory/MEMORY.md",
+        "payload/Meta/log.md",
+        "payload/.claude/hooks"
+      ],
+      "status": "candidate (INSPIRE); overlaps Meta/log.md and memory writer rules; only worth it if lessons/decisions start drifting"
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "workbench_runtime",
+      "keywords": [
+        "herdr",
+        "rex",
+        "receiver",
+        "bridge",
+        "launch.json",
+        "persistent session",
+        "workbench"
+      ],
+      "reason": "Session hosting belongs to the tool layer outside ERC; ERC installs into a vault and stays host-agnostic (Claude Code / agy / Codex)"
+    },
+    {
+      "id": "multi_model_presets",
+      "keywords": [
+        "preset",
+        "cc-codex",
+        "cc-codex-agy",
+        "--model"
+      ],
+      "reason": "ERC already maps roles to agents with model frontmatter and supports agy/Codex via build_platform.py; running several model CLIs at once adds cost and does not by itself give independence"
+    },
+    {
+      "id": "runtime_aris_fetch",
+      "keywords": [
+        "codeload",
+        "aris-repo",
+        "dependencies.py"
+      ],
+      "reason": "Fetching skills from the network at runtime conflicts with ERC's offline, audited payload; ARIS itself would need its own upstream audit"
+    },
+    {
+      "id": "board",
+      "keywords": [
+        "board",
+        "board.html",
+        "dashboard"
+      ],
+      "reason": "ERC has orchestrator status/trace and run-ledger; a browser dashboard is not needed"
+    }
+  ],
+  "capability_map": [
+    {
+      "id": "handoff_and_acceptance",
+      "label": "Task handoff, reports and acceptance",
+      "keywords": [
+        "watch",
+        "report",
+        "acknowledge",
+        "acceptance",
+        "handoff",
+        "receipt"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/orchestrator.py",
+        "payload/Templates/handoff.md",
+        "payload/.claude/pipeline-stages.json"
+      ]
+    },
+    {
+      "id": "memory",
+      "label": "Project memory",
+      "keywords": [
+        "remember",
+        "memory",
+        "RECOVERY",
+        "PROGRESS"
+      ],
+      "erc_files": [
+        "payload/Meta/memory/MEMORY.md",
+        "payload/.claude/hooks/session_context.py"
+      ]
+    },
+    {
+      "id": "review_independence",
+      "label": "Independent review",
+      "keywords": [
+        "review_independence",
+        "reviewer",
+        "fresh",
+        "provisional"
+      ],
+      "erc_files": [
+        "payload/.claude/agents/academic-reviewer.md",
+        "payload/.claude/skills/academic-review/SKILL.md"
+      ]
+    }
+  ]
+}

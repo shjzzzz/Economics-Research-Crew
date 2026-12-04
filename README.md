@@ -24,7 +24,7 @@
 
 | 部分 | 做什么 | 落在哪里 |
 |---|---|---|
-| **入口** | 研究者一句自然语言 → `routing_hint` 匹配 18 组触发词 → 单项任务激活 `/skill`，多阶段任务走 `/research-pipeline` | `CLAUDE.md`、`.claude/routing-triggers.json`、`hooks/routing_hint.py` |
+| **入口** | 研究者一句自然语言 → `routing_hint` 匹配 18 组触发词 → 单项任务激活 `/skill`，多阶段任务走 `/research-pipeline` | `CLAUDE.local.md`、`.claude/routing-triggers.json`、`hooks/routing_hint.py` |
 | **主线 A · RAG-wiki 证据面** | 两步摄入写入 wiki → `kb_search` 本地全文召回 → `/query-wiki` 带锚点问答、`/literature-review` 引文核验 → 把 `cite_key` 与 `locator` 送进设计与写作 | `/ingest-source`、`/query-wiki`、`/wiki-lint`、`kb_search.py` |
 | **主线 B · AERS 实证面** | 冻结分析计划 → 按计划估计，每个规格登记入账 → 独立审稿查“试了多少、报告多少” → 只用已登记的数与引文写作 → 复现包与投稿前审计 | S1–S12 的 Skill 与 7 个隔离 Agent |
 | **共享账本** | 两条主线之间只通过账本交接：`results-ledger.json`（`{{res:id}}`）、`spec-ledger.json`（每个规格）、`citation-map.json`（`[@key]` + 定位锚点）；账本也进入 `kb_search` 索引 | `Meta/` |
@@ -83,7 +83,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | `paper_tools.py` | `cite (add/from-note/import/zotero/zotero-note/open/verify/confirm/check/bib/ris/csl)`、`results (register/import/refresh/verify/confirm/waive/render/check)`、`spec (log/summary)`、`claim check`、`review verify`、`refine (start/record/status)`、`polish (scan/check)`、`package check`、`layout check`、`questions`、`report` | 引文与数字机械溯源、EndNote / Zotero 互通（RIS / BibTeX / CSL-JSON 导入导出，Zotero API 只读拉取，导入一律 `unverified`）、`--no-source-reason` 诚实空值、大纲主张覆盖度审计、NFC 审稿引述与推荐文献存在性核验、润色零内容变更证明（含否定词与语气强弱）、规格账本（试了多少 vs 报告多少，选择性报告信号）、结果可重复核对（每个数记下输出文件、单元格、输入数据 SHA256、软件与种子；`results verify` 重读输出，`--rerun --yes` 经研究者同意后用 Stata / R / Python 重跑脚本再比对；`results refresh` 在跑完一轮后更新数值、清理过期条目，并把过时表图移入 `_erc-trash/`）、表图与脚本放置核查（`layout check`：脚本、数据、表图放错目录或文件名带版本后缀即报错，只报告不移动）、对数点→百分比换算与误写检查、复现包审计（README 四节、主脚本、绝对路径、隐藏字符、Office 作者元数据） |
 | `wiki_lint.py` | `lint [--against REF]`、`map [--check]`、`hash`、`inspect [--extract]` | 确定性体检（含可选 `[source: ... | as-of: ... | valid_from/valid_to/retracted]` 事实行生命周期标签、`--against` 非破坏性历史守恒、`current-picture` 块与页面体积卫生）、生成双地图并刷新 `ERC:MAP`、零依赖只读原始文档预检（UTF-8/UTF-16/GB18030、HTML/EML/DOCX/XLSX/PPTX 及可选 `pypdf` 扫描版 PDF 拦截）；自动过滤 `paper/versions/` 与多项目 `PROJECT.md` 误报 |
 | `kb_search.py` | `index`、`search`、`orient`、`check-cites`、`stats`、`eval` | 全库**本地**全文召回（SQLite FTS5 + BM25，中文字 bigram，`Meta/aliases.csv` 中英同义展开，`--expand-links` 沿双链扩展）；纯标准库、不调用任何模型、不联网；`orient` 一步输出别名组、MOC 枢纽与按年份排序的来源时间线；`check-cites` 机检笔记中所有 `[source: ...]` 与 `[@key]` 真实存在；命中带 `cite_key`/标题路径/行号锚点与 `coverage`（命中查询词比例，弱匹配会提示），供 `/query-wiki` 跨文献问答召回；结果登记簿与规格账本也进入索引（`--scope meta`，每条一节），可查“这个数来自哪个规格”；`eval` 用“问题 → 应命中来源”清单算 recall@k、MRR 与无答案陷阱题拒答率（`trap_refusal_rate`）；索引放库内 `.erc-index/`（自忽略，可随时重建）；命中只是线索，结论须回到原文核对 |
-| `tools/check_upstreams.py` | `list`、`check [--repo NAME] [--out FILE] [--json]`、`verify`、`mark-audited --repo NAME --sha S [--tag T]` | **零 LLM 额度**一次检测 6 个上游（`academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers`、`Auto-Empirical-Research-Skills`、`agy-wiki`），按各自清单映射受影响模块并输出原生适配简报；**上游演进层**全在 `tools/upstreams/`：每个上游一份清单（`<名>.json`，加第 4、5 个上游只需加一份清单），每次审计一份评估记录（`reviews/<名>-<日期>.md`，ADOPT/ADAPT/INSPIRE/REJECT 表；没有记录 `mark-audited` 拒绝前移基线），每个已采纳设计挂上测试锚点（`verify` 离线核对，锚点失效即报错）；GitHub Actions 每周一自动运行，有更新时开 issue，**只检测，不自动改库** |
+| `tools/check_upstreams.py` | `list`、`check [--repo NAME] [--out FILE] [--json]`、`verify`、`mark-audited --repo NAME --sha S [--tag T]` | **零 LLM 额度**一次检测 7 个上游（`academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers`、`Auto-Empirical-Research-Skills`、`agy-wiki`、`SuperARIS`），按各自清单映射受影响模块并输出原生适配简报；**上游演进层**全在 `tools/upstreams/`：每个上游一份清单（`<名>.json`，加第 4、5 个上游只需加一份清单），每次审计一份评估记录（`reviews/<名>-<日期>.md`，ADOPT/ADAPT/INSPIRE/REJECT 表；没有记录 `mark-audited` 拒绝前移基线），每个已采纳设计挂上测试锚点（`verify` 离线核对，锚点失效即报错）；GitHub Actions 每周一自动运行，有更新时开 issue，**只检测，不自动改库** |
 | `tools/check_ars_updates.py` | `check [--out FILE] [--json]`、`mark-audited --tag T --sha S` | ARS 单上游检测（`check_upstreams.py` 的底层，保持兼容） |
 | `tools/erc_cli.py` + `install.sh` | `install / test / sync / check-ars / check-upstreams` | Windows 11 与 macOS / Linux 跨平台安装、校验与同步，自动适配 `python` / `python3` hook 命令 |
 | 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；拦截改写原始数据/机读账本/跳阶段/超并发；草稿未知引文/结果即时告警；写全文前须先有论文大纲；新建 Stata/R/Python 脚本自动归入 `07-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
@@ -100,7 +100,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | **Tier 3 交付与归档层** | `09-Writing/`、`10-Archive/` | `09-Writing/` 仅放**非完整研究项目的独立文稿**（政策简报/评论/讲义）；`10-Archive/` 结项归档 |
 | **Meta 控制面** | `Meta/` | **静态规范**（`purpose` / `research-standards` / `collaboration-protocol` / `style-guide` / `mechanism-library` / `ai-tells.json`）、**协作账本**（`index` / `log` / `review-queue` / `decisions` / `constraints` / `source-registry` / `impossible`；另有 `aliases.csv` 术语别名表）、**脚本独占机读文件**（`citation-map.json` / `results-ledger.json` / `spec-ledger.json` / `run-ledger.jsonl` / `folder-map.md` / `link-map.md`） |
 
-两张自动生成地图（`Meta/folder-map.md`、`Meta/link-map.md`）及其精简版写入 `CLAUDE.md` / `AGENTS.md` 的 `ERC:MAP` 标记之间，由 `wiki_lint.py map` 生成。
+两张自动生成地图（`Meta/folder-map.md`、`Meta/link-map.md`）及其精简版写入 `CLAUDE.local.md` / `AGENTS.md` 的 `ERC:MAP` 标记之间，由 `wiki_lint.py map` 生成。
 
 ---
 
@@ -110,7 +110,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 |---|---|---|---|---|
 | **操作系统** | **Windows 11** | `Install-EconomicsResearchCrew.ps1`（PS 5.1 / 7）或 `python tools/erc_cli.py` | hook 命令优先 `py -3`（无 py 启动器时回退 `python`） | 已双宿主全量测试（项数见 `tools/manifest.json` 的 `expected_tests`，全量运行时自动比对） |
 | **操作系统** | **macOS / Linux** | `./install.sh`（封装 `python3 tools/erc_cli.py`，纯 LF） | 自动适配为 `python3` | Python 模拟全量通过 + `bash -n` 通过；实体 macOS 未实机运行 |
-| **AI CLI** | **Claude Code** | `CLAUDE.md` + `.claude/ECONOMICS-RESEARCH.md`、`.claude/{skills,agents,scripts,hooks}/`（原生 `effort`/`disallowedTools`/`PowerShell`） | `.claude/settings.json`（全部 hooks，含 `SessionStart` 状态恢复与 `timeout: 10`） | 已测试（含 `claude plugin validate --strict`） |
+| **AI CLI** | **Claude Code** | `CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`、`.claude/{skills,agents,scripts,hooks}/`（原生 `effort`/`disallowedTools`/`PowerShell`） | `.claude/settings.json`（全部 hooks，含 `SessionStart` 状态恢复与 `timeout: 10`） | 已测试（含 `claude plugin validate --strict`） |
 | **AI CLI** | **Antigravity (`agy`)** | 根 `AGENTS.md`（`ERC:BEGIN…END`，≤24 KB）、`.agents/{skills,agents,scripts,hooks}/` | `.agents/hooks.json`（`protect_raw` + `routing_hint`） | 已冒烟测试 |
 | **AI CLI** | **Codex CLI** | 同上 `AGENTS.md` + `.agents/{skills,agents,scripts}/` | 无（原始数据保护靠规则约束） | 仅结构生成，**未运行测试** |
 
@@ -130,7 +130,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -WhatIf                   # 预演（零写入）
 .\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -Platform all -WithHooks  # 全平台 + hooks（项目名默认取目录名，可加 -ProjectName "名称"）
 .\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -Update                   # 升级：未改过的就地更新（旧版入 _erc-backups），改过的新版放 incoming/
-.\Sync-AgentsMd.ps1 -VaultPath "D:\MyVault"                                           # 同步 CLAUDE.md -> AGENTS.md
+.\Sync-AgentsMd.ps1 -VaultPath "D:\MyVault"                                           # 同步 CLAUDE.local.md -> AGENTS.md
 .\Test-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault"                              # 结构校验
 ```
 
@@ -141,12 +141,12 @@ chmod +x install.sh
 ./install.sh --vault ~/MyVault --platform all --with-hooks     # 全平台 + python3 hooks（--name "名称" 指定项目名，默认取目录名）
 ./install.sh --vault ~/MyVault --update                        # 升级：同上，原文件旁不留 .new/.bak
 ./install.sh test --vault ~/MyVault                            # 结构校验
-./install.sh sync --vault ~/MyVault                            # 同步 CLAUDE.md -> AGENTS.md
+./install.sh sync --vault ~/MyVault                            # 同步 CLAUDE.local.md -> AGENTS.md
 ./install.sh check-ars                                                      # 检测 ARS 上游更新
 ./install.sh check-upstreams                                                # 检测全部 6 个上游更新
 ```
 
-> 所有安装器只新增不覆盖，改动前自动备份 `CLAUDE.md`、`.mcp.json`、`.claude/settings.json`、`AGENTS.md`、`.agents/hooks.json` 至 `_erc-backups/<时间戳>/`。详细操作手册见 [docs/USAGE.md](docs/USAGE.md)。
+> 所有安装器只新增不覆盖，改动前自动备份 `CLAUDE.md`、`CLAUDE.local.md`、`.mcp.json`、`.claude/settings.json`、`AGENTS.md`、`.agents/hooks.json` 至 `_erc-backups/<时间戳>/`。详细操作手册见 [docs/USAGE.md](docs/USAGE.md)。
 
 ---
 
@@ -154,7 +154,7 @@ chmod +x install.sh
 
 ### 首次只读自检提示词
 ```text
-请读取 CLAUDE.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
+请读取 CLAUDE.local.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
 只检查配置与目录，不修改知识库。报告已发现的 Agent、Skills、路径与潜在冲突。
 ```
 
@@ -184,5 +184,6 @@ chmod +x install.sh
 | `academic-humanizer` / `econ-writing-skill` / `humanizer-zh-academic` | MIT | 借鉴语言精修分层、经济学章节公式与中文学术套话分类（`Meta/ai-tells.json`） | 原生重写；**不采用**“降低 AIGC 检测率”目标，AI 参与须如实披露 |
 | `brycewang-stanford/Auto-Empirical-Research-Skills`（截至 `e0f61306`） | CC-BY-SA-4.0（仓库默认） | 已吸收（原生重写）：规格账本与选择性报告信号、对数点换算一致性、润色三模式与否定词/语气保真、复现包审计与 `replication-package` Skill、M1→M6 渐进主表、编辑初审、评分细则评测（正反例） | 仅借设计模式，不拷文字与代码，故不受 ShareAlike 约束；**排除** StatsPAI 绑定、降 AIGC 与去水印、p-hacking 搜索引擎、70 余个社区合集与数值基准；清单 `tools/upstreams/aers.json` 持续追踪 |
 | `win4r/agy-wiki`（截至 `0a5a041b`） | MIT（quickstart 衍生部分） | 已吸收（原生重写，经 `build_platform.py` 自动适配 Claude Code / agy / Codex）：可选事实行生命周期标签（`valid_from`/`valid_to`/`retracted`）与 `wiki_lint.py lint --against <ref>` 非破坏性历史守恒、`current-picture` 块与页面体积卫生、`wiki_lint.py inspect` 纯标准库多格式预检与扫描 PDF 拦截、`kb_search.py orient` 前置定向时间线、`check-cites` 问答引文机检、`eval` 陷阱题拒答率、`wiki-lint` 五类失效复盘纪律 | 仅借设计模式、不拷代码；**排除**无头 `agy -p`/`claude -p` 后台自动构建/Dream/Cron 调度器（防消耗订阅额度）、替换四层知识库目录结构及强制第三方 pip 转换包；清单 `tools/upstreams/agy-wiki.json` 持续追踪 |
+| `wanshuiyin/SuperARIS`（截至 `bbfecd31`） | MIT | 2026-12-05 首次审计：无吸收项。它的两条交接原则（完成不等于验收、确认须指向已存在的证据文件）ERC 已由研究者关卡与 `orchestrator.py artifact` 实现；同家族互审标暂定、带类型的记忆事件记为候选 | 仅借设计模式、不拷代码；**排除** Herdr/Orca/Rex 工作台与持久会话运行时、多模型预设、运行时联网拉取 ARIS 技能、浏览器面板；清单 `tools/upstreams/superaris.json` |
 | 2 个绘图 Skill（必装）：`thu-digitizer`、`scientific-visualization` | MIT（Rimagination；K-Dense Inc.，上游 `K-Dense-AI/scientific-agent-skills`） | 原样收录，各自目录内附上游 `LICENSE` | 未经本项目安全审计；按 MIT 条款保留版权声明 |
 | `payload-extras/`（可选 `-WithExtras`） | 多为上游未附许可证 | 仅供用户本机自用的第三方 Skill（含 `publication-chart-skill` / `econ-visualization` / `copyplot` / `tikz`），**不随公开仓库分发**（已 gitignore） | 未经本项目审计、默认不安装、不配置任何 MCP |

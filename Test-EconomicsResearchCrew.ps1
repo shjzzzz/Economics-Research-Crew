@@ -36,7 +36,7 @@ function Test-Defs([string]$Root) {
 }
 
 # 按已安装的内容判断平台
-$hasClaude = (Test-Path (Join-Path $VaultPath ".claude\skills")) -or (Test-Path (Join-Path $VaultPath "CLAUDE.md"))
+$hasClaude = (Test-Path (Join-Path $VaultPath ".claude\skills")) -or (Test-Path (Join-Path $VaultPath "CLAUDE.local.md")) -or (Test-Path (Join-Path $VaultPath "CLAUDE.md"))
 $hasAgents = (Test-Path (Join-Path $VaultPath ".agents\skills")) -or (Test-Path (Join-Path $VaultPath "AGENTS.md"))
 if (-not ($hasClaude -or $hasAgents)) { $errors += "未发现任何平台的安装（.claude/ 或 .agents/）" }
 
@@ -46,8 +46,12 @@ foreach ($d in @($manifest.required_dirs | ForEach-Object { $_ -replace '/', '\'
 if ($hasClaude) {
     Test-Defs ".claude"
     Test-Files @($manifest.claude_required | ForEach-Object { $_ -replace '/', '\' })
-    $rc = Join-Path $VaultPath "CLAUDE.md"
-    if (-not (Test-Path $rc) -or (Get-Content $rc -Raw) -notmatch [regex]::Escape("@.claude/ECONOMICS-RESEARCH.md")) { $errors += "根 CLAUDE.md 未 import ECONOMICS-RESEARCH.md" }
+    $impOk = $false
+    foreach ($f in "CLAUDE.local.md", "CLAUDE.md") {
+        $rc = Join-Path $VaultPath $f
+        if ((Test-Path $rc) -and (Get-Content $rc -Raw) -match [regex]::Escape("@.claude/ECONOMICS-RESEARCH.md")) { $impOk = $true }
+    }
+    if (-not $impOk) { $errors += "根 CLAUDE.local.md（或旧版 CLAUDE.md）未 import ECONOMICS-RESEARCH.md" }
     $sj = Join-Path $VaultPath ".claude\settings.json"
     if (Test-Path $sj) {
         $st = [IO.File]::ReadAllText($sj)

@@ -1556,7 +1556,7 @@ def select_entries(m, a):
         return sorted(k for k in ents if k == a.prefix or k.startswith(a.prefix + "."))
     if a.all:
         return sorted(ents)
-    sys.exit("请指定 --id、--prefix 或 --all")
+    sys.exit("results verify 需要 --id、--prefix 或 --all 之一（核对全部登记项用 --all）")
 
 
 def cmd_results_verify(a):

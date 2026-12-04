@@ -6,7 +6,7 @@
 一组面向税收经济学、公共经济学、计量经济学与因果推断的 AI 研究协作框架：
 - **7 个专业 Subagent**（`.claude/agents/` / `.agents/agents/`）：各有职责、工具权限与 `data_access_level` 隔离。
 - **18 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 16 个 S1–S12 研究写作与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
-- **单源项目规则**（`CLAUDE.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
+- **单源项目规则**（`CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
 - **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `07-Code/<语言>/<项目>/`。
 
@@ -19,7 +19,7 @@ claude
 ```
 首次使用先做只读检查：
 ```text
-请读取 CLAUDE.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
+请读取 CLAUDE.local.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
 只检查配置与目录，不修改知识库。报告已发现的 Agent、Skills、路径与潜在冲突。
 ```
 再用 `/agents` 确认 **7 个 Agent**，`/skills` 确认 **18 个 Skill**。
@@ -90,7 +90,7 @@ claude
 - **图谱检索（`/query-wiki`）**：先用 `python .claude/scripts/kb_search.py search --vault . '<关键词>' --expand-links 1` 做全文召回（本地 BM25，无模型无网络；索引随检索自动增量更新；中文词至少 2 字；默认只搜 Tier 1，旧笔记用 `--scope legacy`），再读 `Meta/index.md` 与 `Meta/link-map.md` 枢纽页，沿 `[[双链]]` 展开，回答区分“事实”与“推断”。命中只是线索，必须回到原文核对；命中带 `coverage`（含查询词的比例），整体偏低会给出 `weak match` 提示；中英文同义词记入 `Meta/aliases.csv`，文献卡 `tags` 建议中英文并写，以弥补无向量检索对同义词的弱点。索引在库内 `.erc-index/`（自动忽略，可删除后重建）。
 - **证据包与可选语义引擎**：交接给子代理或写作前，用 `kb_search.py context '<任务>' --vault .` 生成证据包：每条是 `路径#起止行`＋从原文读出的摘录（不是摘要），交接只传 ref。可选的本地语义/图引擎（cognee，全部 CPU/GPU 本地模型，不调 LLM、不发遥测）：先 `kb_search.py cognee-index --vault .`，再 `search|context --engine cognee`。只索引 Tier 1（`--scope wiki[,meta]`），永不索引 `_sources`、06-Data、项目草稿与旧笔记；索引在 `.erc-index/cognee/`，可删除重建，笔记变更后 search 会提示 `stale`。若检测到远程 LLM key 或云端地址环境变量，会在进程内清除，保证本地。安装（Python 固定 3.14，PyTorch 只装一个）：`uv venv ~/.erc/cognee-venv --python 3.14`；有 NVIDIA GPU 先装 GPU 版 `uv pip install --python <venv> torch --index-url https://download.pytorch.org/whl/cu130`，再 `uv pip install --python <venv> "cognee[gliner]" --index-strategy unsafe-best-match`；无 GPU 直接装 cognee[gliner]。不装不影响默认引擎。
 - **记忆分工**：`Meta/memory/` 是唯一正本（研究者画像、规则、已确认经验）；cognee-memory 插件是每台机器各自的会话回忆（派生物，不入库、不当事实）；cognee 图索引只是检索加速。不设第三层记忆；冲突时以 `Meta/memory/` 与原文为准。
-- **体检与双地图（`/wiki-lint`）**：`python .claude/scripts/wiki_lint.py lint --vault .` 与 `map --vault .` 生成 `Meta/folder-map.md`、`Meta/link-map.md` 并刷新 `CLAUDE.md`/`AGENTS.md` 中的 `ERC:MAP` 区块；自动排除库根目录既有笔记、`paper/versions/` 与项目过程稿的孤立/重名噪音。
+- **体检与双地图（`/wiki-lint`）**：`python .claude/scripts/wiki_lint.py lint --vault .` 与 `map --vault .` 生成 `Meta/folder-map.md`、`Meta/link-map.md` 并刷新 `CLAUDE.local.md`/`AGENTS.md` 中的 `ERC:MAP` 区块；自动排除库根目录既有笔记、`paper/versions/` 与项目过程稿的孤立/重名噪音。
 
 ## 7. Hooks（可选，`-WithHooks` 启用）
 合并进 `.claude/settings.json`（合并前备份、幂等、非法 JSON 拒绝改动；需要 PATH 中有 `python`）：
@@ -146,7 +146,7 @@ claude
 - **多 CLI 自适应**：`-Platform auto` / `--platform auto` 自动检测本机 CLI，也可用 `claude` / `agy` / `codex` / `all` 指定；`payload/.claude/` 是唯一源。
 - **上游自适应追踪**：运行 `python tools/check_upstreams.py check`（或 macOS `./install.sh check-upstreams`）按各上游的能力映射表检测 `academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers` 的新版本，输出原生适配简报（零 LLM 额度，只借设计模式，不拷贝代码）。GitHub Actions 每周一自动运行，有更新时开 issue。采纳始终由研究者审阅后原生重写；完成后用 `mark-audited --repo <名称> --sha <sha> [--tag <tag>]` 推进基线。
 - agy 与 Codex 共用根目录 `AGENTS.md`（自包含 `ERC:BEGIN…ERC:END` 区块，压控在 ≤24,000 字节上限内）、`.agents/skills/`、`.agents/agents/`、`.agents/scripts/`。安装器在纯 agy/Codex 环境下也会自动调用 `.agents/scripts/wiki_lint.py map` 生成双地图。
-- 修改库内 `CLAUDE.md` 或 `.claude/ECONOMICS-RESEARCH.md` 后，运行 `.\Sync-AgentsMd.ps1 -VaultPath <库>` 同步 `AGENTS.md` 区块（`-Check` 只查不写）。
+- 修改库内 `CLAUDE.local.md` 或 `.claude/ECONOMICS-RESEARCH.md` 后，运行 `.\Sync-AgentsMd.ps1 -VaultPath <库>` 同步 `AGENTS.md` 区块（`-Check` 只查不写）。
 - agy 在 `-WithHooks` 下安装 `protect_raw.py`（放行时返回 `ask`，不自动批准）与 `routing_hint.py`；Codex 无 hook，原始材料只读靠规则约束。
 
 ## 11. 自定义、扩展与常见问题
@@ -155,5 +155,5 @@ claude
 - **`-WithUpstream`**：需同时指定 `-RepoUrl`，在隔离目录构建，不自动导入会冲突的上游 dispatcher。
 - **验证回归**：运行 `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1`（全在临时目录运行，不触碰真实知识库）。
 - **Windows 实战注意（来自真实项目）**：① Windows PowerShell 5.1 里不要用 `&&` 串联命令，改用 `;`；含复杂引号的 Python 逻辑写成独立 `.py` 脚本再执行，不在命令行里内联拼接。② `Set-Content -Encoding UTF8` 在 5.1 下会写入 BOM，Stata 批处理会在首行报错；生成 `.do` 用 Python `open(..., encoding="utf-8")` 无 BOM 写入。③ Stata 导出的含中文 CSV 常为 GB18030，入簿前先转为无 BOM UTF-8，否则 `results import` 解码失败。④ `protect_raw` hook 按命令字符串同时匹配“删除动词”和受保护目录名；整理旧稿时对核心目录用 `Move-Item` 归档到 `10-Archive/`，与对 `07-Code/`、`06-Data/processed/` 的删除分成两次独立命令。
-- **库内自改与重装**：库里改过的 SKILL.md 等程序文件，`-Update` 会换成新版、你的版本移入 `_erc-backups/<时间>/`；CLAUDE.md 换成新模板，你加的行自动保留在“本地补充”一节；AGENTS.md 只更新 ERC 区块。本地定制请在 `Meta/decisions.md` 记一笔，原文件旁不会留 `.new`/`.bak`。中间文件放 `_erc-tmp/`、用完即删，见 `Meta/collaboration-protocol.md` §5。
+- **库内自改与重装**：库里改过的 SKILL.md 等程序文件，`-Update` 会换成新版、你的版本移入 `_erc-backups/<时间>/`；CLAUDE.local.md 换成新模板（库根 CLAUDE.md 归你，ERC 不改写；旧库里 ERC 生成的 CLAUDE.md 在首次 -Update 时迁移），你加的行自动保留在“本地补充”一节；AGENTS.md 只更新 ERC 区块。本地定制请在 `Meta/decisions.md` 记一笔，原文件旁不会留 `.new`/`.bak`。中间文件放 `_erc-tmp/`、用完即删，见 `Meta/collaboration-protocol.md` §5。
 - **卸载**：不提供自动卸载，按 README 文件清单手动删除；安装前备份保留在 `_erc-backups/<时间戳>/`。

@@ -9,7 +9,7 @@ updated: YYYY-MM-DD
 
 > **分层读取**：L0 会话开始注入 `inject: true` 的文件（本文件与 [[rules]]，合计 ≤3 KB）；L1 按需读本表其余文件；L2 用 `kb_search.py search … --scope meta` 检索。无 hook 的平台（agy / Codex）须自行先读本文件。
 > **一处一事实**：记忆层只放别处没有的事实；已有正本的内容只写 `[[链接]]`，不复制。
-> **冲突优先级**：`CLAUDE.md` 红线（hook 强制）> [[constraints]] > [[rules]] > Skill / Agent 默认。
+> **冲突优先级**：`CLAUDE.local.md` 红线（hook 强制）> [[constraints]] > [[rules]] > Skill / Agent 默认。
 
 | 文件 | 只放什么 | 不放什么（正本在哪） | writer |
 |---|---|---|---|

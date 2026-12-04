@@ -35,7 +35,7 @@ Use keywords rather than sentences; Chinese terms need >= 2 characters; "quotes"
 Scopes: wiki (default: Tier 1 folders, MOC, PROJECT.md), legacy (other notes), raw (03-Literature/_sources),
 project (project drafts/logs), meta (Meta/, including the results and specification ledgers, indexed as one
 section per entry so "which specification produced this number" is searchable). Never indexed: dot-folders, _erc*, _vendor, node_modules,
-Templates, 06-Data, 07-Code, paper/versions, root CLAUDE.md/AGENTS.md.
+Templates, 06-Data, 07-Code, paper/versions, root CLAUDE.md/CLAUDE.local.md/AGENTS.md.
 """
 import argparse
 import csv
@@ -132,7 +132,7 @@ def notes(vault):
             p = Path(root) / f
             rel = p.relative_to(vault)
             if ((f.lower().endswith(".md") and not wl._is_paper_version(rel)
-                    and not (top and f.lower() in ("claude.md", "agents.md"))) or rel.as_posix() in LEDGERS):
+                    and not (top and f.lower() in ("claude.md", "claude.local.md", "agents.md"))) or rel.as_posix() in LEDGERS):
                 yield rel, p
 
 
