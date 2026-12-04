@@ -773,6 +773,9 @@ Ok ($lo -match "fig3_v3.png：分辨率 72 dpi，低于 300 dpi") "layout check:
 New-Item -ItemType Directory -Force (Join-Path $lv "07-Code\python\p2") | Out-Null; LW "07-Code\python\p2\run_v2.py"
 $lp = PL @("--project","p2","layout","check")
 Ok ($lp -match "run_v2.py" -and $lp -notmatch "clean.do") "layout check --project limits the report to one project"
+LW "06-Data\processed\p1\v9_panel.dta"; LW "06-Data\processed\p1\vendor_download.xlsx"; LW "07-Code\stata\p1\11a_build_v9_panel.do"
+$ld = PL @("layout","check")
+Ok ($ld -notmatch "v9_panel" -and $ld -notmatch "vendor_download") "layout check: a design name inside a file name (v9_panel) and spreadsheets under 06-Data are not flagged"
 $psd = Join-Path $payload "Templates\plot-style"
 $mpls = [IO.File]::ReadAllText((Join-Path $psd "erc.mplstyle"), $enc); $rth = [IO.File]::ReadAllText((Join-Path $psd "erc_theme.R"), $enc); $sgr = [IO.File]::ReadAllText((Join-Path $psd "erc_graph.do"), $enc)
 Ok ($mpls -match "savefig.dpi: 300" -and $mpls -match "linestyle" -and $rth -match "plot.title = element_blank\(\)" -and $rth -match "dpi = 300" -and $sgr -match "s1mono" -and $sgr -match "width\(1800\)") "plot styles: no in-figure title, grayscale-safe series, PDF + 300-dpi PNG in matplotlib, ggplot2 and Stata"

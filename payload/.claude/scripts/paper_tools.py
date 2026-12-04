@@ -2496,7 +2496,7 @@ LAYOUT_FIG = {".png", ".pdf", ".svg", ".eps", ".tif", ".tiff", ".jpg", ".jpeg"}
 LAYOUT_TAB = {".csv", ".xlsx", ".xls", ".rtf"}
 LAYOUT_ROOTS = ("01-research-projects", "06-data", "07-code")
 LAYOUT_EXEMPT = ("replication", "_sources", "archive", "attachments")
-VERSION_RE = re.compile(r"(?i)(?:^|[_\-\s.])(?:v\d+(?:[._]\d+)*|final|copy|bak|backup)(?=$|[_\-\s.])|备份|副本|最终|\(\d+\)$")
+VERSION_RE = re.compile(r"(?i)(?:[_\-\s.](?:v\d+(?:[._]\d+)*|final|copy|bak|backup|old|new)|备份|副本|最终版?|\(\d+\))$")  # suffix only: v9_panel names a design, not a file version
 
 
 def png_dpi(path):
@@ -2562,7 +2562,7 @@ def layout_problems(vault, project=None):
                 ok = (low[0] == "01-research-projects" and len(low) >= 4 and low[2] == "output" and low[3] == want)
                 if is_fig and ok:
                     figs.setdefault(root, {}).setdefault(stem, set()).add(ext)
-                if ok or (ext == ".csv" and low[0] == "06-data"):
+                if ok or (not is_fig and low[0] == "06-data"):  # csv/xlsx under 06-Data are data, not result tables
                     continue
                 errors.append((rel, "图应放在 01-Research-Projects/<项目>/output/figures/" if is_fig else
                                "结果表应放在 01-Research-Projects/<项目>/output/tables/，数据应放在 06-Data/"))
