@@ -1665,6 +1665,16 @@ Ok ($withMntErr -eq 0) "wiki_lint resolves sibling wikilink once mounted in Meta
 & $py -X utf8 $orc21 --vault $v21 init 01-Research-Projects\demo21 *> $null
 $st21 = [IO.File]::ReadAllText((Join-Path $v21 "01-Research-Projects\demo21\STATE.json"), $enc) | ConvertFrom-Json
 Ok ($st21.gate_state -eq "auto" -and $null -ne $st21.blockers) "STATE.json initializes with SOP.md gate_state and blockers fields"
+# 5. cleanup: read-only audit flags temp + old _v2 draft without deleting, skips ledger-protected paths
+New-Item -ItemType Directory -Force (Join-Path $v21 "_erc-tmp") | Out-Null
+[IO.File]::WriteAllText((Join-Path $v21 "_erc-tmp\scratch.tmp"), "tmp", $enc)
+New-Item -ItemType Directory -Force (Join-Path $v21 "01-Research-Projects\demo21\paper") | Out-Null
+[IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\paper\draft_v2.docx"), "old", $enc)
+[IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\paper\protected_v2.md"), "keep", $enc)
+[IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\results-ledger.json"), '{"entries":{"r1":{"source":"01-Research-Projects/demo21/paper/protected_v2.md"}}}', $enc)
+$clOut = ((& $py -X utf8 $orc21 --vault $v21 cleanup --json) -join "`n") | ConvertFrom-Json
+$clPaths = @($clOut.items | ForEach-Object { $_.path })
+Ok (($clPaths -contains "_erc-tmp/") -and ($clPaths -contains "01-Research-Projects/demo21/paper/draft_v2.docx") -and ($clPaths -notcontains "01-Research-Projects/demo21/paper/protected_v2.md") -and (Test-Path (Join-Path $v21 "_erc-tmp\scratch.tmp"))) "orchestrator cleanup audits redundant files read-only and skips ledger-protected paths"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

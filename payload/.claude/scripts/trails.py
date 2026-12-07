@@ -368,6 +368,104 @@ def intake_inbox(vault, dry_run=False, include_all=False):
     return {"dry_run": False, "moved": moved, "registered": reg_added, "indexed": idx_added, "logged": logged}
 
 
+def _ledger_protected_paths(vpath):
+    """Collect normalized relative paths referenced in any results-ledger.json so they are never flagged."""
+    protected = set()
+    cands = [vpath / "Meta" / "results-ledger.json"]
+    proj_root = vpath / "01-Research-Projects"
+    if proj_root.is_dir():
+        cands.extend(proj_root.glob("*/results-ledger.json"))
+    for lp in cands:
+        if not lp.is_file():
+            continue
+        try:
+            data = json.loads(lp.read_text(encoding="utf-8-sig", errors="replace"))
+        except (OSError, ValueError):
+            continue
+        entries = data.get("entries", data) if isinstance(data, dict) else {}
+        if not isinstance(entries, dict):
+            continue
+        for val in entries.values():
+            if not isinstance(val, dict):
+                continue
+            for k in ("source", "script", "data", "output"):
+                p = val.get(k)
+                if isinstance(p, str) and p.strip():
+                    protected.add(p.strip().replace("\\", "/").lower())
+    return protected
+
+
+def audit_redundant(vault):
+    """Read-only scan for obsolete/redundant files to prompt user for deletion or archiving (never deletes)."""
+    vpath = Path(vault)
+    protected = _ledger_protected_paths(vpath)
+    items = []
+
+    def add(rel, category, action, reason, size=0):
+        norm = rel.replace("\\", "/")
+        if norm.lower() in protected:
+            return
+        items.append({"path": norm, "category": category, "suggest": action, "reason": reason, "bytes": size})
+
+    # 1. _erc-tmp/ and _erc-trash/ leftovers
+    for special, cat, act, why in (
+        ("_erc-tmp", "temp", "delete", "临时中间目录残留"),
+        ("_erc-trash", "trash", "delete", "待清空回收目录"),
+    ):
+        d = vpath / special
+        if d.is_dir():
+            files = [p for p in d.rglob("*") if p.is_file()]
+            if files:
+                add(special + "/", cat, act, "%s（%d 个文件）" % (why, len(files)), sum(p.stat().st_size for p in files))
+
+    # 2. _erc-backups/ accumulation (>3 snapshots)
+    bdir = vpath / "_erc-backups"
+    if bdir.is_dir():
+        snaps = sorted([p for p in bdir.iterdir() if p.is_dir()], key=lambda p: p.name)
+        if len(snaps) > 3:
+            for old in snaps[:-3]:
+                files = [p for p in old.rglob("*") if p.is_file()]
+                add(old.relative_to(vpath).as_posix() + "/", "old-backup", "delete",
+                    "历史升级备份（保留最近 3 份即可，含 %d 个文件）" % len(files),
+                    sum(p.stat().st_size for p in files))
+
+    # 3. 00-Inbox/ parked items
+    inbox = vpath / "00-Inbox"
+    if inbox.is_dir():
+        for p in sorted(inbox.rglob("*")):
+            if p.is_file():
+                add(p.relative_to(vpath).as_posix(), "inbox", "intake_or_delete",
+                    "滞留 00-Inbox/（归位摄入或移出删除）", p.stat().st_size)
+
+    # 4. Versioned old drafts / submission folders & leftover extensions inside projects
+    ver_re = re.compile(r"(?i)(?:_v\d+|[-_]old|[-_]bak|[-_]copy|备份|旧版)\.(docx|pdf|md)$|\.(bak|orig|tmp|new)$")
+    proj_root = vpath / "01-Research-Projects"
+    if proj_root.is_dir():
+        for proj in sorted(p for p in proj_root.iterdir() if p.is_dir()):
+            paper = proj / "paper"
+            if not paper.is_dir():
+                continue
+            for p in sorted(paper.iterdir()):
+                rel = p.relative_to(vpath).as_posix()
+                if p.is_file() and ver_re.search(p.name):
+                    add(rel, "superseded-draft", "archive_or_delete",
+                        "疑似旧版本稿件/备份，建议移入 paper/versions/ 或归档删除", p.stat().st_size)
+                elif p.is_dir() and re.match(r"(?i)^(submission_|archive_|old_)", p.name):
+                    files = [x for x in p.rglob("*") if x.is_file()]
+                    add(rel + "/", "old-submission", "archive",
+                        "历史投稿快照目录（%d 个文件），定稿后可归档至 10-Archive/" % len(files),
+                        sum(x.stat().st_size for x in files))
+            vdir = paper / "versions"
+            if vdir.is_dir():
+                vfiles = sorted([x for x in vdir.iterdir() if x.is_file() and x.name != "change-log.md"], key=lambda x: x.stat().st_mtime)
+                if len(vfiles) > 10:
+                    add(vdir.relative_to(vpath).as_posix() + "/", "many-versions", "archive",
+                        "paper/versions/ 已累积 %d 个历史快照（建议仅留近期 10 份，其余打包归档）" % len(vfiles),
+                        sum(x.stat().st_size for x in vfiles))
+
+    return {"count": len(items), "total_bytes": sum(i["bytes"] for i in items), "items": items}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -391,6 +489,10 @@ def main(argv=None):
     p.add_argument("--vault", default=".")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--all", action="store_true", help="also move top-level PDFs in 00-Inbox/")
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("cleanup", help="read-only audit of obsolete/redundant files (prompts user; never deletes)")
+    p.add_argument("--vault", default=".")
     p.add_argument("--json", action="store_true")
 
     a = ap.parse_args(argv)
@@ -424,6 +526,18 @@ def main(argv=None):
             prefix, len(res["moved"]), res["registered"], res["indexed"], res["logged"]))
         for m in res["moved"]:
             print("  %s -> %s (%s)" % (m["src"], m["dst"], m["kind"]))
+    elif a.cmd == "cleanup":
+        res = audit_redundant(a.vault)
+        if a.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return
+        if not res["items"]:
+            print("未发现过时或冗余文件。")
+            return
+        print("发现 %d 处过时/冗余候选（共 %.1f KB；只读提示，未删除任何文件，请确认后删除或归档）：" % (
+            res["count"], res["total_bytes"] / 1024.0))
+        for it in res["items"]:
+            print("  [%-16s] %-16s %s  (%s)" % (it["category"], it["suggest"], it["path"], it["reason"]))
 
 
 if __name__ == "__main__":

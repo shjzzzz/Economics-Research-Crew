@@ -746,6 +746,15 @@ def cmd_intake(a):
     trails.main(argv)
 
 
+def cmd_cleanup(a):
+    import trails
+    vault = find_vault(a.vault) or os.getcwd()
+    argv = ["cleanup", "--vault", vault]
+    if a.json:
+        argv.append("--json")
+    trails.main(argv)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -778,6 +787,8 @@ def main(argv=None):
     p.set_defaults(f=cmd_smell)
     p = sub.add_parser("intake"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--all", action="store_true"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_intake)
+    p = sub.add_parser("cleanup"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_cleanup)
     a = ap.parse_args(argv)
     a.f(a)
 
