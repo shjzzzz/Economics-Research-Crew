@@ -14,7 +14,7 @@ task_type: open-ended
 ## 2. 前置读取
 - 读取 `06-Data/metadata/` 数据卡（若缺失先按 `Templates/dataset-card.md` 建卡）、项目 `analysis-plan.md`（若尚未冻结且涉及因果估计，提醒先走 `/causal-inference-audit`）。
 - 核对 `07-Code/{stata,python,R}/` 既有脚本与环境版本。
-- **先查帮助再写代码**：用到的每条命令、函数和选项，先查本机帮助确认语法、默认值与版本（Stata `help 命令`、`which 命令`，外部命令用 `ado describe`；R `?函数`、`packageVersion("包")`；Python `help(函数)`、`包.__version__`）；本机未安装时查官方文档。把“命令 → 包 → 版本”写进 `analysis-log.md`。选项含义拿不准就停下来问，不凭记忆猜。
+- **先学 help 文档再优化逻辑**：执行 Python、R、Stata 代码前，先查本机帮助或官方文档核实语法、默认值、版本差异与内置最优用法（Stata：`help 命令` / `.sthlp` / `which` / `ado describe`，核对吸收、singleton、聚类与 `e()` 返回值；R：`?函数` / `args()` / `vignette()` / `packageVersion()`；Python：`help()` / `inspect.signature()` / `__version__` / Context7）。**优先用官方原生向量化与内置选项优化实现逻辑**，不手写低效循环，不凭记忆猜选项；把“命令 → 包 → 版本”写进 `analysis-log.md`，拿不准就停下问。
 
 ## 3. 核心流程与委派规则
 - **委派授权**：长脚本执行、大数据集清洗或系统代码审计可派出 `econometrics-agent`（按 `Templates/handoff.md` 交接，一次一个；仅该 Agent 具备 Bash 执行权限）。
