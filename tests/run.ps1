@@ -1626,6 +1626,49 @@ Ok (($LASTEXITCODE -eq 0) -and ($agPt -match '"logged": 0')) "agy/Codex paper_to
 Remove-Item -LiteralPath $v20 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+if (Begin-Sec "21" "SOP.md procedural memory (trails, intake, mounts)") {
+$v21 = New-Vault
+$v21Sib = New-Vault
+Ok ((Run-Install $v21 @("-Platform","all")) -eq 0) "v21 all-platform install exit 0"
+$orc21 = Join-Path $v21 ".claude\scripts\orchestrator.py"
+$wl21 = Join-Path $v21 ".claude\scripts\wiki_lint.py"
+$ErrorActionPreference = "Continue"
+# 1. trails: +, -, x (hard inhibit + 150d review), ~ (cooldown -> precondition_gate), ! (neutral)
+& $py -X utf8 $orc21 --vault $v21 trail "+" "target-pos" "ok" --date 2026-01-01 *> $null
+& $py -X utf8 $orc21 --vault $v21 trail "x" "target-ban" "do not move" --date 2026-01-02 *> $null
+& $py -X utf8 $orc21 --vault $v21 trail "~" "target-cool" "wait cite confirm" --until 2026-02-01 --req "cite_confirm" --date 2026-01-05 *> $null
+& $py -X utf8 $orc21 --vault $v21 trail "!" "target-blip" "transient timeout" --date 2026-01-06 *> $null
+$smEarly = ((& $py -X utf8 $orc21 --vault $v21 smell --date 2026-01-20 --json) -join "`n") | ConvertFrom-Json
+$smLate  = ((& $py -X utf8 $orc21 --vault $v21 smell --date 2026-07-10 --json) -join "`n") | ConvertFrom-Json
+Ok ($smEarly.targets.'target-ban'.state -eq "hard_inhibit" -and $smEarly.targets.'target-cool'.state -eq "cooldown" -and $smEarly.targets.'target-blip'.state -eq "neutral" -and $smEarly.targets.'target-blip'.weight -eq 0) "trails smell evaluates x=hard_inhibit, ~=cooldown, !=neutral(0.0)"
+Ok ($smLate.targets.'target-ban'.state -eq "hard_inhibit_review" -and $smLate.targets.'target-cool'.state -eq "precondition_gate" -and $smLate.targets.'target-pos'.state -eq "regrown_grass") "trails smell decays across 180d: x->review, ~->precondition_gate, idle +->regrown_grass"
+# 2. intake: auto-files staged card + PDF from 00-Inbox/ and registers SHA256 + index + log
+$stDir = Join-Path $v21 "00-Inbox\batch1"
+New-Item -ItemType Directory -Force $stDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $stDir "sample_paper.pdf"), "%PDF-1.4 dummy", $enc)
+[IO.File]::WriteAllText((Join-Path $stDir "card21.md"), "---`ntype: literature`ntitle: `"Sample21`"`ncite_key: sample21`nverification: verified`nsources:`n  - `"03-Literature/_sources/sample_paper.pdf`"`n---`n# Sample21`n", $enc)
+$inOut = ((& $py -X utf8 $orc21 --vault $v21 intake --json) -join "`n") | ConvertFrom-Json
+Ok ($inOut.moved.Count -eq 2 -and $inOut.registered -eq 1 -and $inOut.indexed -eq 1 -and $inOut.logged -eq $true -and (Test-Path (Join-Path $v21 "03-Literature\card21.md")) -and (Test-Path (Join-Path $v21 "03-Literature\_sources\sample_paper.pdf"))) "orchestrator intake moves inbox batch, computes SHA256, updates index and log"
+# 3. Meta/workspace.yaml logical mounts resolve sibling vault wikilinks without copying
+New-Item -ItemType Directory -Force (Join-Path $v21Sib "MOC") | Out-Null
+[IO.File]::WriteAllText((Join-Path $v21Sib "MOC\SharedHub21.md"), "---`ntype: moc`n---`n# SharedHub21`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v21 "03-Literature\card21.md"), "---`ntype: literature`ntitle: `"Sample21`"`ncite_key: sample21`nverification: verified`nsources:`n  - `"03-Literature/_sources/sample_paper.pdf`"`n---`nSee [[MOC/SharedHub21]].`n", $enc)
+$lNoMnt = ((& $py -X utf8 $wl21 lint --vault $v21 --json) -join "`n") | ConvertFrom-Json
+$noMntErr = @($lNoMnt.findings | Where-Object { $_.check -eq "link" -and $_.msg -match "SharedHub21" }).Count
+Ok ($noMntErr -eq 1) "wiki_lint flags broken sibling wikilink before Meta/workspace.yaml mount"
+$sibYamlPath = ($v21Sib -replace '\\', '/')
+[IO.File]::WriteAllText((Join-Path $v21 "Meta\workspace.yaml"), "mounts:`n  sib: `"$sibYamlPath`"`n", $enc)
+$lWithMnt = ((& $py -X utf8 $wl21 lint --vault $v21 --json) -join "`n") | ConvertFrom-Json
+$withMntErr = @($lWithMnt.findings | Where-Object { $_.check -eq "link" -and $_.msg -match "SharedHub21" }).Count
+Ok ($withMntErr -eq 0) "wiki_lint resolves sibling wikilink once mounted in Meta/workspace.yaml"
+# 4. STATE.json includes gate_state and blockers summary
+& $py -X utf8 $orc21 --vault $v21 init 01-Research-Projects\demo21 *> $null
+$st21 = [IO.File]::ReadAllText((Join-Path $v21 "01-Research-Projects\demo21\STATE.json"), $enc) | ConvertFrom-Json
+Ok ($st21.gate_state -eq "auto" -and $null -ne $st21.blockers) "STATE.json initializes with SOP.md gate_state and blockers fields"
+Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($script:CurSec -and $script:SecSw) {
     $script:SecSw.Stop()
     Write-Host ("  [{0}] done in {1:N2}s" -f $script:CurSec, $script:SecSw.Elapsed.TotalSeconds) -ForegroundColor DarkGray

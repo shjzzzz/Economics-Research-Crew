@@ -386,6 +386,68 @@ def leftovers(vault):
     return sorted(set(out))
 
 
+def _load_mounts(vault):
+    """Parse optional Meta/workspace.yaml `mounts:` mapping (SOP.md logical mount primitive)."""
+    ws = vault / "Meta" / "workspace.yaml"
+    if not ws.exists():
+        return {}, {}
+    mounts = {}
+    in_mounts = False
+    for raw in read(ws).splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        if not raw.startswith((" ", "\t")):
+            in_mounts = raw.strip().startswith("mounts:")
+            continue
+        if in_mounts:
+            m = re.match(r"^\s+([A-Za-z0-9_.-]+)\s*:\s*(.+)$", raw)
+            if m:
+                alias = m.group(1).strip()
+                val = _fm_value(m.group(2))
+                mp = Path(val)
+                if not mp.is_absolute():
+                    mp = (vault / mp).resolve()
+                if mp.is_dir():
+                    mounts[alias] = mp
+    mount_stems = {}
+    for alias, root in mounts.items():
+        try:
+            for p in md_files(root):
+                mount_stems.setdefault(p.stem.lower(), []).append((alias, root, p))
+        except OSError:
+            pass
+    return mounts, mount_stems
+
+
+def _source_exists_in_mounts(src, mounts):
+    if not mounts:
+        return False
+    if src.startswith("@") and "/" in src:
+        alias, rest = src[1:].split("/", 1)
+        root = mounts.get(alias)
+        return bool(root and (root / rest).exists())
+    return any((root / src).exists() for root in mounts.values())
+
+
+def _wikilink_in_mounts(raw, mount_stems):
+    if not mount_stems:
+        return False
+    cleaned = raw.strip().replace("\\", "/")
+    if cleaned.startswith("@") and "/" in cleaned:
+        _, cleaned = cleaned[1:].split("/", 1)
+    no_ext = cleaned[:-3].lower() if cleaned.lower().endswith(".md") else cleaned.lower()
+    hits = mount_stems.get(_target(cleaned), [])
+    if not hits:
+        return False
+    if "/" in no_ext:
+        return any(
+            h.relative_to(root).as_posix()[:-3].lower() == no_ext
+            or h.relative_to(root).as_posix()[:-3].lower().endswith("/" + no_ext)
+            for _, root, h in hits
+        )
+    return True
+
+
 def lint(vault, strict=False, against=None):
     findings = []
 
@@ -406,6 +468,7 @@ def lint(vault, strict=False, against=None):
     non_sub_pages = [p for p in all_pages if not _is_project_subartifact(p.relative_to(vault))]
     stems = _stem_index(all_pages)
     wiki_stems = _stem_index(non_sub_pages)
+    mounts, mount_stems = _load_mounts(vault)
     known_sources = _known_source_ids(vault, scope_pages, read_cached)
 
     index = vault / "Meta" / "index.md"
@@ -450,11 +513,13 @@ def lint(vault, strict=False, against=None):
                     srcs = [srcs]
                 for s in srcs:
                     if looks_like_path(s):
-                        if not ((vault / s).exists() or (p.parent / s).exists()):
+                        if not ((vault / s).exists() or (p.parent / s).exists() or _source_exists_in_mounts(s, mounts)):
                             add("error", rel, "sources", "source path not found: %s" % s)
         for m in WIKILINK.finditer(_strip_code_spans(text)):
             target = _target(m.group(1))
-            if not _resolve_wikilink(m.group(1), stems, vault) and not target.endswith(NON_PAGE_EXT):
+            if (not _resolve_wikilink(m.group(1), stems, vault)
+                    and not _wikilink_in_mounts(m.group(1), mount_stems)
+                    and not target.endswith(NON_PAGE_EXT)):
                 add("error", rel, "link", "broken wikilink [[%s]]" % m.group(1).strip())
         if not subartifact:
             if index_text is not None:

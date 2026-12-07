@@ -300,6 +300,7 @@ def cmd_init(a):
     os.makedirs(pdir, exist_ok=True)
     name = os.path.basename(pdir)
     st = {"project": name, "title": a.title or name, "active": True, "enforce": True, "status": "active",
+          "gate_state": "auto", "blockers": [],
           "created": now(), "stage": cfg["stages"][0]["id"],
           "stages": {s["id"]: {"status": "pending", "artifacts": [], "attempts": {}} for s in cfg["stages"]},
           "history": []}
@@ -315,7 +316,10 @@ def cmd_status(a):
     if a.json:
         print(json.dumps(st, ensure_ascii=False, indent=2))
         return
-    print("项目：%s  状态：%s  当前阶段：%s  强制：%s" % (st["project"], st["status"], st["stage"], "开" if st.get("enforce", True) else "关"))
+    print("项目：%s  状态：%s  当前阶段：%s  闸门：%s  强制：%s" % (
+        st["project"], st["status"], st["stage"], st.get("gate_state", "auto"), "开" if st.get("enforce", True) else "关"))
+    if st.get("blockers"):
+        print("阻塞项：%s" % "；".join(str(b) for b in st["blockers"]))
     for s in cfg["stages"]:
         r = st["stages"][s["id"]]
         mark = {"passed": "✔", "in_progress": "▶", "pending": "·"}.get(r["status"], "?")
@@ -709,6 +713,39 @@ def cmd_links(a):
         sys.exit(1)
 
 
+def cmd_trail(a):
+    import trails
+    vault = find_vault(a.vault) or os.getcwd()
+    tpath, line = trails.append_trail(vault, a.symbol, a.target, a.note, until=a.until, req=a.req, date_str=a.date)
+    print("trailed -> %s: %s" % (tpath, line))
+
+
+def cmd_smell(a):
+    import trails
+    vault = find_vault(a.vault) or os.getcwd()
+    argv = ["smell", "--vault", vault]
+    if a.target:
+        argv += ["--target", a.target]
+    if a.date:
+        argv += ["--date", a.date]
+    if a.json:
+        argv.append("--json")
+    trails.main(argv)
+
+
+def cmd_intake(a):
+    import trails
+    vault = find_vault(a.vault) or os.getcwd()
+    argv = ["intake", "--vault", vault]
+    if a.dry_run:
+        argv.append("--dry-run")
+    if a.all:
+        argv.append("--all")
+    if a.json:
+        argv.append("--json")
+    trails.main(argv)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -734,6 +771,13 @@ def main(argv=None):
     p = sub.add_parser("trace"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_trace)
     p = sub.add_parser("links"); p.add_argument("--json", action="store_true"); p.add_argument("--strict", action="store_true")
     p.set_defaults(f=cmd_links)
+    p = sub.add_parser("trail"); p.add_argument("symbol", choices=["+", "-", "x", "~", "!"])
+    p.add_argument("target"); p.add_argument("note"); p.add_argument("--until"); p.add_argument("--req"); p.add_argument("--date")
+    p.set_defaults(f=cmd_trail)
+    p = sub.add_parser("smell"); p.add_argument("--target"); p.add_argument("--date"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_smell)
+    p = sub.add_parser("intake"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--all", action="store_true"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_intake)
     a = ap.parse_args(argv)
     a.f(a)
 

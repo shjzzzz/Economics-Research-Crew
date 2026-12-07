@@ -6,6 +6,7 @@ type: log
 
 > 追加式（append-only），与 `Meta/index.md` 配对维护。每条以固定前缀 `## [YYYY-MM-DD]` 开头，便于检索（Bash：`grep "^## \[" Meta/log.md | tail -10`；PowerShell：`Select-String '^## \[' Meta/log.md | Select-Object -Last 10`）：
 > 类型：ingest | query | lint | lint-fix | maintenance | analysis | theory | decision
+> **Compaction Policy**：活跃日志软上限 150 条；超限时将已完结季度归档至 `Meta/archive/log-YYYY-QN.md`，保留近期活跃记录。
 
 ## [YYYY-MM-DD] ingest | 示例：某论文标题
 - 项目 / 页面：

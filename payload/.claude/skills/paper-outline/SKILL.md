@@ -8,7 +8,7 @@ task_type: open-ended
 
 # Paper Outline（S8：经济学论文论证脊柱与架构设计）
 
-## 0. 写作前对齐与拷问（开始写论文、讨论思路时先做）
+## 0. 写作前拷问（开始写论文、讨论思路时先做）
 - **先复述再动手**：动笔或修改大纲前，先用简短的话复述对需求与目标的理解，等研究者确认没跑偏再执行。大纲为**活大纲（草稿起步、全程可改）**，每次修改前由 `require_outline.py` 自动备份旧版至 `paper/versions/` 并在 `change-log.md` 记录修改时间。
 - 本机若有 `grill-me` Skill，可用它完成以下拷问；没有就按下面执行（思路借鉴 mattpocock 的 grill-me，原生重写，未复制文本）。
 - **一次只问一个问题**，附上建议答案和理由，等研究者回答后再问下一个；能从库内查到的（`PROJECT.md`、`analysis-plan.md`、`Meta/results-ledger.json`、`Meta/decisions.md`）先查，不拿来问研究者。
