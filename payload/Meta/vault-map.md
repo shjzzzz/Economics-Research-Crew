@@ -39,10 +39,11 @@ moc: MOC
    - `01-Research-Projects/<project>/`：
      - `PROJECT.md`：项目入口页（进 `Meta/index.md` 与双链图）。
      - `STATE.json`：阶段机读状态（仅由 `orchestrator.py` 维护）。
+     - `results-ledger.json`、`spec-ledger.json`：该项目独占的结果登记簿与规格账本（仅由 `paper_tools.py` 维护，与同主题其他项目物理隔离；老项目未迁移时自动只读回退 `Meta/`）。
      - `analysis-plan.md`、`analysis-log.md`：预设分析计划与执行日志。
      - `paper/`：该项目全部论文产物（`outline.md`、`draft.md`、`versions/`、`worklog-vN.md`、`reviews.json`、`polished.md`、`final.md`、`rebuttal-matrix.md`、`ai-disclosure.md`）。项目内部手稿与版本快照不进入全库双链图，避免多项目并行时的重名与孤立页噪音。
-   - `06-Data/processed/` + `06-Data/metadata/`：衍生数据与数据卡（建议按 `<project>/` 分目录）。
-   - `07-Code/{python,R,stata}/`：模块化脚本，按 `<lang>/<project>/01_clean..05_mechanisms` 组织（装了 hooks 时，新建脚本由 `route_code` 自动归入此处）。
+   - `06-Data/processed/` + `06-Data/metadata/`：同主题跨项目共享的清洗底库放 `06-Data/processed/_shared/<数据集>/`（附数据卡，由结果账本记录 SHA256 防漂移）；项目专属分析样本放 `06-Data/processed/<project>/`。
+   - `07-Code/{python,R,stata}/`：模块化脚本，按 `<lang>/<project>/01_clean..05_mechanisms` 严格按项目隔离（构建共享底库的通用清洗脚本可放 `<lang>/_shared/`；装了 hooks 时，新建脚本由 `route_code` 自动归入项目目录）。
 4. **Tier 3 独立交付与归档层（Outputs & Archive）**
    - `09-Writing/`：**仅放非完整研究项目的独立文稿**（政策简报、书评、教学讲义、审稿报告、投稿导出包），不与 `01-Research-Projects/<project>/paper/` 重叠。
    - `10-Archive/`：已结项项目归档。
@@ -51,7 +52,7 @@ moc: MOC
 - **静态规范（研究者可编辑）**：`purpose.md`、`research-standards.md`、`collaboration-protocol.md`、`style-guide.md`、`mechanism-library.md`、`ai-tells.json`、`vault-map.md`。
 - **记忆层（`memory/`）**：研究者画像、稳定规则、本机环境、跨项目经验与投稿记录；分工、写权限与读取层级只在 `memory/MEMORY.md` 定义，会话开始先读它。
 - **协作账本（人机共同维护）**：`index.md`、`source-registry.md`、`log.md`、`review-queue.md`、`decisions.md`、`constraints.md`（研究者纠正）、`aliases.csv`（术语别名）、`impossible.md`（AI 试过但做不到的任务，换模型后重跑）。
-- **脚本独占机读文件（禁止手改）**：`citation-map.json`、`results-ledger.json`（`paper_tools.py`）；`run-ledger.jsonl`（`orchestrator.py`）；`folder-map.md`、`link-map.md`（`wiki_lint.py map`，精简版嵌入 `CLAUDE.local.md`/`AGENTS.md` 的 `ERC:MAP` 区块）。
+- **脚本独占机读文件（禁止手改）**：`Meta/citation-map.json`（跨项目共享引文表）、`01-Research-Projects/<project>/{results-ledger.json,spec-ledger.json}`（项目隔离账本，兼容旧 `Meta/`）；`Meta/run-ledger.jsonl`（`orchestrator.py`）；`Meta/folder-map.md`、`Meta/link-map.md`（`wiki_lint.py map`，精简版嵌入 `CLAUDE.local.md`/`AGENTS.md` 的 `ERC:MAP` 区块）。
 
 ## 检索边界
 - 检索库根目录既有笔记时排除 `.claude`、`.agents`、`_vendor`、`_erc-staging`、`_erc-backups`、`_erc-tmp`、`06-Data`、`07-Code`。

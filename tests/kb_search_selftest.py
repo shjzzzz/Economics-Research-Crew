@@ -120,6 +120,9 @@ chk(os.path.exists(os.path.join(v, ".erc-index", ".gitignore")), ".erc-index/.gi
 w("Meta/spec-ledger.json", json.dumps({"version": 1, "entries": {"p.s1": {"id": "p.s1", "purpose": "baseline", "outcome": "ln_vat", "treatment": "merger"}}}))
 rc, out, _ = run("search", "ln_vat", "--scope", "meta"); j = json.loads(out)
 chk(any(h["path"] == "Meta/spec-ledger.json" and h["heading_path"] == "p.s1" for h in j["hits"]), "spec ledger indexed one section per entry")
+w("01-Research-Projects/pA/results-ledger.json", json.dumps({"version": 1, "entries": {"did_main": {"id": "did_main", "value": "0.142", "label": "vat_rebate_effect"}}}))
+rc, out, _ = run("search", "vat_rebate_effect", "--scope", "project"); j = json.loads(out)
+chk(any(h["path"] == "01-Research-Projects/pA/results-ledger.json" and h["heading_path"] == "did_main" for h in j["hits"]), "per-project results ledger indexed under project scope")
 q = os.path.join(v, "qrels.json")
 open(q, "w", encoding="utf-8").write(json.dumps([
     {"q": "稽查威慑", "expect": ["smith2020"]},

@@ -10,8 +10,8 @@ param(
     [switch]$WithExtras,
     [switch]$Update,
     [string]$RepoUrl = "",
-    # auto：检测本机已安装的 claude / agy / codex，只为检测到的平台生成文件（都没检测到则装 Claude 版）
-    [ValidateSet("auto","claude","agy","codex","all")]
+    # auto：检测本机已安装的 claude / agy / codex / gemini，只为检测到的平台生成文件（都没检测到则装 Claude 版）
+    [ValidateSet("auto","claude","agy","codex","gemini","all")]
     [string]$Platform = "auto"
 )
 $ErrorActionPreference = "Stop"
@@ -124,14 +124,14 @@ $claudeDir = Join-Path $VaultPath ".claude"
 $hasPython = [bool](Get-Command python -ErrorAction SilentlyContinue)
 
 # 0. 平台
-$detected = @("claude","agy","codex" | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue })
+$detected = @("claude","agy","codex","gemini" | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue })
 $platforms = @(switch ($Platform) {
     "auto" { if ($detected.Count -gt 0) { $detected } else { "claude" } }
-    "all"  { "claude","agy","codex" }
+    "all"  { "claude","agy","codex","gemini" }
     default { $Platform }
 })
 $doClaude = $platforms -contains "claude"
-$doAgents = ($platforms -contains "agy") -or ($platforms -contains "codex")
+$doAgents = ($platforms -contains "agy") -or ($platforms -contains "codex") -or ($platforms -contains "gemini")
 Write-Host ("平台：{0}（-Platform {1}；本机检测到：{2}）" -f ($platforms -join ", "), $Platform, $(if ($detected) { $detected -join ", " } else { "无" })) -ForegroundColor Cyan
 if ($doAgents -and -not $hasPython) { throw "为 agy/Codex 生成文件需要 python 在 PATH 中。" }
 
@@ -211,14 +211,27 @@ if ($doAgents) {
     if ($LASTEXITCODE -ne 0) { throw "生成 agy/Codex 文件失败；知识库未被改动。" }
     try {
         Copy-NoOverwrite (Join-Path $stage ".agents") (Join-Path $VaultPath ".agents")
-        $agentsMd = Join-Path $VaultPath "AGENTS.md"
-        if ($PSCmdlet.ShouldProcess($agentsMd, "新建或追加 Economics Research Crew 区块")) {
-            $mergeArgs = @("merge-agents-md", $agentsMd, (Join-Path $stage "AGENTS.erc.md"))
-            if ($Update) { $mergeArgs += "--update" }
-            $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0) { throw "AGENTS.md 合并失败。" }
-            if ($r -eq "updated") { $script:Notes += "AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）" }
-            if ($r -eq "stale") { Write-Host "  AGENTS.md 中的区块不是最新版；用 -Update 更新（旧版自动备份）。" -ForegroundColor Yellow }
+        if (($platforms -contains "agy") -or ($platforms -contains "codex")) {
+            $agentsMd = Join-Path $VaultPath "AGENTS.md"
+            if ($PSCmdlet.ShouldProcess($agentsMd, "新建或追加 Economics Research Crew 区块")) {
+                $mergeArgs = @("merge-agents-md", $agentsMd, (Join-Path $stage "AGENTS.erc.md"))
+                if ($Update) { $mergeArgs += "--update" }
+                $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
+                if ($LASTEXITCODE -ne 0) { throw "AGENTS.md 合并失败。" }
+                if ($r -eq "updated") { $script:Notes += "AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）" }
+                if ($r -eq "stale") { Write-Host "  AGENTS.md 中的区块不是最新版；用 -Update 更新（旧版自动备份）。" -ForegroundColor Yellow }
+            }
+        }
+        if ($platforms -contains "gemini") {
+            $geminiMd = Join-Path $VaultPath "GEMINI.md"
+            if ($PSCmdlet.ShouldProcess($geminiMd, "新建或追加 Economics Research Crew 区块")) {
+                $mergeArgs = @("merge-agents-md", $geminiMd, (Join-Path $stage "AGENTS.erc.md"))
+                if ($Update) { $mergeArgs += "--update" }
+                $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
+                if ($LASTEXITCODE -ne 0) { throw "GEMINI.md 合并失败。" }
+                if ($r -eq "updated") { $script:Notes += "GEMINI.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）" }
+                if ($r -eq "stale") { Write-Host "  GEMINI.md 中的区块不是最新版；用 -Update 更新（旧版自动备份）。" -ForegroundColor Yellow }
+            }
         }
         if ($WithHooks -and ($platforms -contains "agy")) {
             $agyHooks = Join-Path $VaultPath ".agents\hooks.json"

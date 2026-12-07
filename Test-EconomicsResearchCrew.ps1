@@ -37,7 +37,7 @@ function Test-Defs([string]$Root) {
 
 # 按已安装的内容判断平台
 $hasClaude = (Test-Path (Join-Path $VaultPath ".claude\skills")) -or (Test-Path (Join-Path $VaultPath "CLAUDE.local.md")) -or (Test-Path (Join-Path $VaultPath "CLAUDE.md"))
-$hasAgents = (Test-Path (Join-Path $VaultPath ".agents\skills")) -or (Test-Path (Join-Path $VaultPath "AGENTS.md"))
+$hasAgents = (Test-Path (Join-Path $VaultPath ".agents\skills")) -or (Test-Path (Join-Path $VaultPath "AGENTS.md")) -or (Test-Path (Join-Path $VaultPath "GEMINI.md"))
 if (-not ($hasClaude -or $hasAgents)) { $errors += "未发现任何平台的安装（.claude/ 或 .agents/）" }
 
 Test-Files @($manifest.meta_required | ForEach-Object { $_ -replace '/', '\' })
@@ -72,11 +72,14 @@ if ($hasAgents) {
     Test-Defs ".agents"
     Test-Files @($manifest.agents_required | ForEach-Object { $_ -replace '/', '\' })
     $am = Join-Path $VaultPath "AGENTS.md"
-    if (-not (Test-Path $am)) { $errors += "缺少根 AGENTS.md" }
-    else {
-        $bytes = [IO.File]::ReadAllBytes($am).Length
-        if ([IO.File]::ReadAllText($am) -notmatch "ERC:BEGIN") { $errors += "AGENTS.md 中没有 Economics Research Crew 区块" }
-        if ($bytes -gt $manifest.agents_md_limit) { $errors += "AGENTS.md 为 $bytes 字节，超过 Antigravity 规则文件上限 $($manifest.agents_md_limit)（超出部分会被截断）" }
+    $gm = Join-Path $VaultPath "GEMINI.md"
+    if (-not (Test-Path $am) -and -not (Test-Path $gm)) { $errors += "缺少根 AGENTS.md 或 GEMINI.md" }
+    foreach ($rf in @($am, $gm)) {
+        if (Test-Path $rf) {
+            $bytes = [IO.File]::ReadAllBytes($rf).Length
+            if ([IO.File]::ReadAllText($rf) -notmatch "ERC:BEGIN") { $errors += "$(Split-Path $rf -Leaf) 中没有 Economics Research Crew 区块" }
+            if ($bytes -gt $manifest.agents_md_limit) { $errors += "$(Split-Path $rf -Leaf) 为 $bytes 字节，超过规则文件上限 $($manifest.agents_md_limit)" }
+        }
     }
     $hj = Join-Path $VaultPath ".agents\hooks.json"
     if (Test-Path $hj) {
@@ -88,5 +91,5 @@ if ($hasAgents) {
     }
 }
 if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Host " x $_" -ForegroundColor Red }; exit 1 }
-$where = @(); if ($hasClaude) { $where += "Claude Code(.claude)" }; if ($hasAgents) { $where += "Antigravity/Codex(.agents + AGENTS.md)" }
+$where = @(); if ($hasClaude) { $where += "Claude Code(.claude)" }; if ($hasAgents) { $where += "Antigravity/Codex/Gemini(.agents + AGENTS.md/GEMINI.md)" }
 Write-Host "结构检查通过（$($agents.Count) agents, $($skills.Count) skills；平台：$($where -join '、')）。仍需在各 CLI 中确认可识别（Claude：/agents、/skills）。" -ForegroundColor Green

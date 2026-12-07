@@ -54,7 +54,11 @@ def main():
             text = CODE_FENCE.sub("", fh.read())
         rel = os.path.relpath(path, vault).replace("\\", "/")
         c_entries = load_entries(os.path.join(vault, "Meta", "citation-map.json"))
-        r_entries = load_entries(os.path.join(vault, "Meta", "results-ledger.json"))
+        parts = rel.split("/")
+        proj_res = (os.path.join(vault, "01-Research-Projects", parts[1], "results-ledger.json")
+                    if len(parts) >= 3 and parts[0].lower() == "01-research-projects" else "")
+        res_file = proj_res if (proj_res and os.path.isfile(proj_res)) else os.path.join(vault, "Meta", "results-ledger.json")
+        r_entries = load_entries(res_file)
         c_errs = sorted({
             "%s：引用键 @%s 不在引文表中" % (rel, k)
             for grp in CITE_GROUP.findall(text)

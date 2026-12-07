@@ -641,7 +641,9 @@ def link_report(vault, path, st):
         for h in sorted(hyps, key=lambda x: int(x[1:])):
             if h not in mech_h:
                 gaps.append("假说 %s 没有对应的 S3 机制（M#）" % h)
-    spec_path = os.path.join(vault, "Meta", "spec-ledger.json")
+    spec_path = os.path.join(pdir, "spec-ledger.json")
+    if not os.path.isfile(spec_path):
+        spec_path = os.path.join(vault, "Meta", "spec-ledger.json")
     specs = (rjson(spec_path).get("entries", {}) if os.path.isfile(spec_path) else {})
     if plan:
         tested, spec_rows = set(), []
@@ -664,7 +666,9 @@ def link_report(vault, path, st):
                         gaps.append("检验 %s 的规格 %s 不在 Meta/spec-ledger.json（还没跑或没登记）" % ("/".join(ids), sid))
     claim_res = set()
     if outline:
-        res_path = os.path.join(vault, "Meta", "results-ledger.json")
+        res_path = os.path.join(pdir, "results-ledger.json")
+        if not os.path.isfile(res_path):
+            res_path = os.path.join(vault, "Meta", "results-ledger.json")
         results = (rjson(res_path).get("entries", {}) if os.path.isfile(res_path) else {})
         claims = _defs([_read(outline[0])], "C")
         covered = set()

@@ -58,7 +58,16 @@ SKIP_DIRS, TOP_SKIP = {"node_modules", "_vendor", "Templates"}, {"06-Data", "07-
 TIERS = ("wiki", "legacy", "raw", "project", "meta")
 BODY_FIELDS = ("claim_scope", "locator")  # long frontmatter text: searchable as a "(frontmatter)" chunk
 KEYWORD_FIELDS = ("keywords", "tags", "method", "focus", "research_field", "authors", "journal", "type")
-LEDGERS = {"Meta/results-ledger.json": "结果登记簿 results ledger", "Meta/spec-ledger.json": "规格账本 specification ledger"}
+LEDGER_NAMES = {"results-ledger.json": "结果登记簿 results ledger", "spec-ledger.json": "规格账本 specification ledger"}
+LEDGERS = {"Meta/" + k: v for k, v in LEDGER_NAMES.items()}
+
+
+def _is_ledger(rel):
+    p = rel.as_posix()
+    if p in LEDGERS:
+        return True
+    parts = rel.parts
+    return len(parts) == 3 and parts[0] == "01-Research-Projects" and parts[2] in LEDGER_NAMES
 CHUNK = 1500
 CJK = "[㐀-䶿一-鿿豈-﫿]+"
 CJK_RE = re.compile(CJK)
@@ -132,7 +141,7 @@ def notes(vault):
             p = Path(root) / f
             rel = p.relative_to(vault)
             if ((f.lower().endswith(".md") and not wl._is_paper_version(rel)
-                    and not (top and f.lower() in ("claude.md", "claude.local.md", "agents.md"))) or rel.as_posix() in LEDGERS):
+                    and not (top and f.lower() in ("claude.md", "claude.local.md", "agents.md", "gemini.md"))) or _is_ledger(rel)):
                 yield rel, p
 
 
@@ -142,7 +151,9 @@ def ledger_md(rel, raw):
         entries = json.loads(raw).get("entries", {})
     except (ValueError, AttributeError):
         entries = {}
-    out = ["---", "title: " + LEDGERS[rel.as_posix()], "type: ledger", "---"]
+    base = LEDGER_NAMES.get(rel.name, rel.name)
+    title = "%s (%s)" % (base, rel.parts[1]) if len(rel.parts) == 3 and rel.parts[0] == "01-Research-Projects" else base
+    out = ["---", "title: " + title, "type: ledger", "---"]
     for k, e in entries.items():
         out += ["", "## " + k] + ["%s: %s" % (f, v) for f, v in (e.items() if isinstance(e, dict) else [])
                                   if v not in (None, "", []) and not f.endswith("sha256")]

@@ -291,28 +291,35 @@ def sync_vault(vault, check):
         return
     block = build_rules_block(claude_md=src_md,
                               rules_md=os.path.join(vault, ".claude", "ECONOMICS-RESEARCH.md"))
-    target = os.path.join(vault, "AGENTS.md")
-    cur = rd(target) if os.path.exists(target) else ""
-    if BEGIN in cur:
-        i, end = block_span(cur)
-        if cur[i:end] + "\n" == block:
-            print("in-sync")
-            return
-        new = cur[:i] + block + cur[end:].lstrip("\n")
-    else:
-        new = (cur.rstrip() + "\n\n" if cur else "") + block
-    size = len(new.encode("utf-8"))
-    if size > AGENTS_MD_LIMIT:
-        sys.exit("resulting AGENTS.md would be %d bytes, above agy's %d-byte limit; shorten CLAUDE.md or custom AGENTS.md rules" % (size, AGENTS_MD_LIMIT))
-    if check:
-        print("out-of-sync")
-        sys.exit(1)
-    bak = None
-    if cur:  # previous version goes to the backup folder, never beside the file
-        bak = os.path.join(vault, "_erc-backups", "sync-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"), "AGENTS.md")
-        copy(target, bak)
-    wr(target, new)
-    print("synced (previous AGENTS.md saved to %s)" % bak if bak else "created")
+    targets = [os.path.join(vault, "AGENTS.md")]
+    gem = os.path.join(vault, "GEMINI.md")
+    if os.path.exists(gem):
+        targets.append(gem)
+    statuses = []
+    for target in targets:
+        cur = rd(target) if os.path.exists(target) else ""
+        if BEGIN in cur:
+            i, end = block_span(cur)
+            if cur[i:end] + "\n" == block:
+                statuses.append("in-sync")
+                continue
+            new = cur[:i] + block + cur[end:].lstrip("\n")
+        else:
+            new = (cur.rstrip() + "\n\n" if cur else "") + block
+        size = len(new.encode("utf-8"))
+        if size > AGENTS_MD_LIMIT:
+            sys.exit("resulting %s would be %d bytes, above agy's %d-byte limit; shorten CLAUDE.md or custom rules" % (
+                os.path.basename(target), size, AGENTS_MD_LIMIT))
+        if check:
+            print("out-of-sync")
+            sys.exit(1)
+        bak = None
+        if cur:  # previous version goes to the backup folder, never beside the file
+            bak = os.path.join(vault, "_erc-backups", "sync-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"), os.path.basename(target))
+            copy(target, bak)
+        wr(target, new)
+        statuses.append("synced (previous %s saved to %s)" % (os.path.basename(target), bak) if bak else "created")
+    print("in-sync" if all(s == "in-sync" for s in statuses) else "; ".join(s for s in statuses if s != "in-sync"))
 
 
 def merge_agy_hooks(target, snippet_file):

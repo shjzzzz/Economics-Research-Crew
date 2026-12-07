@@ -12,7 +12,9 @@ task_type: open-ended
 面向**内容与论证质量**的迭代精修：以“改稿回应弱点”为核心，通过独立审稿的编号问题清单与 5 维评分做**严格接受/回退控制**（最多 3 轮，所有版本留档），并支持外部期刊 R&R 返修追溯。纯语言表达打磨在内容定稿后交给 `/paper-polish`。
 
 ## 2. 前置读取
-- 确认 `paper/draft.md`（C3 已通过）、`paper/outline.md`、`Meta/style-guide.md`（仅 §VI、§VIII、§IX）、`Meta/results-ledger.json`（用 `paper_tools.py results` 子命令查询，不整份读取）、`Meta/citation-map.json`。
+- **先复述再动稿**：改论文或修改大纲前，先用简短的话复述本次修改需求与目标，等研究者确认没跑偏再执行；修改 `outline.md` / `draft*.md` / `polished.md` / `final.md` 前由 Hook 自动带时间戳备份至 `paper/versions/` 并记入 `change-log.md`。
+- **自动联动 Wiki & 重复性错误沉淀**：改稿补充论证或文献时自动通过 `kb_search.py` 引用库内 Wiki 卡片与文献卡；发现同类错误重复出现时，提议记入 `CLAUDE.local.md`（与 `Meta/memory/lessons.md`）并提醒研究者创建专属 Skill。
+- 确认 `paper/draft.md`（C3 已通过）、`paper/outline.md`、`Meta/style-guide.md`（仅 §VI、§VIII、§IX）、项目 `results-ledger.json`（用 `paper_tools.py results` 子命令查询，不整份读取）、`Meta/citation-map.json`。
 - 若为外部期刊 R&R 返修，同时读入审稿意见全文与 `Templates/rebuttal-matrix.md`。
 
 ## 3. 核心流程与委派规则

@@ -973,8 +973,42 @@ def cmd_cite_csl(a):
 
 
 # ------------------------------------------------------------------ results
-def rmap(vault):
-    path = os.path.join(vault, RES_REL)
+def _project_from_path(vault, p):
+    if not p:
+        return None
+    rel = relpath(in_vault(vault, p), vault)
+    parts = rel.split("/")
+    if len(parts) >= 2 and parts[0] == orc.PROJECTS_DIR and parts[1]:
+        return parts[1]
+    return None
+
+
+def resolve_project(vault, project=None, files=None):
+    """Explicit --project, else inferred from file path(s) under 01-Research-Projects/<p>/, else active project."""
+    if project:
+        return project
+    for f in (files or ()):
+        p = _project_from_path(vault, f)
+        if p:
+            return p
+    ap = orc.active_project(vault)
+    return os.path.basename(os.path.dirname(ap[0])) if ap else None
+
+
+def project_ledger(vault, rel_name, project=None, files=None, for_write=False):
+    """Per-project ledger under 01-Research-Projects/<project>/<basename>, falling back to legacy Meta/<basename>."""
+    proj = resolve_project(vault, project, files)
+    base = os.path.basename(rel_name)
+    global_p = os.path.join(vault, rel_name)
+    if proj:
+        proj_p = os.path.join(vault, orc.PROJECTS_DIR, proj, base)
+        if for_write or os.path.isfile(proj_p):
+            return proj_p
+    return global_p
+
+
+def rmap(vault, project=None, files=None, for_write=False):
+    path = project_ledger(vault, RES_REL, project, files, for_write)
     return path, load(path, {"version": 1, "entries": {}})
 
 
@@ -986,11 +1020,14 @@ def to_float(s):
 
 
 def register(vault, m, rid, value, label="", se=None, n=None, source=None, script=None, note="", no_source_reason=None,
-             spec=None, origin="manual", output=None, cell=None, data=None, software=None, seed=None):
+             spec=None, origin="manual", output=None, cell=None, data=None, software=None, seed=None,
+             project=None, specs=None, sha_cache=None):
     if not ID_RE.match(rid):
         sys.exit("id 只能含字母数字、下划线、点、冒号、连字符：%s" % rid)
-    if spec and spec not in smap(vault)[1]["entries"]:
-        sys.exit("规格 %s 不在 Meta/spec-ledger.json；请先运行 spec log 登记。" % spec)
+    if spec:
+        spec_entries = specs if specs is not None else smap(vault, project=project)[1]["entries"]
+        if spec not in spec_entries:
+            sys.exit("规格 %s 不在规格账本（spec-ledger.json）；请先运行 spec log 登记。" % spec)
     if source and no_source_reason:
         sys.exit("不能同时提供 --source 和 --no-source-reason；有源文件只填 --source，确无源文件才填诚实理由。")
     e = {"id": rid, "value": str(value), "numeric": to_float(value), "label": label, "se": se, "n": n,
@@ -1007,7 +1044,10 @@ def register(vault, m, rid, value, label="", se=None, n=None, source=None, scrip
                 sys.exit("%s 必须是库内已存在的文件：%s" % (fld, p))
             e[fld] = relpath(ap, vault)
             if fld == "source":
-                e["source_sha256"] = sha256(ap)
+                if sha_cache is not None:
+                    e["source_sha256"] = sha_cache.setdefault(ap, sha256(ap))
+                else:
+                    e["source_sha256"] = sha256(ap)
     # run recipe: where the number comes from, so results verify can check it again later
     e["origin"] = origin
     if output:
@@ -1051,16 +1091,17 @@ def parse_cell(output, cell):
 
 def cmd_results_register(a):
     vault = vault_of(a)
-    path, m = rmap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = rmap(vault, project=proj, for_write=True)
     if a.id in m["entries"] and not a.replace:
         sys.exit("id 已存在：%s（要覆盖请加 --replace）" % a.id)
     if a.cell and not a.output:
         sys.exit("--cell 需要同时给出 --output")
     register(vault, m, a.id, a.value, a.label, a.se, a.n, a.source, a.script, a.note or "", a.no_source_reason, a.spec,
              origin="manual", output=a.output, cell=parse_cell(a.output, a.cell),
-             data=data_fingerprints(vault, a.data), software=a.software, seed=a.seed)
+             data=data_fingerprints(vault, a.data), software=a.software, seed=a.seed, project=proj)
     save(path, m)
-    orc.ledger_append(vault, "result_register", id=a.id)
+    orc.ledger_append(vault, "result_register", id=a.id, project=proj)
     e = m["entries"][a.id]
     if e.get("no_source_reason"):
         suffix = "  （诚实空值：%s）" % e["no_source_reason"]
@@ -1103,7 +1144,8 @@ def csv_cells(rows, prefix):
 
 def cmd_results_import(a):
     vault = vault_of(a)
-    path, m = rmap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = rmap(vault, project=proj, for_write=True)
     csv_path = in_vault(vault, a.csv)
     if not os.path.isfile(csv_path):
         sys.exit("找不到 %s" % a.csv)
@@ -1113,15 +1155,17 @@ def cmd_results_import(a):
         sys.exit("CSV 至少需要表头和一行数据。")
     count = 0
     data = data_fingerprints(vault, a.data)
+    specs = smap(vault, project=proj)[1]["entries"] if a.spec else None
+    sha_cache = {}
     out_rel = os.path.relpath(csv_path, vault).replace(os.sep, "/")
     for rid, row, col, val in csv_cells(rows, a.prefix):
         register(vault, m, rid, val, "%s / %s / %s" % (a.prefix, row, col),
                  source=a.source or os.path.relpath(csv_path, vault), script=a.script, spec=a.spec,
                  origin="import", output=out_rel, cell={"row": row, "col": col},
-                 data=data, software=a.software, seed=a.seed)
+                 data=data, software=a.software, seed=a.seed, project=proj, specs=specs, sha_cache=sha_cache)
         count += 1
     save(path, m)
-    orc.ledger_append(vault, "result_import", prefix=a.prefix, count=count)
+    orc.ledger_append(vault, "result_import", prefix=a.prefix, count=count, project=proj)
     print("已登记 %d 个数值（前缀 %s）。" % (count, a.prefix))
 
 
@@ -1147,7 +1191,7 @@ def render_text(text, m):
 
 def cmd_results_render(a):
     vault = vault_of(a)
-    _, m = rmap(vault)
+    _, m = rmap(vault, project=getattr(a, "project", None), files=[a.draft])
     out, missing = render_text(read_text(a.draft), m)
     if missing:
         sys.exit("以下 id 不在结果登记簿中，未渲染：" + ", ".join(sorted(set(missing))))
@@ -1201,8 +1245,8 @@ def log_point_slips(text, m):
     return out
 
 
-def results_problems(vault, files):
-    _, m = rmap(vault)
+def results_problems(vault, files, project=None):
+    _, m = rmap(vault, project=project, files=files)
     errors, warns, sha_cache = [], [], {}
     for f in files:
         text, rel = read_text(f), relpath(f, vault)
@@ -1230,7 +1274,7 @@ def results_problems(vault, files):
 
 
 def cmd_results_sample(a):
-    _, m = rmap(vault_of(a))
+    _, m = rmap(vault_of(a), project=getattr(a, "project", None))
     nums = {k: e for k, e in m["entries"].items() if e.get("numeric") is not None}
     if not nums:
         print("结果登记簿中没有数值条目，无可抽查。")
@@ -1247,7 +1291,7 @@ def cmd_results_sample(a):
 
 def cmd_results_check(a):
     vault = vault_of(a)
-    errors, warns = results_problems(vault, a.files)
+    errors, warns = results_problems(vault, a.files, project=getattr(a, "project", None))
     print_findings(errors, warns)
     print("错误 %d，警告 %d。" % (len(errors), len(warns)))
     sys.exit(1 if errors else 0)
@@ -1259,10 +1303,13 @@ NO_CLEAN = ("06-data/raw", "meta", "03-literature", ".claude", ".agents")
 TRASH_DIR = "_erc-trash"
 
 
-def draft_scan(vault):
-    """({id: ['rel:line', ...]} cited by {{res:id}}, {rel: text}) over the draft markdown of the vault."""
+def draft_scan(vault, project=None):
+    """({id: ['rel:line', ...]} cited by {{res:id}}, {rel: text}) over the draft markdown of the project (or vault)."""
     cites, texts = {}, {}
-    for dp, dns, fns in os.walk(vault):
+    root = os.path.join(vault, orc.PROJECTS_DIR, project) if project else vault
+    if not os.path.isdir(root):
+        return cites, texts
+    for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if not d.startswith((".", "_erc")) and d != "Templates"]
         for fn in fns:
             if not fn.lower().endswith(".md"):
@@ -1290,7 +1337,8 @@ def cmd_results_refresh(a):
     history), register new cells, drop or flag numbers whose cell is gone, and move outdated table/figure files to
     _erc-trash/<time>/ (only when results refresh --mark recorded the run start)."""
     vault = vault_of(a)
-    path, m = rmap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = rmap(vault, project=proj, for_write=True)
     ents = m["entries"]
     if a.mark:
         t = time.time()
@@ -1305,16 +1353,22 @@ def cmd_results_refresh(a):
     rep = {"updated": [], "added": [], "unchanged": 0, "stale_deleted": [], "stale_kept": [], "files_moved": [],
            "files_skipped": False, "warnings": []}
     stale = {}
+    sha_cache = {}
+
+    def _sha(p):
+        if p not in sha_cache:
+            sha_cache[p] = sha256(p)
+        return sha_cache[p]
 
     def touch_data(e):
         for d in e.get("data") or []:
             p = os.path.join(vault, d["path"])
             if os.path.isfile(p):
-                d["sha256"] = sha256(p)
+                d["sha256"] = _sha(p)
 
     def touch_source(e):
         if e.get("source") and os.path.isfile(os.path.join(vault, e["source"])):
-            e["source_sha256"] = sha256(os.path.join(vault, e["source"]))
+            e["source_sha256"] = _sha(os.path.join(vault, e["source"]))
 
     def seen_cell(i, e, new, sync_source):
         e.pop("stale", None)
@@ -1383,7 +1437,7 @@ def cmd_results_refresh(a):
     # 3. numbers whose cell is gone: still cited in a draft -> keep and flag; otherwise delete
     dirs = {os.path.dirname(os.path.join(vault, e["output"])) for i, e in ents.items() if e.get("output") and sel(i)}
     dirs |= {in_vault(vault, d) for d in a.outputs or []}
-    cites, texts = draft_scan(vault)
+    cites, texts = draft_scan(vault, project=proj)
     for i, reason in sorted(stale.items()):
         if cites.get(i):
             since = (ents[i].get("stale") or {}).get("since", stamp)
@@ -1561,7 +1615,8 @@ def select_entries(m, a):
 
 def cmd_results_verify(a):
     vault = vault_of(a)
-    path, m = rmap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = rmap(vault, project=proj, for_write=True)
     ids = select_entries(m, a)
     run_fail = {}
     if a.rerun:
@@ -1624,7 +1679,8 @@ def cmd_results_verify(a):
 
 def cmd_results_confirm(a):
     vault = vault_of(a)
-    path, m = rmap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = rmap(vault, project=proj, for_write=True)
     if a.id not in m["entries"]:
         sys.exit("id 不在结果登记簿中：%s" % a.id)
     if not (a.note or "").strip():
@@ -1637,7 +1693,8 @@ def cmd_results_confirm(a):
 
 def cmd_results_waive(a):
     vault = vault_of(a)
-    path, m = rmap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = rmap(vault, project=proj, for_write=True)
     if a.id not in m["entries"]:
         sys.exit("id 不在结果登记簿中：%s" % a.id)
     if not (a.reason or "").strip():
@@ -1648,9 +1705,9 @@ def cmd_results_waive(a):
     print("%s 已标为免于重跑（waived）。" % a.id)
 
 
-def repro_problems(vault, files):
+def repro_problems(vault, files, project=None):
     """results_reproduced: ids cited by {{res:id}} in the files (all ledger entries when the files cite none)."""
-    _, m = rmap(vault)
+    _, m = rmap(vault, project=project, files=files)
     ids = set()
     for f in files:
         ids |= {mo.group(1) for mo in PLACEHOLDER.finditer(strip_code(read_text(f)))}
@@ -1686,14 +1743,15 @@ SPEC_PURPOSES = ("baseline", "robustness", "heterogeneity", "mechanism", "placeb
 SPEC_FIELDS = ("outcome", "treatment", "controls", "fe", "cluster", "sample", "estimator", "estimate", "se", "p", "n", "note")
 
 
-def smap(vault):
-    path = os.path.join(vault, SPEC_REL)
+def smap(vault, project=None, files=None, for_write=False):
+    path = project_ledger(vault, SPEC_REL, project, files, for_write)
     return path, load(path, {"version": 1, "entries": {}})
 
 
 def cmd_spec_log(a):
     vault = vault_of(a)
-    path, m = smap(vault)
+    proj = resolve_project(vault, getattr(a, "project", None))
+    path, m = smap(vault, project=proj, for_write=True)
     if not ID_RE.match(a.id):
         sys.exit("id 只能含字母数字、下划线、点、冒号、连字符：%s" % a.id)
     if a.id in m["entries"] and not a.replace:
@@ -1714,9 +1772,9 @@ def cmd_spec_log(a):
     print("已登记规格 %s（%s%s）" % (a.id, a.purpose, "，预设" if a.planned else "，非预设"))
 
 
-def spec_summary(vault):
-    _, sm = smap(vault)
-    _, rm = rmap(vault)
+def spec_summary(vault, project=None):
+    _, sm = smap(vault, project=project)
+    _, rm = rmap(vault, project=project)
     specs = sm["entries"]
     linked = {}
     for rid, e in rm["entries"].items():
@@ -1748,7 +1806,7 @@ def spec_summary(vault):
 
 
 def cmd_spec_summary(a):
-    rep, warns = spec_summary(vault_of(a))
+    rep, warns = spec_summary(vault_of(a), project=getattr(a, "project", None))
     if a.json:
         print(json.dumps(dict(rep, warnings=warns), ensure_ascii=False, indent=2))
         return
@@ -2198,7 +2256,7 @@ def _office_people(path, fix):
     return names
 
 
-def package_problems(vault, pkg, fix=False):
+def package_problems(vault, pkg, fix=False, project=None):
     """Blocking errors (README, sections, master script) and warnings (paths, hidden characters, author metadata,
     ledger scripts outside the package). --fix strips hidden characters and Office author fields."""
     if not os.path.isdir(pkg):
@@ -2251,7 +2309,8 @@ def package_problems(vault, pkg, fix=False):
     if people and not fix:
         warns.append("Office 文件带作者元数据，双盲投稿前应清空：%s（--fix 可清空）" % ", ".join(people[:8]))
     pkg_rel = relpath(pkg, vault)
-    outside = sorted({e[k] for m in (rmap(vault)[1], smap(vault)[1]) for e in m["entries"].values()
+    proj = project or _project_from_path(vault, pkg)
+    outside = sorted({e[k] for m in (rmap(vault, project=proj)[1], smap(vault, project=proj)[1]) for e in m["entries"].values()
                       for k in ("script",) if e.get(k) and not (e[k] + "/").startswith(pkg_rel + "/")})
     if outside and not pkg_rel.startswith(".."):
         warns.append("登记簿中 %d 个脚本不在复现包内（结果无法由复现包重现）：%s" % (len(outside), ", ".join(outside[:5])))
@@ -2260,7 +2319,7 @@ def package_problems(vault, pkg, fix=False):
 
 def cmd_package_check(a):
     vault = vault_of(a)
-    errors, warns, fixed = package_problems(vault, os.path.abspath(a.dir), a.fix)
+    errors, warns, fixed = package_problems(vault, os.path.abspath(a.dir), a.fix, project=getattr(a, "project", None))
     for x in fixed:
         print("修复  " + x)
     print_findings(errors, warns)
@@ -2310,19 +2369,19 @@ def stage_check(vault, name, files, project=None):
     if name == "citations_verified":
         return cite_problems(vault, md, strict=True)[0]
     if name == "results_linked":
-        return results_problems(vault, md)[0]
+        return results_problems(vault, md, project=project)[0]
     if name == "results_reproduced":
-        return repro_problems(vault, md)[0]
+        return repro_problems(vault, md, project=project)[0]
     if name == "claims_aligned":
         return claim_problems(vault, md, strict=True, project=project)[0]
     if name == "specs_logged":
-        rep, _ = spec_summary(vault)
+        rep, _ = spec_summary(vault, project=project)
         out = [] if rep["logged"] else ["规格账本为空：每次估计都须用 spec log 登记（含不报告的）"]
         return out + ["结果 %s 指向不存在的规格" % r for r in rep["dangling_results"]]
     if name == "package_ready":
         if not project:
             return ["package_ready 需要项目目录"]
-        return package_problems(vault, os.path.join(vault, orc.PROJECTS_DIR, project, "replication"))[0]
+        return package_problems(vault, os.path.join(vault, orc.PROJECTS_DIR, project, "replication"), project=project)[0]
     if name == "no_open_questions":
         return ["%s：有未回答的 ⟦问：%s⟧" % (relpath(f, vault), q[:30])
                 for f in md for q in open_questions(read_text(f))]
@@ -2332,8 +2391,9 @@ def stage_check(vault, name, files, project=None):
 # ------------------------------------------------------------------ report
 def cmd_report(a):
     vault = vault_of(a)
+    proj = resolve_project(vault, getattr(a, "project", None))
     _, cm = cmap(vault)
-    _, rm = rmap(vault)
+    _, rm = rmap(vault, project=proj)
     st_counts = dict(Counter(e.get("status") for e in cm["entries"].values()))
     pd = None
     try:
@@ -2372,7 +2432,7 @@ def cmd_report(a):
            "cited_verified_rate": round(ok / len(cited), 3) if cited else None,
            "results_registered": len(rm["entries"]), "numbers_linked": linked, "bare_statistics": bare,
            "numbers_linked_rate": round(linked / (linked + bare), 3) if (linked + bare) else None,
-           "specs": {k: v for k, v in spec_summary(vault)[0].items() if k in ("logged", "reported", "unreported")},
+           "specs": {k: v for k, v in spec_summary(vault, project=proj)[0].items() if k in ("logged", "reported", "unreported")},
            "claims_defined": len(defined_ids), "claims_covered": len(defined_ids & seen_claims),
            "open_questions": openq,
            "refine": {"current": rv["current"], "rounds": [{k: r[k] for k in ("version", "decision", "fatal", "major", "minor")}

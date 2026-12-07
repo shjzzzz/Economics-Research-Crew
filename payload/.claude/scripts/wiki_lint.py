@@ -580,7 +580,7 @@ MAP_END = "<!-- ERC:MAP:END -->"
 GRAPH_DIRS = SCOPE + ["MOC", "Meta"]
 MAP_HIDDEN = {".obsidian", ".claude", ".agents", ".codex", ".git", ".agentero", "node_modules", "_vendor"}
 GENERATED_MAPS = {"folder-map.md", "link-map.md"}
-ROOT_RULE_FILES = {"claude.md", "claude.local.md", "agents.md"}
+ROOT_RULE_FILES = {"claude.md", "claude.local.md", "agents.md", "gemini.md"}
 ROLES = {
     "00-Inbox": "待整理（含既有资料）",
     "01-Research-Projects": "研究项目（每项目一目录；PROJECT.md 为入口，论文在 paper/）",
@@ -876,7 +876,10 @@ def cmd_map(vault, check=False, embed=True, quiet=False, graph=None):
             say("%s: written" % name)
     if embed:
         block = render_compact(vault, g, entries)
-        for fname, limit in (("CLAUDE.local.md", None), ("AGENTS.md", 24000)):
+        targets = [("CLAUDE.local.md", None), ("AGENTS.md", 24000)]
+        if (vault / "GEMINI.md").exists():
+            targets.append(("GEMINI.md", 24000))
+        for fname, limit in targets:
             r = embed_block(vault / fname, block, check, limit)
             if fname == "CLAUDE.local.md" and r in ("missing", "no-markers"):
                 r_old = embed_block(vault / "CLAUDE.md", block, check, limit)  # legacy vault: map markers still in CLAUDE.md

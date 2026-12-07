@@ -173,15 +173,15 @@ def cmd_install(a):
 
     os_label = detect_os_label(a.target_os)
     py_cmd = resolve_python_cmd(os_label, a.python_cmd)
-    detected = [c for c in ("claude", "agy", "codex") if shutil.which(c)]
+    detected = [c for c in ("claude", "agy", "codex", "gemini") if shutil.which(c)]
     if a.platform == "auto":
         platforms = detected if detected else ["claude"]
     elif a.platform == "all":
-        platforms = ["claude", "agy", "codex"]
+        platforms = ["claude", "agy", "codex", "gemini"]
     else:
         platforms = [a.platform]
     do_claude = "claude" in platforms
-    do_agents = ("agy" in platforms) or ("codex" in platforms)
+    do_agents = any(p in platforms for p in ("agy", "codex", "gemini"))
     print("系统：%s（hook python=%s）；平台：%s（--platform %s；本机检测到：%s）" % (
         os_label, py_cmd, ", ".join(platforms), a.platform, ", ".join(detected) or "无"))
 
@@ -215,11 +215,17 @@ def cmd_install(a):
             agent_plats = {p for p in platforms if p != "claude"}
             bp.build(PAYLOAD, stage, agent_plats, py_cmd)
             copy_payload(os.path.join(stage, ".agents"), os.path.join(vault, ".agents"), ctx)
-            agents_md = os.path.join(vault, "AGENTS.md")
             if not a.dry_run:
-                res = bp.merge_agents_md(agents_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
-                if res == "updated":
-                    notes.append("AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）")
+                if ("agy" in platforms) or ("codex" in platforms):
+                    agents_md = os.path.join(vault, "AGENTS.md")
+                    res = bp.merge_agents_md(agents_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
+                    if res == "updated":
+                        notes.append("AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）")
+                if "gemini" in platforms:
+                    gemini_md = os.path.join(vault, "GEMINI.md")
+                    res = bp.merge_agents_md(gemini_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
+                    if res == "updated":
+                        notes.append("GEMINI.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）")
             if a.with_hooks and "agy" in platforms and not a.dry_run:
                 agy_hooks = os.path.join(vault, ".agents", "hooks.json")
                 os.makedirs(os.path.dirname(agy_hooks), exist_ok=True)
@@ -380,7 +386,8 @@ def cmd_test(a):
 
     has_claude = (os.path.isdir(os.path.join(vault, ".claude", "skills")) or os.path.isfile(os.path.join(vault, "CLAUDE.local.md"))
                   or os.path.isfile(os.path.join(vault, "CLAUDE.md")))
-    has_agents = os.path.isdir(os.path.join(vault, ".agents", "skills")) or os.path.isfile(os.path.join(vault, "AGENTS.md"))
+    has_agents = (os.path.isdir(os.path.join(vault, ".agents", "skills")) or os.path.isfile(os.path.join(vault, "AGENTS.md"))
+                  or os.path.isfile(os.path.join(vault, "GEMINI.md")))
     if not (has_claude or has_agents):
         errors.append("未发现任何平台的安装（.claude/ 或 .agents/）")
 
@@ -413,14 +420,16 @@ def cmd_test(a):
         check_defs(".agents")
         req_files(AGENTS_REQUIRED)
         am = os.path.join(vault, "AGENTS.md")
-        if not os.path.isfile(am):
-            errors.append("缺少根 AGENTS.md")
-        else:
-            sz = os.path.getsize(am)
-            if "ERC:BEGIN" not in bp.rd(am):
-                errors.append("AGENTS.md 中没有 Economics Research Crew 区块")
-            if sz > bp.AGENTS_MD_LIMIT:
-                errors.append("AGENTS.md 为 %d 字节，超过上限 %d" % (sz, bp.AGENTS_MD_LIMIT))
+        gm = os.path.join(vault, "GEMINI.md")
+        if not os.path.isfile(am) and not os.path.isfile(gm):
+            errors.append("缺少根 AGENTS.md 或 GEMINI.md")
+        for rf in (am, gm):
+            if os.path.isfile(rf):
+                sz = os.path.getsize(rf)
+                if "ERC:BEGIN" not in bp.rd(rf):
+                    errors.append("%s 中没有 Economics Research Crew 区块" % os.path.basename(rf))
+                if sz > bp.AGENTS_MD_LIMIT:
+                    errors.append("%s 为 %d 字节，超过上限 %d" % (os.path.basename(rf), sz, bp.AGENTS_MD_LIMIT))
         hj = os.path.join(vault, ".agents", "hooks.json")
         if os.path.isfile(hj):
             ht = bp.rd(hj)
@@ -436,7 +445,7 @@ def cmd_test(a):
         for e in errors:
             print(" x " + e)
         return 1
-    where = ([] if not has_claude else ["Claude Code(.claude)"]) + ([] if not has_agents else ["Antigravity/Codex(.agents + AGENTS.md)"])
+    where = ([] if not has_claude else ["Claude Code(.claude)"]) + ([] if not has_agents else ["Antigravity/Codex/Gemini(.agents + AGENTS.md/GEMINI.md)"])
     print("结构检查通过（%d agents, %d skills；平台：%s）。" % (len(AGENTS), len(SKILLS), "、".join(where)))
     return 0
 
@@ -479,7 +488,7 @@ def main(argv=None):
     pi = sub.add_parser("install")
     pi.add_argument("--vault", required=True)
     pi.add_argument("--name", default="", help="project name for the CLAUDE.local.md title (default: vault folder name)")
-    pi.add_argument("--platform", default="auto", choices=["auto", "claude", "agy", "codex", "all"])
+    pi.add_argument("--platform", default="auto", choices=["auto", "claude", "agy", "codex", "gemini", "all"])
     pi.add_argument("--with-hooks", action="store_true")
     pi.add_argument("--with-extras", action="store_true")
     pi.add_argument("--update", action="store_true")

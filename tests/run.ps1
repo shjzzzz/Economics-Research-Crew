@@ -1101,6 +1101,13 @@ $sj14 = [IO.File]::ReadAllText((Join-Path $v14 ".claude\settings.json"), $enc)
 $hj14 = [IO.File]::ReadAllText((Join-Path $v14 ".agents\hooks.json"), $enc)
 Ok ($sj14 -match 'python3 .*protect_raw\.py' -and $hj14 -match 'python3 hooks/protect_raw\.py') "macOS mode adapts Claude and agy hook commands to python3"
 Ok (Test-Path (Join-Path $pkg "install.sh")) "macOS/Linux install.sh launcher present"
+Ok ((Test-Path (Join-Path $v14 "GEMINI.md")) -and ([IO.File]::ReadAllText((Join-Path $v14 "GEMINI.md"), $enc) -match "ERC:BEGIN")) "erc_cli --platform all (macOS mode) creates GEMINI.md with ERC block"
+$v14g = New-Vault
+[IO.File]::WriteAllText((Join-Path $v14g "GEMINI.md"), "# User Gemini Rule`n", $enc)
+Ok ((Run-Install $v14g @("-Platform","gemini")) -eq 0 -and (Run-Check $v14g) -eq 0 -and ([IO.File]::ReadAllText((Join-Path $v14g "GEMINI.md"), $enc) -match "User Gemini Rule" -and [IO.File]::ReadAllText((Join-Path $v14g "GEMINI.md"), $enc) -match "ERC:BEGIN")) "Windows PS -Platform gemini preserves user GEMINI.md and appends ERC block"
+Remove-Item -LiteralPath $v14g -Recurse -Force -ErrorAction SilentlyContinue
+& $py -X utf8 $cli sync --vault $v14 --check *> $null
+Ok ($LASTEXITCODE -eq 0) "erc_cli sync --check confirms CLAUDE.local.md, AGENTS.md and GEMINI.md stay in sync"
 
 # --- 15. EndNote / Zotero exchange (cite import | ris | csl | zotero) --------------------
 }
@@ -1190,16 +1197,38 @@ $p2dir = Join-Path $v16 "01-Research-Projects\p2\paper"; New-Item -ItemType Dire
 [IO.File]::WriteAllText((Join-Path $p2dir "outline.md"), "| C9 | 其他 | 因果 | ATT | res:r9 | 因果 | 局限 |`n", $enc)
 $null = PT16 @("cite","add","--key","k16","--title","Tax","--locator","p.1","--offline")
 $null = PT16 @("cite","confirm","--key","k16","--note","ok")
-$null = PT16 @("results","register","--id","r1","--value","0.5","--no-source-reason","test")
-$null = PT16 @("results","confirm","--id","r1","--note","test")
+$null = PT16 @("--project","p1","results","register","--id","r1","--value","0.5","--no-source-reason","test")
+$null = PT16 @("--project","p1","results","confirm","--id","r1","--note","test")
 $p1Final = Join-Path $p16 "final.md"
 [IO.File]::WriteAllText($p1Final, "<!-- claim: C1 -->`n`n结果 {{res:r1}} 与征管相关 [@k16]。`n", $enc)
 $null = O16 @("--project","p1","artifact",$p1Final,"--stage","S12")
-$null = PT16 @("spec","log","--id","p1.s1","--purpose","baseline","--planned")
+$null = PT16 @("--project","p1","spec","log","--id","p1.s1","--purpose","baseline","--planned")
 $rep16 = Join-Path $v16 "01-Research-Projects\p1\replication"; New-Item -ItemType Directory -Force $rep16 | Out-Null
 [IO.File]::WriteAllText((Join-Path $rep16 "README.md"), "## Data availability`n## Computational requirements`n## Instructions`n## Tables and figures`n", $enc)
 [IO.File]::WriteAllText((Join-Path $rep16 "main.do"), "* run all`n", $enc)
 Ok ((O16 @("--project","p1","verify","--stage","S12")) -match "rc=0") "orchestrator cross-project verify S12 checks p1 outline (not active p2) and binds blank-line claim tag"
+# multi-project isolation (Scheme A): per-project results/spec ledgers, S5 specs_logged isolation, validate_paper & guard
+$null = PT16 @("--project","p1","results","register","--id","only_p1","--value","0.11","--no-source-reason","test")
+$null = PT16 @("--project","p2","results","register","--id","r1","--value","0.9","--no-source-reason","test")
+$p1Led = [IO.File]::ReadAllText((Join-Path $v16 "01-Research-Projects\p1\results-ledger.json"), $enc) | ConvertFrom-Json
+$p2Led = [IO.File]::ReadAllText((Join-Path $v16 "01-Research-Projects\p2\results-ledger.json"), $enc) | ConvertFrom-Json
+Ok ($p1Led.entries.r1.value -eq "0.5" -and $p2Led.entries.r1.value -eq "0.9") "per-project results-ledger isolates same-id numbers across p1 and p2"
+$p2Art = Join-Path $v16 "01-Research-Projects\p2\analysis-log.md"; [IO.File]::WriteAllText($p2Art, "# log`n", $enc)
+$null = O16 @("--project","p2","artifact",$p2Art,"--stage","S5")
+Ok ((O16 @("--project","p2","verify","--stage","S5")) -match "规格账本为空.*rc=1") "S5 specs_logged is isolated per project (p1 specs do not satisfy p2)"
+$p2Draft = Join-Path $p2dir "draft.md"; [IO.File]::WriteAllText($p2Draft, "跨项目误引 {{res:only_p1}}`n", $enc)
+Ok ((VP16 $p2Draft) -eq 2) "validate_paper reads project-local results-ledger and blocks cross-project id"
+Ok ((G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\spec-ledger.json")}) -match "rc=2") "orchestrator_guard blocks direct Edit of project spec-ledger.json"
+$shDir = Join-Path $v16 "06-Data\processed\_shared\tax_panel"; New-Item -ItemType Directory -Force $shDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $shDir "panel.dta"), "x", $enc)
+Ok ((PT16 @("--project","p1","layout","check")) -match "错误 0.*rc=0") "layout check accepts shared cleaned dataset under 06-Data/processed/_shared/"
+# require_outline auto-backup with timestamp & change-log when modifying existing outline/draft
+$ro16 = Join-Path $v16 ".claude\hooks\require_outline.py"
+$roIn = @{tool_name="Edit"; tool_input=@{file_path=(Join-Path $p16 "outline.md")}; cwd=$v16} | ConvertTo-Json -Depth 5 -Compress
+$null = $roIn | & $py $ro16 2>$null; $roRc = $LASTEXITCODE
+$roBaks = @(Get-ChildItem (Join-Path $p16 "versions") -Filter "outline-*.md" -ErrorAction SilentlyContinue)
+$roLog = Join-Path $p16 "versions\change-log.md"
+Ok ($roRc -eq 0 -and $roBaks.Count -ge 1 -and (Test-Path $roLog) -and ([IO.File]::ReadAllText($roLog, $enc) -match "outline\.md")) "require_outline auto-backups existing outline with timestamp and logs edit time"
 # 16e. paper_tools edge cases: forthcoming year, short zh title, bibtex --, Chinese CSV, non-.md render, bare_stats heading, case-insensitive OVERSTATED, report latest manuscript, polish frontmatter
 $m16 = Join-Path $v16 "mock16.json"
 [IO.File]::WriteAllText($m16, (@{"title:forthcoming tax study"=@(@{doi="10.1/f";title="Forthcoming Tax Study";year=2026;venue="AER";authors=@("A")})} | ConvertTo-Json -Depth 5), $enc)

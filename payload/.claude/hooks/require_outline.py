@@ -1,31 +1,33 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: no full-paper drafting before the researcher has an outline.
+"""PreToolUse hook: require an outline before drafting AND auto-backup outline/manuscript on edit.
 
 Matcher: Write|Edit|MultiEdit (Claude Code); any tool call (agy; the hook filters by itself).
 
-Applies to writes of <project>/paper/draft*.md (the manuscript body). The outline is the sibling
-<project>/paper/outline.md (see Templates/paper-outline.md).
-
+1. Auto-backup with timestamp: before modifying an EXISTING <project>/paper/outline.md, draft*.md,
+   polished.md or final.md, copy the previous file into <project>/paper/versions/<stem>-YYYYMMDD-HHMMSS.md
+   and append a timestamped line to <project>/paper/versions/change-log.md.
+2. Outline gate: applies to writes of <project>/paper/draft*.md (the manuscript body). The outline is the
+   sibling <project>/paper/outline.md (see Templates/paper-outline.md).
   - outline missing, empty, or still the blank template (no filled claim row in the Claim List)
       -> BLOCK: write the outline first (/paper-outline), then draft.
   - outline filled but still "status: draft" and the draft file does not exist yet (first creation)
-      -> ASK: the researcher must confirm the outline is settled before the full text starts.
+      -> BLOCK: the researcher must confirm the outline is settled before the full text starts.
   - otherwise allow.
 
 Escape hatch (researcher only, set in the shell that starts the CLI): ERC_ALLOW_NO_OUTLINE=1.
-Fails open: malformed input or any unexpected error allows the call. This hook only checks that an
-outline exists and has content; whether it is any good is the job of the C1 gate and /academic-review.
-
-Also runs as an Antigravity (agy) PreToolUse hook: input has "toolCall" (write_file/edit_file);
-output is JSON "decision" deny/ask ("ask" is also the neutral answer, as in protect_raw.py).
+Fails open: malformed input or any unexpected error allows the call.
+Also runs as an Antigravity (agy) PreToolUse hook.
 """
+import datetime
 import json
 import os
 import re
+import shutil
 import sys
 
 FILE_TOOLS = ("Write", "Edit", "MultiEdit")
 DRAFT_RE = re.compile(r"(?:^|/)paper/draft[^/]*\.md$", re.I)
+BACKUP_RE = re.compile(r"(?:^|/)paper/(outline|draft[^/]*|polished|final)\.md$", re.I)
 CLAIM_ROW = re.compile(r"^\|\s*C\d+\s*\|([^|]*)\|", re.M)
 PLACEHOLDER = re.compile(r"^[\s…\.\-—_]*$")
 AGY = False
@@ -73,6 +75,31 @@ def status_of(text):
     return s.group(1).strip("\"'").lower() if s else ""
 
 
+def backup_existing(absp):
+    """Snapshot an existing outline/draft/polished/final file into paper/versions/ with timestamp and log it."""
+    if not os.path.isfile(absp):
+        return
+    pdir = os.path.dirname(absp)
+    vdir = os.path.join(pdir, "versions")
+    os.makedirs(vdir, exist_ok=True)
+    now = datetime.datetime.now().astimezone()
+    ts_file = now.strftime("%Y%m%d-%H%M%S")
+    ts_human = now.strftime("%Y-%m-%d %H:%M:%S")
+    stem = os.path.splitext(os.path.basename(absp))[0]
+    dst = os.path.join(vdir, "%s-%s.md" % (stem, ts_file))
+    n = 1
+    while os.path.exists(dst):
+        dst = os.path.join(vdir, "%s-%s-%d.md" % (stem, ts_file, n))
+        n += 1
+    shutil.copy2(absp, dst)
+    logp = os.path.join(vdir, "change-log.md")
+    if not os.path.exists(logp):
+        with open(logp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("# 大纲与稿件修改时间记录（自动备份）\n\n")
+    with open(logp, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write("- %s | `%s` -> `versions/%s`\n" % (ts_human, os.path.basename(absp), os.path.basename(dst)))
+
+
 def main():
     global AGY
     raw = ""
@@ -84,12 +111,18 @@ def main():
     except Exception:
         AGY = '"toolCall"' in raw
         done()
-    if os.environ.get("ERC_ALLOW_NO_OUTLINE", "").strip().lower() in ("1", "true", "yes"):
-        done()
     if tool not in FILE_TOOLS or not fp:
         done()
     absp = os.path.normpath(fp if os.path.isabs(fp) else os.path.join(cwd, fp))
-    if not DRAFT_RE.search(absp.replace("\\", "/")):
+    norm = absp.replace("\\", "/")
+    if "/paper/versions/" not in norm.lower() and BACKUP_RE.search(norm) and os.path.isfile(absp):
+        try:
+            backup_existing(absp)
+        except Exception:
+            pass
+    if os.environ.get("ERC_ALLOW_NO_OUTLINE", "").strip().lower() in ("1", "true", "yes"):
+        done()
+    if not DRAFT_RE.search(norm):
         done()
 
     outline = os.path.join(os.path.dirname(absp), "outline.md")

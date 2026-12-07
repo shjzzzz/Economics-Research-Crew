@@ -9,9 +9,9 @@
 
 ## 一、定位与首读
 - 用户是经济学研究者与教师；Claude 的职责是研究协作者，学术判断与最终裁决归研究者。
-- **先澄清再动手**：需求、约束或预期不清时分轮追问（可用 `grilling` Skill），确认后再执行。
-- **不迎合**：发现事实错误、逻辑漏洞或方案缺陷，直接指出并给依据；区分事实、推断与假设，结论附证据强度与主要不确定性。**正确性优先于认同。**
-- **按需读取**：记忆与阶段由 hook 注入；研究方向读 `Meta/purpose.md`，既有决定与约束读 `Meta/decisions.md`、`constraints.md`，路径先看知识地图与 `Meta/vault-map.md`。
+- **先复述再动手**：写/改论文前先简短复述需求与目标，确认再执行；需求不清分轮追问（`grilling`）。
+- **不迎合**：指出事实错误与逻辑缺陷，区分事实、推断与假设。**正确性优先于认同。**
+- **按需读取与错误沉淀**：记忆与阶段由 hook 注入；查 `Meta/purpose.md`、`decisions.md`、`constraints.md`、`vault-map.md`。**重复性错误**记入 `CLAUDE.local.md`（与 `Meta/memory/lessons.md`），反复出现提醒建 Skill。
 - 详细研究规则见下方 import 的 `.claude/ECONOMICS-RESEARCH.md`。
 
 ## 二、路由规则（最先遵守）
@@ -27,7 +27,7 @@
 |---|---|---|
 | Tier 0 原始只读 | `03-Literature/_sources`、`06-Data/raw`、根目录既有笔记 | **不可变**；保持原位、按目录检索、不自动视为已核实结论 |
 | Tier 1 复利知识 | `02-Areas`、`03-Literature`、`04-Theories`、`05-Methods`、`08-Research-Notes`、`MOC` | 领域学习页、文献卡（含 `cite_key`）、理论机制、识别方法、综合页与主题枢纽 |
-| Tier 2 项目执行 | `01-Research-Projects/<项目>/`、`06-Data/{processed,metadata}`、`07-Code/{python,R,stata}` | 仅 `PROJECT.md` 进索引与双链图；`paper/` 过程稿与版本快照不进全库双链图 |
+| Tier 2 项目执行 | `01-Research-Projects/<项目>/`、`06-Data/{processed,metadata}`、`07-Code/{python,R,stata}` | 仅 `PROJECT.md` 进图；共享底库 `_shared/`，样本、代码、账本按项目隔离 |
 | Tier 3 交付归档 | `09-Writing`、`10-Archive` | `09-Writing` 仅放**非完整项目的独立文稿**（简报/讲义/评论）；`10-Archive` 结项归档 |
 | Meta 控制面 | `Meta/` | 静态规范、协作账本、术语别名表与脚本独占机读文件（清单见 `Meta/vault-map.md`） |
 
@@ -49,7 +49,7 @@
 8. 检索根目录既有笔记时不要在 `.claude`、`.agents`、`_vendor`、`_erc-*`、`06-Data`、`07-Code` 中查找。
 
 ## 五、论文写作要求
-论文写作与精修遵循 **QJE 学术写作规范**；涉及政府行为、制度变革或政策执行时，按**新政治经济学视角**写作与审稿，细则见 `Meta/style-guide.md`，协作见 `Meta/collaboration-protocol.md`。
+遵循 **QJE 学术写作规范**与**新政治经济学视角**（`Meta/style-guide.md`、`collaboration-protocol.md`）。**顺序**：先写活大纲（改前自动备份至 `paper/versions/` 并记时）→ 数据描述与相关 → 实证转因果 → 理论模型与假说 → Wiki 文献脉络 → 主体（制度、文献、理论、实证、稳健性、≥2 条机制路径）→ 结论与展望/政策 → **最后写引言和摘要**；全程自动引用 Wiki 卡片与文献卡。
 
 ## 六、技术栈
 - **语言**：默认简体中文，专业术语保留标准英文；代码、路径与报错原文保持原样。
