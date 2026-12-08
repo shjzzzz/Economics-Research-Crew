@@ -7,7 +7,7 @@ context ("this request maps to /skill; invoke it first"). It never blocks.
 
 - Prompts that already start with "/" (explicit command) get no hint.
 - No match -> no output (conceptual questions are answered directly).
-- Routes marked "grill_first" (research question, outline, draft) also ask for a pre-writing grilling first:
+- Routes marked "grill_first" (research question, outline, draft) also suggest a short pre-writing check:
   the grill-me skill when installed, else the checklist in paper-outline section 0.
 - Fails open (exit 0, no output) on any error.
 
@@ -48,14 +48,11 @@ def hint(prompt):
         return ""
     primary, trigger, grill = hits[0]
     others = [h[0] for h in hits[1:]]
-    msg = ("[routing] 本请求匹配项目 Skill `/%s`（触发词：%s）。按项目路由规则：先调用（激活）Skill `%s`，"
-           "再按它的步骤执行；不要在主会话里自行完成该流程。" % (primary, trigger, primary))
+    msg = ("[routing] 本请求可能适合项目 Skill `/%s`（触发词：%s）。合适就先调用它；小改动或短问题直接做。" % (primary, trigger))
     if others:
         msg += "该 Skill 执行中可能还涉及：%s（按需在流程内调用，不要同时启动）。" % "、".join("/" + o for o in others)
     if grill:
-        msg += ("执行 /%s 的流程之前先做写作前拷问：本机若有 `grill-me` Skill 就先调用它，就研究者的计划一次只问一个问题、"
-                "逐项追问到双方达成共识；没有则按 `.claude/skills/paper-outline/SKILL.md` 第 0 节「写作前拷问」执行。"
-                "研究者确认拷问结论（或说“够了”）后再进入该流程。" % primary)
+        msg += ("动笔前简短复述目标，只问会改变结果的问题（可用 `grill-me` 或 `.claude/skills/paper-outline/SKILL.md` 第 0 节「写作前拷问」）；研究者要求直接做就直接做。")
         if primary == "research-question":
             msg += "S1 探索型模式下只追问，不替研究者给出研究问题或假说的答案。"
     msg += "若请求其实只是概念性短问题，可直接回答。"

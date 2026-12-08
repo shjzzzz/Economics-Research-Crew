@@ -30,20 +30,20 @@ S1 问题与 estimand → S2 文献争论与缺口 → S3 竞争机制与制度�
 质量回路：研究 Agent 提出 → `econometrics-agent` 执行 → `academic-reviewer` 只凭产物独立质疑 → 总控与研究者裁决。Fatal 问题阻断通过；代码能跑不等于可跳过 S4。
 
 ## 3. 编排层
-`/research-pipeline` 只经 `python .claude/scripts/orchestrator.py`（`init`、`status`、`next`、`artifact`、`verify`、`gate`、`fail`、`recover`、`enforce`、`log`）维护 `01-Research-Projects/<项目>/STATE.json` 与 `Meta/run-ledger.jsonl`。
-- **研究者关卡**：不得凭 AI 判断执行 `gate --decision pass`；必须带 `--note`。
-- **重试与并发**：每 Agent 每阶段最多重试 2 次，之后停止并报告；默认并发 1（S3 为 2，上限 3）。Claude Code 由 hooks 强制顺序、重试、并发与文件保护；agy/Codex 自觉遵守。
+`/research-pipeline` 只经 `python .claude/scripts/orchestrator.py` 维护 `STATE.json` 与 `Meta/run-ledger.jsonl`。阶段顺序只提醒、可跳过；关卡由研究者决定：表态后 AI 可代运行 `gate --note`，弹窗由研究者确认。每 Agent 每阶段最多重试 2 次，并发默认 1（S3 为 2，上限 3）。
 
 ## 4. 论文写作与人机协作（S8–S12）
-遵循 `Meta/collaboration-protocol.md`（A0–A3、C1–C5）与 `Meta/style-guide.md`（CLI 细节见 `/literature-review`、`/paper-draft`、`/paper-refine`、`/paper-polish`）：
-- **受约束输入**：引文用 `Meta/citation-map.json` 的 `[@key]`（含 `locator`/`claim_scope`）；数字用项目 `results-ledger.json` 的 `{{res:id}}`（`:pct` 对数点），经 `--spec` 链到 `spec-ledger.json`，经 `results verify`/`confirm` 核对；结果段带 `<!-- claim: Cn -->`；缺口写 `⟦问：…⟧`，绝不编造。
-- **文献管理**：`paper_tools.py cite import|zotero|ris|csl|bib|open|zotero-note` ↔ EndNote/Zotero（导入一律 `unverified`/中文 `manual`，`zotero-note --yes` 须研究者同意）。
-- **精修（`/paper-refine`）**：`academic-reviewer` 列已读文件，输出 `F1/M1/m1`、5 维分、分配归宿、Frame-Lock 与让步阈值（≥4/5）。改前跑 `review verify`；复审用 `--carried-*`/`--new-*`；仅当 Fatal 不增且 Major 降（或平且总分不降、无单项降 ≥2）时接受。新分析进 `Meta/review-queue.md`。
-- **润色（`/paper-polish`）**：内容定稿后才做；`polish check` 证明引文、`{{res}}`、主张、问答标记、数字与否定词未变。不得用于规避 AI 检测；AI 使用披露写入 `paper/ai-disclosure.md`。
-- **隔离与失效关卡**：每个 Skill/Agent 声明 `data_access_level`（`raw`/`redacted`/`verified_only`）；`Meta/mechanism-library.md` 只提供可检验假说而非证据；S6/S12 须通过 7 类 AI 失效关卡。
+**规则从简，由 agent 判断。** 只守以下底线，其余（结构、写法、步骤、检查次数）按任务取舍；规则冲突或照做会让论文变差时，按目的判断并告诉研究者。
+1. **引文规范与正确最优先**：不虚构，不删文献、作者、年份和括号。
+2. **数字真实同源**：登记模式写 `[@key]`、`{{res:id}}`、`<!-- claim: Cn -->`；直接改稿用结果表与作者—年份，但每个数字有出处。缺口写 `⟦问：…⟧`。
+3. **措辞不超过证据**：不显著与不利结果照实写；结果变了，结论跟着变。
+4. **正面陈述**：局限只在结尾写一次；命题与假说的关键推导在正文，求导过程在附录。
+5. **数据与隐私**：原始数据只读，受限数据不外传；不以规避 AI 检测为目的，AI 使用如实披露。
+
+协作分工见 `Meta/collaboration-protocol.md`，写法见 `Meta/style-guide.md`；`Meta/mechanism-library.md` 只提供假说，不是证据。
 
 ## 5. 计量、税法与证据纪律
-- **计量**：区分相关、预测与因果；报告 estimand、假设、聚类层级、样本瀑布、经济量级（相对均值/标准差或弹性）与软件版本。做现代诊断：交错 DID（CS/SA/Bacon/HonestDiD）、IV（有效 F/AR/排他性/LATE）、RDD/聚束（连续性/操纵/带宽）。固定效应或前趋势不显著都不能证明因果；不得静默筛样本、缩尾或 p-hacking。
+- **计量**：区分相关、预测与因果；报告 estimand、假设、聚类层级、样本瀑布、经济量级（相对均值/标准差或弹性）与软件版本。做现代诊断：交错 DID（CS/SA/Bacon/HonestDiD）、IV（有效 F/AR/排他性/LATE）、RDD/聚束（连续性/操纵/带宽）。处理组与对照组入样条件必须一致；固定效应或前趋势不显著都不能证明因果；不得静默筛样本、缩尾或 p-hacking。**显著性判定标准默认双侧 10%**，看到结果前写入分析计划；正文仍写实际达到的 1%/5%/10% 水平。看到结果后才改标准的，原设定不改，在 `analysis-log.md` 记一条偏离。
 - **证据与税法**：区分事实、模型解释与假说；保留 DOI/URL 与页/表/式定位。中国税法须注明发文机关、文号、发布/生效日期、修订/废止状态、适用范围与冲突适用顺序（见 `tax-policy-agent`）。
 
 - **上下文纪律**：`Meta/results-ledger.json`、`citation-map.json` 等大台账不整份读取，用 `paper_tools.py results|cite|spec` 子命令查询；`Meta/style-guide.md` 按其顶部「读取范围」只读相关章节；子代理只传路径、只回摘要，不回传全文。

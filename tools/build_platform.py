@@ -41,6 +41,7 @@ TOOL_MAP = {
 
 TEXT_REWRITES = [
     (".claude/scripts/", ".agents/scripts/"),
+    (".claude/skills/", ".agents/skills/"),
 ]
 
 RULES_REWRITES = [

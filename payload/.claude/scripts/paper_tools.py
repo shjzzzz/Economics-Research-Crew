@@ -67,6 +67,12 @@ cite keys that exist in a verified citation table, and every number must trace t
   polish check --before A.md --after B.md     a language pass must leave citation keys, {{res}} placeholders,
                                               claim tags, question markers, every number and every negation unchanged;
                                               fewer hedges or more boosters ("证明", "clearly") is a warning
+  data status [FILE...]                       is there an archived diagnosis of this exact raw file? (exit 1: something to do)
+  data record FILE... --report R.md --scope S archive it (report under 06-Data/metadata/, keyed by the file's SHA256)
+  format check DRAFT.md...                    errors: prose set as a heading, stars in prose, significance in brackets,
+                                              numbered citations, broken footnotes, footnote mark at line start,
+                                              brackets in headings, non-canonical significance legend in notes,
+                                              → or 本节/第X节 in prose, merged reference entries; warning: p values
   package check DIR [--fix]                   replication package: README sections (data availability, software,
                                               instructions, tables/figures), master script, absolute paths, hidden
                                               characters, Office author metadata, ledger scripts outside the package
@@ -109,7 +115,9 @@ KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_:\-]*$")
 ID_RE = re.compile(r"^[A-Za-z0-9_.\-:]+$")  # results-ledger and spec-ledger ids
 CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
 CITE_KEY = re.compile(r"@([A-Za-z][A-Za-z0-9_:\-]*)")
-PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|sig))?\}\}")
+STARS_RE = re.compile(r"\s*(\*{1,3})\s*$")  # significance stars at the end of a registered value
+SIG_TEXT = {1: "在1%水平上显著", 5: "在5%水平上显著", 10: "在10%水平上显著", 0: "不显著"}
 Q_RE = re.compile(r"⟦问：(.*?)⟧", re.S)
 A_RE = re.compile(r"⟦答：(.*?)⟧", re.S)
 STAT_RE = re.compile(r"(?<![\w.])(\d+\.\d+|\d+(?:\.\d+)?\s*%)")
@@ -1014,9 +1022,46 @@ def rmap(vault, project=None, files=None, for_write=False):
 
 def to_float(s):
     try:
-        return float(str(s).replace(",", "").replace("%", "").strip())
+        return float(STARS_RE.sub("", str(s)).replace(",", "").replace("%", "").strip())
     except ValueError:
         return None
+
+
+def num_of(e):
+    """Numeric value of a ledger entry (also for starred values registered before to_float dropped the stars)."""
+    return e["numeric"] if e.get("numeric") is not None else to_float(e["value"])
+
+
+def star_level(value):
+    """1 / 5 / 10 from trailing stars (***, **, *), else None."""
+    mo = STARS_RE.search(str(value))
+    return {3: 1, 2: 5, 1: 10}[len(mo.group(1))] if mo else None
+
+
+def sig_level(e, m):
+    """1 / 5 / 10, 0 = not significant, None = cannot tell. Stars (*** 1%, ** 5%, * 10%); else no stars in a table that
+    uses stars (some cell has them, or results import --stars); else b/se."""
+    s = star_level(e["value"])
+    if s:
+        return s
+    b = num_of(e)
+    if b is None:
+        return None
+    table = e["id"].rsplit(".", 2)[0]
+    if e.get("starred") or e.get("origin") == "import" and any(star_level(x["value"]) for i, x in m["entries"].items() if i.rsplit(".", 2)[0] == table):
+        return 0
+    se = None if e.get("refreshed") else to_float(e.get("se"))  # a refreshed value no longer belongs to its old se
+    if not se or se <= 0:
+        return None
+    t = abs(b / se)
+    return 1 if t >= 2.576 else 5 if t >= 1.96 else 10 if t >= 1.645 else 0
+
+
+def is_coef(e, m):
+    """The entry is (or was) a starred coefficient, or shares a table row with one; keeps means and N out of the check."""
+    row = e["id"].rsplit(".", 1)[0]
+    return bool(star_level(e["value"]) or any(star_level(h["value"]) for h in e.get("history") or [])
+                or (e["id"].count(".") >= 2 and any(star_level(x["value"]) for i, x in m["entries"].items() if i.rsplit(".", 1)[0] == row)))
 
 
 def register(vault, m, rid, value, label="", se=None, n=None, source=None, script=None, note="", no_source_reason=None,
@@ -1163,6 +1208,8 @@ def cmd_results_import(a):
                  source=a.source or os.path.relpath(csv_path, vault), script=a.script, spec=a.spec,
                  origin="import", output=out_rel, cell={"row": row, "col": col},
                  data=data, software=a.software, seed=a.seed, project=proj, specs=specs, sha_cache=sha_cache)
+        if a.stars:
+            m["entries"][rid]["starred"] = True
         count += 1
     save(path, m)
     orc.ledger_append(vault, "result_import", prefix=a.prefix, count=count, project=proj)
@@ -1177,7 +1224,13 @@ def render_text(text, m):
         if e is None:
             missing.append(mo.group(1))
             return mo.group(0)
-        val, fmt, num = e["value"], mo.group(2), e.get("numeric")
+        val, fmt, num = e["value"], mo.group(2), num_of(e)
+        if fmt == "sig":
+            lv = sig_level(e, m)
+            if lv is None:
+                missing.append(mo.group(1) + ":sig")
+                return mo.group(0)
+            return SIG_TEXT[lv]
         if fmt and num is not None:
             if fmt.startswith("pct"):
                 val = ("%." + (fmt[3:] or "1") + "f") % ((math.exp(num) - 1) * 100)
@@ -1194,7 +1247,7 @@ def cmd_results_render(a):
     _, m = rmap(vault, project=getattr(a, "project", None), files=[a.draft])
     out, missing = render_text(read_text(a.draft), m)
     if missing:
-        sys.exit("以下 id 不在结果登记簿中，未渲染：" + ", ".join(sorted(set(missing))))
+        sys.exit("以下 id 不在结果登记簿中（:sig 为无法判定显著性），未渲染：" + ", ".join(sorted(set(missing))))
     name = os.path.basename(a.draft)
     name = re.sub(r"\.md$", ".rendered.md", name, flags=re.I) if name.lower().endswith(".md") else name + ".rendered"
     # default output is an intermediate: _erc-tmp/ (deletable; never beside the draft in a core directory)
@@ -1210,6 +1263,7 @@ def bare_stats(text):
     t = PLACEHOLDER.sub(" ", t)
     t = CITE_GROUP.sub(" ", t)
     t = re.sub(r"https?://\S+|\b(?:19|20)\d{2}\b", " ", t)
+    t = re.sub(r"(?<![\d.])(?:(?:10|5|1)\s*%\s*(?:[、，,和及或]\s*)*)+(?=的?(?:统计|显著性)*水平)", " ", t)  # significance levels
     hits = []
     for i, line in enumerate(t.split("\n"), 1):
         s = line.lstrip()
@@ -1234,7 +1288,7 @@ def log_point_slips(text, m):
         pcts = PCT_RE.findall(PLACEHOLDER.sub(" ", para))
         for mo in PLACEHOLDER.finditer(para):
             e = m["entries"].get(mo.group(1))
-            b = e.get("numeric") if e else None
+            b = num_of(e) if e else None
             if b is None or abs(b) > 3 or (mo.group(2) or "").startswith("pct") or abs(math.exp(b) - 1 - b) * 100 < 0.5:
                 continue
             for s in pcts:
@@ -1243,6 +1297,39 @@ def log_point_slips(text, m):
                     out.append("{{res:%s}} = %s 被写成 %s%%；若因变量取对数，百分比变化应为 (e^b−1)×100 = %.1f%%，可用 {{res:%s:pct}}" % (
                         mo.group(1), e["value"], s, (math.exp(b) - 1) * 100, mo.group(1)))
     return out
+
+
+SIG_CLAIM_RE = re.compile(r"(?<![\d.])(10|5|1)\s*[%％]\s*的?(?:统计|显著性)*水平(?:(?!不|未)[^。；，,]){0,6}显著")
+NOTE_RE = re.compile(r"\s*(?:\*|_)*(?:注|资料来源|数据来源|Notes?)\s*[:：]", re.I)
+
+
+def significance_slips(text, m):
+    """(errors, warnings): hand-written significance wording against the ledger, sentence by sentence (prose only)."""
+    errs, warns = [], []
+    for no, para in prose_paragraphs(text):
+        if NOTE_RE.match(para):
+            continue
+        for s in re.split(r"[。；！？]", para):
+            phs = [(mo, m["entries"].get(mo.group(1))) for mo in PLACEHOLDER.finditer(s)]
+            for mo, e in phs:
+                if e is not None and mo.group(2) is None and star_level(e["value"]):
+                    errs.append("第 %d 行起的段落：正文的 {{res:%s}} 会带出星号，改写成 {{res:%s:3}} 并用 {{res:%s:sig}} 写显著性" % ((no,) + (mo.group(1),) * 3))
+            ents = [e for mo, e in phs if e is not None and mo.group(2) != "sig" and is_coef(e, m)]
+            if not ents:
+                continue
+            real = {sig_level(e, m) for e in ents}
+            claims = {int(c.group(1)) for c in SIG_CLAIM_RE.finditer(s) if not re.search(r"(?:未|没有|不)[^，,]{0,6}$", s[:c.start()])}
+            ids = "、".join("%s=%s" % (e["id"], e["value"]) for e in ents)
+            if claims and "至少" not in s:
+                if claims - real:  # the level may belong to something without its own placeholder: then only warn
+                    other = None in real or re.search(r"差异|第一阶段|一阶段|\[[^\]]*@", s)
+                    (warns if other else errs).append("第 %d 行起的段落写“在%s水平上显著”，与登记值不符（%s）；改用 {{res:id:sig}} 或改正措辞" % (
+                        no, "、".join("%d%%" % c for c in sorted(claims - real)), ids))
+                elif real - claims - {0, None}:
+                    warns.append("第 %d 行起的段落：句中系数的显著性水平不止手写的那一个，请核对（%s）" % (no, ids))
+            elif "不显著" in s and all(star_level(e["value"]) for e in ents):
+                warns.append("第 %d 行起的段落写“不显著”，但句中系数都带星号，请核对（%s）" % (no, ids))
+    return errs, warns
 
 
 def results_problems(vault, files, project=None):
@@ -1256,13 +1343,19 @@ def results_problems(vault, files, project=None):
                 warns.append("%s：%s 的登记值已过期（%s），须在稿件中改正" % (rel, mo.group(1), e["stale"].get("reason", "")))
             if e is None:
                 errors.append("%s：{{res:%s}} 不在结果登记簿中" % (rel, mo.group(1)))
-            elif e.get("source"):
+                continue
+            if mo.group(2) == "sig" and sig_level(e, m) is None:
+                errors.append("%s：{{res:%s:sig}} 无法判定显著性；整表都不显著时用 results import --stars 重新登记；手填的系数用 results register --se --replace 补标准误" % (rel, mo.group(1)))
+            if e.get("source"):
                 sp = os.path.join(vault, e["source"])
                 if sp not in sha_cache:
                     sha_cache[sp] = sha256(sp) if os.path.isfile(sp) else None
                 if sha_cache[sp] != e.get("source_sha256"):
                     warns.append("%s：%s 的来源文件 %s 已变化或缺失，登记值可能过期" % (rel, mo.group(1), e["source"]))
         warns += [rel + "：" + w for w in log_point_slips(text, m)]
+        sig_e, sig_w = significance_slips(text, m)
+        errors += [rel + "：" + x for x in sig_e]
+        warns += [rel + "：" + x for x in sig_w]
         bs = bare_stats(text)
         tb = [h for h in bs if h[2]]
         if tb:
@@ -1379,7 +1472,10 @@ def cmd_results_refresh(a):
                 touch_source(e)
             return
         e.setdefault("history", []).append({"value": e["value"], "replaced": stamp})
-        rep["updated"].append({"id": i, "old": e["value"], "new": new})
+        o, n = to_float(e["value"]), to_float(new)
+        flags = (["符号反转"] if o is not None and n is not None and o * n < 0 else []) + (
+            ["显著性变化"] if star_level(e["value"]) != star_level(new) else [])
+        rep["updated"].append({"id": i, "old": e["value"], "new": new, "flags": flags})
         e["value"], e["numeric"], e["refreshed"] = new, to_float(new), stamp
         e.pop("repro", None)
         e.pop("confirmed", None)
@@ -1415,7 +1511,7 @@ def cmd_results_refresh(a):
             n = {"id": rid, "value": val, "numeric": to_float(val), "label": "%s / %s / %s" % (prefix, row, col),
                  "se": None, "n": None, "note": "", "registered": stamp, "origin": "import", "output": out,
                  "cell": {"row": row, "col": col}}
-            for k in ("spec", "source", "no_source_reason", "script", "software", "seed"):
+            for k in ("spec", "source", "no_source_reason", "script", "software", "seed", "starred"):
                 if k in sib:
                     n[k] = sib[k]
             n["data"] = [dict(d) for d in sib.get("data") or []]
@@ -1438,6 +1534,8 @@ def cmd_results_refresh(a):
     dirs = {os.path.dirname(os.path.join(vault, e["output"])) for i, e in ents.items() if e.get("output") and sel(i)}
     dirs |= {in_vault(vault, d) for d in a.outputs or []}
     cites, texts = draft_scan(vault, project=proj)
+    for u in rep["updated"]:
+        u["cited_in"] = [c for c in cites.get(u["id"], []) if "/versions/" not in c]
     for i, reason in sorted(stale.items()):
         if cites.get(i):
             since = (ents[i].get("stale") or {}).get("since", stamp)
@@ -1502,7 +1600,8 @@ def cmd_results_refresh(a):
             tag, len(rep["updated"]), len(rep["added"]), rep["unchanged"], len(rep["stale_deleted"]),
             len(rep["stale_kept"]), len(rep["files_moved"])))
         for u in rep["updated"]:
-            print("更新  %s  %s -> %s" % (u["id"], u["old"], u["new"]))
+            print("更新  %s  %s -> %s%s%s" % (u["id"], u["old"], u["new"], "".join("【%s】" % f for f in u["flags"]),
+                  "；核对正文解释：" + ", ".join(u["cited_in"]) if u["cited_in"] else ""))
         for i in rep["added"]:
             print("新增  %s" % i)
         for i in rep["stale_deleted"]:
@@ -1562,7 +1661,7 @@ def compare_values(old, new, rtol, atol):
     if str(old).strip() == str(new).strip():
         return "reproduced"
     a, b = to_float(old), to_float(new)
-    if a is None or b is None:
+    if a is None or b is None or star_level(old) != star_level(new):
         return "different"
     if a == b:
         return "reproduced"
@@ -1784,7 +1883,7 @@ def spec_summary(vault, project=None):
 
     def sig_share(rows):
         ps = [s["p"] for s in rows if isinstance(s.get("p"), (int, float))]
-        return (round(sum(p < 0.05 for p in ps) / len(ps), 3), len(ps)) if ps else (None, 0)
+        return (round(sum(p < 0.10 for p in ps) / len(ps), 3), len(ps)) if ps else (None, 0)
     share_all, n_all = sig_share(specs.values())
     share_rep, n_rep = sig_share(reported)
     rep = {"logged": len(specs), "reported": len(reported), "unreported": len(specs) - len(reported),
@@ -1797,7 +1896,7 @@ def spec_summary(vault, project=None):
         warns.append("报告了 %d 个非预设规格（%s）：正文须标为探索性分析" % (
             len(rep["reported_unplanned"]), ", ".join(rep["reported_unplanned"][:5])))
     if n_all >= 5 and n_rep and share_rep - share_all >= 0.3:
-        warns.append("选择性报告信号：已报告规格中 p<0.05 占 %.0f%%，全部规格中只占 %.0f%%（共 %d 个）" % (
+        warns.append("选择性报告信号：已报告规格中 p<0.10 占 %.0f%%，全部规格中只占 %.0f%%（共 %d 个）" % (
             100 * share_rep, 100 * share_all, n_all))
     if rep["dangling_results"]:
         warns.append("结果登记簿中 %d 个数值指向不存在的规格：%s" % (
@@ -1812,7 +1911,7 @@ def cmd_spec_summary(a):
         return
     print("规格账本：共试 %d 个，报告 %d 个，未报告 %d 个；按用途 %s" % (
         rep["logged"], rep["reported"], rep["unreported"], rep["by_purpose"] or "{}"))
-    print("p<0.05 占比：全部 %s，已报告 %s" % (rep["sig_share_all"], rep["sig_share_reported"]))
+    print("p<0.10 占比：全部 %s，已报告 %s" % (rep["sig_share_all"], rep["sig_share_reported"]))
     print_findings([], warns)
 
 
@@ -2159,9 +2258,6 @@ def scan_text(text, cfg, rules):
                 if need and (CITE_EVIDENCE_RE if need == "cite" else EVIDENCE_RE).search(s):
                     continue
                 hits.append((line_no, r.get("category", r["id"]), m.group(0), r.get("hint", "")))
-            keys = sum(len(CITE_KEY.findall(g)) for g in CITE_GROUP.findall(s))
-            if keys >= cfg.get("cite_dump_threshold", 4):
-                hits.append((line_no, "文献堆砌", "%d 个引用" % keys, "只留最相关的 1–2 篇并说明相关在哪里"))
             clean_s = CITE_GROUP.sub("", PLACEHOLDER.sub("0", s)).strip()
             n = len(clean_s) if zh else len(clean_s.split())
             if n > (max_zh if zh else max_en):
@@ -2180,6 +2276,9 @@ def cmd_polish_scan(a):
             print("%s:%d [%s] 「%s」 %s" % (rel, line_no, cat, matched, hint))
             by_cat[cat] += 1
         total += len(hits)
+        dense = [(no, n) for no, n in Counter(h[0] for h in hits).most_common(3) if n >= 3]
+        for no, n in dense:
+            print("%s:%d 命中最密段落：%d 处" % (rel, no, n))
     print("命中 %d 处（%s）。仅作提示：先判断是否真是套话或夸大，再改；数字、引文、占位符与标记一律不改。" % (
         total, "、".join("%s %d" % kv for kv in sorted(by_cat.items())) or "无"))
     sys.exit(1 if (a.strict and total) else 0)
@@ -2207,6 +2306,43 @@ def multiset_diff(before, after):
     return sorted((b - c).elements()), sorted((c - b).elements())
 
 
+YEAR_PAT = r"(?:19|20)\d{2}[a-z]?"
+AY_NARR_RE = re.compile(r"([A-Za-z一-鿿'’.&、\- ]{2,40})\(\s*(%s(?:\s*[,、]\s*%s)*)\s*\)" % (YEAR_PAT, YEAR_PAT))
+AY_PART_RE = re.compile(r"^\s*(?:(?:参见|见|如|see|e\.g\.)[,\s]*)?([A-Za-z一-鿿'’.&、,\- ]{2,60}?)[,\s]+(%s(?:\s*[,、]\s*%s)*)(?:\s*[,:].*)?$" % (YEAR_PAT, YEAR_PAT))
+
+
+def author_year_cites(text):
+    """[(shown, year, name tokens)] of author-year citations, narrative 'A和B（1998）' or bracketed '（A等，2026；B，2020）'."""
+    t = text.translate(str.maketrans("（）；，：　", "();,: "))
+    raw = [(m.group(1)[-24:], m.group(2)) for m in AY_NARR_RE.finditer(t)]
+    for g in re.findall(r"\(([^()]*)\)", t):
+        raw += [(m.group(1), m.group(2)) for m in map(AY_PART_RE.match, g.split(";")) if m]
+    out = []
+    for who, years in raw:
+        names = {w.lower() for w in re.findall(r"[A-Z][A-Za-z'’\-]+", who)}
+        if not names:
+            for run in re.findall(r"[一-鿿]+", re.sub(r"[等和与及]", " ", who)):
+                names |= {run[i:i + 2] for i in range(len(run) - 1)}
+        out += [("%s（%s）" % (who.strip()[-16:], y), y, names) for y in re.findall(YEAR_PAT, years) if names]
+    return out
+
+
+def lost_citations(before, after):
+    """Author-year citations of 'before' with no counterpart (same year, shared name) in 'after'; moving them is fine."""
+    pool, gone = author_year_cites(after), []
+    for shown, y, names in sorted(author_year_cites(before), key=lambda c: -len(c[2])):
+        k = max((i for i, c in enumerate(pool) if c[1] == y and c[2] & names), key=lambda i: len(pool[i][2] & names), default=None)
+        if k is None:
+            gone.append(shown)
+        else:
+            pool.pop(k)
+    return gone
+
+
+def watch_hits(text, rules):
+    return Counter(m.group(0) for _, para in prose_paragraphs(text) for r in rules if r.get("watch") for m in r["_re"].finditer(para))
+
+
 def cmd_polish_check(a):
     sb, sa = polish_signature(read_text(a.before)), polish_signature(read_text(a.after))
     errors, warns = [], []
@@ -2214,6 +2350,17 @@ def cmd_polish_check(a):
         gone, new = multiset_diff(sb[k], sa[k])
         if gone or new:
             errors.append("%s 有变化：减少 %s；新增 %s" % (k, gone[:8] or "无", new[:8] or "无"))
+    tb, ta = read_text(a.before), read_text(a.after)
+    gone = lost_citations(tb, ta)
+    if gone:
+        errors.append("作者—年份引文丢失（作者和年份不得删除，也不得改成编号）：%s" % "；".join(gone[:8]))
+    try:
+        rules = load_tells(vault_of(a))[1]
+    except SystemExit:  # no vault or no ai-tells.json: skip the wording comparison
+        rules = []
+    new = watch_hits(ta, rules) - watch_hits(tb, rules)
+    if new:
+        warns.append("改后新增口语夸张或工作记录语：%s；改用中性动词加数字" % "、".join(sorted(new)))
     if sa["限定语"] < sb["限定语"] or sa["强断言"] > sb["强断言"]:
         warns.append("语气变强：限定语 %d → %d，强断言 %d → %d；逐处确认措辞仍在证据允许范围内" % (
             sb["限定语"], sa["限定语"], sb["强断言"], sa["强断言"]))
@@ -2222,6 +2369,128 @@ def cmd_polish_check(a):
     print_findings(errors, warns)
     if not errors:
         print("通过：引文键、{{res}} 占位符、主张标注、问答标记、正文数字与否定词与润色前完全一致。")
+    sys.exit(1 if errors else 0)
+
+
+# ------------------------------------------------------------------ manuscript layout: headings, brackets, stars, sections
+ATX_RE = re.compile(r" {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?(?:\s*\{[#.][^}]*\})?\s*$")
+HEAD_NUM_RE = re.compile(r"^(?:[（(]?[一二三四五六七八九十\d.]+[)）、.]?\s*)")
+BRACKET_RE = re.compile(r"[（(]([^（）()]*)[）)]")
+NUMCITE_RE = re.compile(r"(?<![\]^间值围∈=])\[([1-9]\d{0,2}(?:\s*[–—\-~,，、]\s*[1-9]\d{0,2})*)\](?![(\[:])")
+REF_HEAD_RE = re.compile(r"参考文献|references?$|bibliography$", re.I)
+PVAL_RE = re.compile(r"(?<![A-Za-z])[pP]\s*(?:值)?\s*(?:[<＜=＝≤>＞]\s*0?\.\d|值\s*(?:为|是|小于|大于))")
+BRACKET_SIG_RE = re.compile(r"显著|标准误|(?<![A-Za-z])[ptPT]\s*(?:值|统计量|[=＝<＜])")
+PROSE_STAR_RE = re.compile(r"\d(?:\\?\*){1,3}(?![\w*(])")
+FOOT_RE = re.compile(r"^ {0,3}\[\^([^\]\s]+)\]:|\[\^([^\]\s]+)\]", re.M)
+HEAD_BRACKET_RE = re.compile(r"[（）()【】〔〕]")
+FOOT_START_RE = re.compile(r"(?:[-*+]\s+|\d+[.)]\s+)?\[\^[^\]\s]+\](?!:)")
+SECTION_WORD_RE = re.compile(r"(?<![章》])(?:本|该|这一|上一?|下一?|前一|第[一二三四五六七八九十\d]+)节(?![约点日庆气奏能制省俭流余选拍目课支外])")
+SIG_NOTE = "***、**、*分别表示1%、5%、10%的显著性水平。"
+REF_TYPE_RE = re.compile(r"\[(?:J|M|C|D|N|R|P|S|Z|EB)(?:/OL)?\]")
+REF_NUM_RE = re.compile(r"(?:^|\s)\[\d{1,3}\]\s")
+
+
+def footnote_problems(text):
+    """(errors, warnings): undefined, duplicate or non-continuous [^n] notes (numbered 1..n across the whole paper)."""
+    refs, defs = [], []
+    for mo in FOOT_RE.finditer(text):
+        (defs if mo.group(1) else refs).append(mo.group(1) or mo.group(2))
+    order, dup = list(dict.fromkeys(refs)), sorted(k for k, n in Counter(defs).items() if n > 1)
+    errs = ["脚注 [^%s] 重复定义；全文连续编号，不按章重新起编" % k for k in dup]
+    errs += ["脚注 [^%s] 没有注文" % k for k in order if k not in defs]
+    nums = [int(k) for k in order if k.isdigit()]
+    ok = nums == list(range(1, len(nums) + 1))
+    return errs, [] if ok else ["脚注编号未按出现顺序从 1 连续：%s" % "、".join(map(str, nums[:12]))]
+
+
+
+
+def format_problems(vault, files):
+    """(errors, warnings). Errors: prose set as a heading, stars in prose, significance in brackets, numbered citations, broken footnotes,
+    footnote mark at line start, brackets in headings, non-canonical significance legend in table notes, → or 本节/第X节 in prose,
+    merged reference entries.
+    Warnings: p values. Style and structure are left to the writer."""
+    errors, warns = [], []
+    blank = lambda mo: "\n" * mo.group(0).count("\n")
+    for f in files:
+        rel = relpath(f, vault)
+        src = read_text(f).replace("\r\n", "\n")
+        t = _strip_frontmatter(src)
+        numeric = bool(re.match(r"---\n(?:(?!---).*\n)*?citation_style:\s*numeric", src))  # the journal wants [1]: do not check
+        in_refs, ref_sec, numcites = numeric, False, []
+        for rx in (r"\x60{3}.*?\x60{3}", r"^~{3,}.*?^~{3,}", r"<!--.*?-->", r"\$\$.*?\$\$"):
+            t = re.sub(rx, blank, t, flags=re.S | re.M)
+        heads, stats, prev = [], [], ""
+        fe, fw = footnote_problems(t)
+        errors += [rel + "：" + x for x in fe]
+        warns += [rel + "：" + x for x in fw]
+        lines = t.split("\n")
+        for no, line in enumerate(lines, 1):
+            s, before, prev = line.strip(), prev, line.strip()
+            h = ATX_RE.match(line)
+            if h:
+                body = h.group(2).strip()
+                core = HEAD_NUM_RE.sub("", body)
+                why = ("含句末标点" if re.search(r"[。；！]|[，,：:]$", body) else "含结果占位符或引文" if "{{res:" in body or "[@" in body else "")
+                if why:
+                    errors.append("%s:%d 正文疑似误排为标题（%s）：%s" % (rel, no, why, body[:30]))
+                elif HEAD_BRACKET_RE.search(re.sub(r"\$[^$]+\$", " ", core)):
+                    errors.append("%s:%d 小标题不用括号；需要补充说明时改用破折号“——”：%s" % (rel, no, body[:30]))
+                elif heads and is_zh(core) and len(core) > 40:
+                    warns.append("%s:%d 标题超过 40 字，请确认不是正文：%s" % (rel, no, body[:30]))
+                heads.append((len(h.group(1)), body))
+                ref_sec = bool(REF_HEAD_RE.match(core.strip()))
+                in_refs = numeric or ref_sec
+                continue
+            if re.fullmatch(r"-+|=+", s) and before and not re.match(r"[#|>!]|[-*+]\s|\d+[.)]\s|[-=*_]+$", before) and "|" not in before:
+                errors.append("%s:%d 上一行正文会被当成标题（紧跟 %s）；分隔线前空一行：%s" % (rel, no, s[:3], before[:30]))
+            if ref_sec and s:
+                if before and not re.match(r"[#|]|[-*+]\s|\d+[.)]\s", s) and not re.match(r"#|[-=*_]+$", before) and not re.search(r" {2}$|\\$", lines[no - 2]):
+                    if re.search(r"[.。]$", before) or re.match(r"\[\d{1,3}\]", s):
+                        errors.append("%s:%d 参考文献每条单独成段：这一行会与上一行合并成一段；条目之间空一行或写成列表项：%s" % (rel, no, s[:30]))
+                n = max(len(REF_TYPE_RE.findall(s)), len(REF_NUM_RE.findall(s)))
+                if n > 1:
+                    errors.append("%s:%d 一行含 %d 条参考文献；每条单独成段：%s" % (rel, no, n, s[:30]))
+            if NOTE_RE.match(s):
+                rest = re.sub(r"\s+", "", s).replace("\\*", "*").replace(SIG_NOTE, "").replace(SIG_NOTE[:-1], "")
+                if re.search(r"显著|significan|(?<![A-Za-z])p[<＜≤]", rest, re.I):
+                    errors.append("%s:%d 表注的显著性说明统一写成“%s”，不论表中出现几种星号：%s" % (rel, no, SIG_NOTE, s[:30]))
+            if not s or s.startswith(("|", ">", "!")) or NOTE_RE.match(s):
+                continue
+            if re.fullmatch(r"\*\*[^*]+\*\*", s) and re.search(r"[。；！]", s):
+                warns.append("%s:%d 整行加粗的正文像标题：%s" % (rel, no, s[2:32]))
+            p = re.sub(r"\$[^$]+\$", " ", CITE_GROUP.sub(" ", PLACEHOLDER.sub("0", line)))
+            if not in_refs:
+                numcites += [(no, m.group(0)) for m in NUMCITE_RE.finditer(re.sub(r"\x60[^\x60]*\x60", " ", p))]
+            if not ref_sec:
+                pc = re.sub(r"\x60[^\x60]*\x60", " ", p)
+                if FOOT_START_RE.match(s):
+                    errors.append("%s:%d 脚注标记不放在句首；移到所注词语或句末标点之后：%s" % (rel, no, s[:20]))
+                if "→" in pc:
+                    errors.append("%s:%d 正文不用“→”，改成“导致”“进而”“传导至”等文字表述（表格内不改）" % (rel, no))
+                secs = [m.group(0) for m in SECTION_WORD_RE.finditer(pc)]
+                if secs:
+                    errors.append("%s:%d 不用“%s”指代章节，改成“本部分”“上一部分”“下一部分”“第X部分”" % (rel, no, "、".join(dict.fromkeys(secs))))
+            for b in BRACKET_RE.findall(p):
+                if BRACKET_SIG_RE.search(b):
+                    errors.append("%s:%d 正文不用括号写显著性或统计量，改成“在X%%水平上显著”：（%s）" % (rel, no, b[:20]))
+            p = re.sub(r"\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*", lambda mo: mo.group(1) or mo.group(2), p)
+            if PROSE_STAR_RE.search(p):
+                errors.append("%s:%d 正文出现显著性星号；星号只留在回归表格，正文写“在X%%水平上显著”" % (rel, no))
+            if PVAL_RE.search(p):
+                stats.append(no)
+        if numcites:
+            errors.append("%s:%d 正文用编号引文 %s（共 %d 处），作者和年份丢失；改成“Deaton和Paxson（1998）”“（陈卫等，2026）”或 [@key]；期刊要求编号制时在 frontmatter 写 citation_style: numeric" % (
+                rel, numcites[0][0], numcites[0][1], len(numcites)))
+        if stats:
+            warns.append("%s：正文第 %s 行出现 p 值；只留在表格里，正文写“在1%%/5%%/10%%水平上显著”" % (rel, "、".join(map(str, stats[:5]))))
+    return errors, warns
+
+
+def cmd_format_check(a):
+    errors, warns = format_problems(vault_of(a), a.files)
+    print_findings(errors, warns)
+    print("排版检查：错误 %d，警告 %d。" % (len(errors), len(warns)))
     sys.exit(1 if errors else 0)
 
 
@@ -2327,7 +2596,7 @@ def cmd_package_check(a):
     sys.exit(1 if errors else 0)
 
 
-STAGE_CHECKS = ("researcher_prior", "citations_resolved", "citations_verified", "results_linked", "claims_aligned", "no_open_questions",
+STAGE_CHECKS = ("researcher_prior", "format_clean", "citations_resolved", "citations_verified", "results_linked", "claims_aligned", "no_open_questions",
                 "specs_logged", "package_ready", "results_reproduced")
 PRIOR_FIELDS = ("预期方向", "预期量级区间", "最可能推翻预测的证据")
 
@@ -2370,6 +2639,8 @@ def stage_check(vault, name, files, project=None):
         return cite_problems(vault, md, strict=True)[0]
     if name == "results_linked":
         return results_problems(vault, md, project=project)[0]
+    if name == "format_clean":
+        return format_problems(vault, md)[0]
     if name == "results_reproduced":
         return repro_problems(vault, md, project=project)[0]
     if name == "claims_aligned":
@@ -2671,6 +2942,67 @@ def cmd_layout_check(a):
         sys.exit(1)
 
 
+# ------------------------------------------------------------------ archived diagnostics of raw data (do once, reuse)
+DIAG_REL = os.path.join("06-Data", "metadata", "data-diagnostics.json")
+
+
+def data_key(vault, p):
+    ap = os.path.abspath(in_vault(vault, p))
+    return ap, relpath(ap, vault) if orc.inside(ap, vault) else ap.replace("\\", "/")
+
+
+def diag_state(vault, ap, e):
+    """fresh | changed | none: is the archived diagnosis still about this file? (size+mtime first, SHA256 only if they moved)"""
+    if not e or not os.path.isfile(os.path.join(vault, e["report"])):
+        return "none"
+    if not os.path.isfile(ap):
+        return "changed"
+    st = os.stat(ap)
+    if st.st_size != e["size"]:
+        return "changed"
+    return "fresh" if st.st_mtime_ns == e["mtime_ns"] or sha256(ap) == e["sha256"] else "changed"
+
+
+def cmd_data_status(a):
+    vault = vault_of(a)
+    ents = load(os.path.join(vault, DIAG_REL), {"entries": {}})["entries"]
+    todo = 0
+    for p in a.files or sorted(ents):
+        ap, key = data_key(vault, p)
+        e = ents.get(key)
+        st = diag_state(vault, ap, e)
+        todo += st != "fresh"
+        if st == "fresh":
+            print("已诊断  %s  %s  范围：%s  报告：%s（直接读报告，不重做）" % (key, e["diagnosed"][:10], e["scope"], e["report"]))
+        elif st == "changed":
+            print("已变化  %s  文件与 %s 的诊断不符或已缺失；重新诊断后再 data record（旧报告 %s）" % (key, e["diagnosed"][:10], e["report"]))
+        else:
+            print("未诊断  %s" % key)
+    print("需要诊断 %d 个。" % todo)
+    sys.exit(1 if todo else 0)
+
+
+def cmd_data_record(a):
+    vault = vault_of(a)
+    rp = os.path.abspath(in_vault(vault, a.report))
+    if not orc.inside(rp, os.path.join(vault, "06-Data", "metadata")) or not os.path.isfile(rp) or not read_text(rp).strip():
+        sys.exit("诊断报告须是 06-Data/metadata/ 下已写好的文件：%s" % a.report)
+    if not a.scope.strip():
+        sys.exit("--scope 写明查了什么，例如：主键、重复、缺失、异常值、覆盖期")
+    path = os.path.join(vault, DIAG_REL)
+    m = load(path, {"version": 1, "entries": {}})
+    for p in a.files:
+        ap, key = data_key(vault, p)
+        if not os.path.isfile(ap):
+            sys.exit("找不到数据文件：%s" % p)
+        st = os.stat(ap)
+        m["entries"][key] = {"sha256": sha256(ap), "size": st.st_size, "mtime_ns": st.st_mtime_ns,
+                             "report": relpath(rp, vault), "scope": a.scope.strip(), "diagnosed": now()}
+        print("已存档  %s -> %s" % (key, relpath(rp, vault)))
+    save(path, m)
+    orc.ledger_append(vault, "data_diagnosed", n=len(a.files), report=relpath(rp, vault))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -2734,6 +3066,7 @@ def main(argv=None):
     p.add_argument("--data", action="append"); p.add_argument("--software"); p.add_argument("--seed")
     p.set_defaults(f=cmd_results_register)
     p = r.add_parser("import"); p.add_argument("csv"); p.add_argument("--prefix", required=True)
+    p.add_argument("--stars", action="store_true", help="表中系数用星号标显著性（*** 1%%、** 5%%、* 10%%）：没有星号即不显著")
     p.add_argument("--source"); p.add_argument("--script"); p.add_argument("--spec")
     p.add_argument("--data", action="append"); p.add_argument("--software"); p.add_argument("--seed")
     p.set_defaults(f=cmd_results_import)
@@ -2796,6 +3129,12 @@ def main(argv=None):
     ly = top.add_parser("layout").add_subparsers(dest="cmd", required=True)
     p = ly.add_parser("check"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_layout_check)
+    da = top.add_parser("data").add_subparsers(dest="cmd", required=True)
+    p = da.add_parser("status"); p.add_argument("files", nargs="*"); p.set_defaults(f=cmd_data_status)
+    p = da.add_parser("record"); p.add_argument("files", nargs="+"); p.add_argument("--report", required=True)
+    p.add_argument("--scope", required=True); p.set_defaults(f=cmd_data_record)
+    fm = top.add_parser("format").add_subparsers(dest="cmd", required=True)
+    p = fm.add_parser("check"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_format_check)
     p = top.add_parser("questions"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_questions)
     p = top.add_parser("report"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_report)
     a = ap.parse_args(argv)

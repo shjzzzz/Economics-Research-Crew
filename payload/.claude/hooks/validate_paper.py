@@ -16,7 +16,7 @@ import sys
 CODE_FENCE = re.compile(r"```.*?```", re.S)
 CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
 CITE_KEY = re.compile(r"@([A-Za-z][A-Za-z0-9_:\-]*)")
-PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|sig))?\}\}")
 
 
 def find_vault(start):

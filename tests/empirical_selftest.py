@@ -44,7 +44,7 @@ rc, out = run("spec", "log", "--id", "d.s1", "--purpose", "baseline", "--planned
               "--script", proj + "/replication/code/03_main.do")
 chk(rc == 0, "spec log baseline")
 for i in range(2, 7):
-    run("spec", "log", "--id", "d.s%d" % i, "--purpose", "exploration", "--p", "0.02" if i == 2 else "0.5")
+    run("spec", "log", "--id", "d.s%d" % i, "--purpose", "exploration", "--p", {2: "0.02", 3: "0.08"}.get(i, "0.5"))
 rc, out = run("results", "register", "--id", "t2.b", "--value", "0.25", "--spec", "d.s1", "--source", proj + "/replication/code/03_main.do")
 chk(rc == 0, "results register --spec links a number to its specification")
 rc, out = run("results", "register", "--id", "t2.x", "--value", "1", "--spec", "nope")
@@ -53,6 +53,7 @@ run("results", "register", "--id", "t2.c", "--value", "0.1", "--spec", "d.s2", "
 rc, out = run("spec", "summary", "--json")
 j = json.loads(out[:out.rindex("}") + 1])
 chk(j["logged"] == 6 and j["reported"] == 2 and j["reported_unplanned"] == ["d.s2"], "spec summary: tried 6, reported 2, unplanned d.s2")
+chk(j["sig_share_all"] == 0.5, "spec summary counts significance at 10% (p=0.08 is significant)")
 chk(any("选择性报告" in x for x in j["warnings"]), "spec summary raises the selective-reporting signal")
 chk(P.stage_check(v, "specs_logged", []) == [], "specs_logged passes once specs are logged")
 

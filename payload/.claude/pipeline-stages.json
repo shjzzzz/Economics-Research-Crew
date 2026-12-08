@@ -1,5 +1,5 @@
 {
-  "_comment": "Stage definitions for the Research Director (/research-pipeline). Read by scripts/orchestrator.py and hooks/orchestrator_guard.py. 'agents' = project Agents that may be dispatched in that stage (an agent may be dispatched in its own stage or any later stage, never earlier). 'min_artifacts' = artifacts that must be registered (and non-empty) before the gate can pass. 'require_name' / 'require_text' are regexes (case-insensitive) that some artifact path / the artifacts' text must match. 'checks' = named mechanical checks run by verify (see scripts/paper_tools.py stage_check): citations_resolved, citations_verified, results_linked, claims_aligned, no_open_questions, specs_logged (spec ledger non-empty, no result pointing to a missing spec), package_ready (<project>/replication passes package check), results_reproduced (every {{res:id}} re-read or re-run and matching via results verify, or confirmed/waived by the researcher). 'advisory_checks' = checks verify only prints as warnings (never block the gate).",
+  "_comment": "Stage definitions for the Research Director (/research-pipeline). Read by scripts/orchestrator.py and hooks/orchestrator_guard.py. 'agents' = project Agents that may be dispatched in that stage (an agent may be dispatched in its own stage or any later stage, never earlier). 'min_artifacts' = artifacts that must be registered (and non-empty) before the gate can pass. 'require_name' / 'require_text' are regexes (case-insensitive) that some artifact path / the artifacts' text must match. 'checks' = named mechanical checks run by verify (see scripts/paper_tools.py stage_check): citations_resolved, citations_verified, results_linked, format_clean (no prose set as a heading, no stars or bracketed significance in prose, footnotes resolved), claims_aligned, no_open_questions, specs_logged (spec ledger non-empty, no result pointing to a missing spec), package_ready (<project>/replication passes package check), results_reproduced (every {{res:id}} re-read or re-run and matching via results verify, or confirmed/waived by the researcher). 'advisory_checks' = checks verify only prints as warnings (never block the gate).",
   "max_retries": 2,
   "stale_minutes": 30,
   "max_parallel_cap": 3,
@@ -134,6 +134,9 @@
         "citations_resolved",
         "results_linked"
       ],
+      "advisory_checks": [
+        "format_clean"
+      ],
       "gate": "C3：主张—证据对照、主张覆盖度与经济量级表述是否准确？"
     },
     {
@@ -151,6 +154,9 @@
         "citations_resolved",
         "results_linked"
       ],
+      "advisory_checks": [
+        "format_clean"
+      ],
       "gate": "C4：精修结果、剩余问题与可选语言润色（polish check 通过）是否可接受？"
     },
     {
@@ -161,6 +167,9 @@
       "min_artifacts": 1,
       "require_name": [
         "final|终稿"
+      ],
+      "advisory_checks": [
+        "format_clean"
       ],
       "checks": [
         "citations_resolved",

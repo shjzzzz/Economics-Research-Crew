@@ -11,7 +11,7 @@ the new location (additionalContext), so later Bash/PowerShell runs use the righ
   project, in this order : 01-Research-Projects/<project>/...  ->  that project
                            the only active project (STATE.json active)  ->  it
                            the only project directory                   ->  it
-                           otherwise -> BLOCK (exit 2): name the project first.
+                           otherwise -> ASK the researcher: name the project, or approve the path.
 
 Left alone: existing files (overwrites), hidden/underscore dirs (.claude, .agents, _vendor, _erc-*),
 thesis/, Meta/, Templates/, 06-Data/, 10-Archive/, <project>/replication/ and anything outside the vault.
@@ -34,10 +34,13 @@ def out_json(obj):
     sys.stdout.buffer.flush()
 
 
-def block(msg):
-    sys.stderr.buffer.write(("BLOCKED by route_code hook: " + msg + "\n").encode("utf-8"))
-    sys.stderr.buffer.flush()
-    sys.exit(2)
+def ask(msg):
+    # the researcher decides in the permission prompt (shown in auto mode too)
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask",
+        "permissionDecisionReason": "route_code：" + msg}}) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
 
 
 def project_dirs(vault):
@@ -111,8 +114,8 @@ def main():
         try:
             target = route(parts, lang, vault)
         except LookupError:
-            block("%s 是 %s 脚本，应放在 %s/%s/<项目>/ 下，但无法判断属于哪个项目（没有唯一的进行中项目）。"
-                  "请先指明项目，把文件写到 %s/%s/<项目>/%s。" % (rel, lang, CODE, lang, CODE, lang, parts[-1]))
+            ask("%s 是 %s 脚本，应放在 %s/%s/<项目>/ 下，但无法判断属于哪个项目（没有唯一的进行中项目）。"
+                  "放行则按原路径写入；拒绝后可让 AI 写到 %s/%s/<项目>/%s。" % (rel, lang, CODE, lang, CODE, lang, parts[-1]))
             return
         if target is None or target == parts:
             return

@@ -50,6 +50,13 @@ def manifest(root, man):
     return out
 
 
+def stray(root):
+    """Editing leftovers under payload/ would be installed into every vault (tracked by git or not)."""
+    return [f"stray file in payload: {os.path.relpath(os.path.join(d, n), root)}"
+            for d, _, ns in os.walk(os.path.join(root, "payload")) for n in ns
+            if n.endswith((".b64", ".bak", ".new", ".orig", ".tmp", "~"))]
+
+
 def counts(name, text, man):
     want = {"Skill": len(man["skills"]), "Agent": len(man["agents"]), "Hook": len(man["hooks_claude"])}
     return [f"{name}: '{m.group(0)}' but manifest has {want[m.group(2)]}"
@@ -70,7 +77,7 @@ def run(root):
                 files[p] = f.read()
     with open(os.path.join(root, "tools", "manifest.json"), encoding="utf-8") as f:
         man = json.load(f)
-    v = bom(files) + bare_cr(files) + banned(paths) + manifest(root, man) + eol(subprocess.run(["git", "ls-files", "--eol"], cwd=root, capture_output=True, text=True, encoding="utf-8").stdout.splitlines())
+    v = bom(files) + bare_cr(files) + banned(paths) + manifest(root, man) + stray(root) + eol(subprocess.run(["git", "ls-files", "--eol"], cwd=root, capture_output=True, text=True, encoding="utf-8").stdout.splitlines())
     for d in ("README.md", "docs/USAGE.md"):
         with open(os.path.join(root, d), encoding="utf-8") as f:
             v += counts(d, f.read(), man)
@@ -89,6 +96,9 @@ def selftest():
         for sub in ("skills/z", "agents", "hooks"):
             os.makedirs(os.path.join(d, "payload", ".claude", sub), exist_ok=True)
         assert len(manifest(d, man)) >= 3, "d"
+        assert not stray(d), "h-ok"
+        open(os.path.join(d, "payload", "x.md.b64"), "w").close()
+        assert stray(d), "h"
     assert eol(["i/crlf  w/crlf attr/ 	x.ps1", "i/mixed w/lf attr/ 	y.py"]) and not eol(["i/lf    w/crlf attr/ 	x.py", "i/crlf  w/crlf attr/ 	x.md"]), "f"
     assert bare_cr({"x.ps1": b"a" + bytes([13]) + b"b"}) and not bare_cr({"x.ps1": b"a" + bytes([13, 10]) + b"b"}), "g"
     print("selftest ok")

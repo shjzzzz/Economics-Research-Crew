@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """PreToolUse hook: protect immutable raw material.
 
-Blocks (exit 2) modification of anything under 06-Data/raw and
+Asks the researcher (permissionDecision "ask") before modification of anything under 06-Data/raw and
 03-Literature/_sources. Creating a NEW file via Write is allowed (importing
-new raw material); overwriting/editing/deleting existing files is blocked.
+new raw material); overwriting/editing/deleting existing files needs approval.
 
 Limits (be honest): Write/Edit/MultiEdit/NotebookEdit are checked exactly.
 Bash and PowerShell tool commands are checked heuristically (destructive verbs, redirects, copy-to-dest
@@ -11,7 +11,7 @@ that mention a protected path); it cannot catch every shell construct.
 Fails open (exit 0) on malformed hook input.
 
 Also runs as an Antigravity (agy) PreToolUse hook: input has `toolCall`
-(write_file/edit_file/run_command); output is JSON `decision` deny/ask.
+(write_file/edit_file/run_command); output is JSON `decision` deny/ask (there "ask" is the neutral answer, so risky calls stay "deny").
 """
 import json
 import os
@@ -64,9 +64,12 @@ def block(msg):
     if AGY:
         sys.stdout.write(json.dumps({"decision": "deny", "reason": "BLOCKED by protect_raw hook: " + msg}) + "\n")
         sys.exit(0)
-    sys.stderr.buffer.write(("BLOCKED by protect_raw hook: " + msg + "\n").encode("utf-8"))
-    sys.stderr.buffer.flush()
-    sys.exit(2)
+    # the researcher decides in the permission prompt (shown in auto mode too)
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask",
+        "permissionDecisionReason": "protect_raw：" + msg}}) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
 
 
 def normalize(data):
@@ -101,8 +104,7 @@ def main():
         if is_protected(absp):
             if tool == "Write" and not os.path.exists(absp):
                 done()
-            block("%s targets immutable raw material (%s). Raw data/sources are read-only; "
-                  "write derived output to 06-Data/processed or a note instead." % (tool, fp))
+            block("%s 要改动已有的原始资料（%s）。原始数据与文献原件默认只读，派生结果应写到 06-Data/processed；确需改动再放行。" % (tool, fp))
         done()
 
     if tool in ("Bash", "PowerShell"):
@@ -111,10 +113,10 @@ def main():
         if any(pr in n for pr in PROTECTED):
             if DESTRUCTIVE.search(cmd):
                 # only block when a protected path is part of the same command
-                block("command appears to modify/delete files and mentions a protected raw path.")
+                block("命令里同时出现写/删文件的动作和原始数据路径。若原始路径只是脚本里要读取的，可放行；若会改动或删除原始文件，请拒绝。")
             for m in REDIRECT.finditer(cmd):
                 if is_protected(m.group(1)):
-                    block("shell redirect writes into a protected raw path.")
+                    block("命令会把输出写入原始数据目录。")
             for seg in re.split(r"&&|\|\||[;|\n]", cmd):
                 if not COPYLIKE.search(seg):
                     continue
@@ -122,14 +124,14 @@ def main():
                 if dm:
                     dest = next(g for g in dm.groups() if g is not None)
                     if is_protected(dest):
-                        block("copy destination is a protected raw path.")
+                        block("命令会把文件复制进原始数据目录。")
                     continue
                 toks = [next(g for g in m.groups() if g is not None) for m in SHELL_TOK.finditer(seg)]
                 pos = [t for t in toks[1:] if not t.startswith("-")]
                 if len(pos) >= 2 and is_protected(pos[-1]):
-                    block("copy destination is a protected raw path.")
+                    block("命令会把文件复制进原始数据目录。")
         if DELETE_ONLY.search(cmd) and mentions_dir(n, NO_DELETE_DIRS):
-            block("command appears to delete files under a core research directory (01-Research-Projects/03-Literature/04-Theories/05-Methods/08-Research-Notes/02-Areas/09-Writing/10-Archive/Meta). Never delete research files without explicit researcher approval.")
+            block("命令可能删除核心研究目录下的文件，请确认要删除。")
     done()
 
 

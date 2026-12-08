@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: enforce the research orchestration rules (Claude Code).
+"""PreToolUse hook: research orchestration rules (Claude Code). Nothing is refused outright: the calls below
+ask the researcher in the permission prompt ("ask"), who approves or declines.
 
 Matcher: Agent|Task|Bash|PowerShell|Write|Edit|MultiEdit
 
 1. Agent / Task dispatch of a pipeline Agent while a project is active:
-   - blocked when the agent belongs to a LATER stage than the project's current stage
-     (no skipping ahead, e.g. no independent review before execution has passed its gate);
-   - blocked after the stage's retry budget for that agent is used up;
-   - blocked when the stage's parallel limit is reached (default 1, hard cap 3).
+   - reminded (never blocked) when the agent belongs to a LATER stage than the project's current stage
+     (the researcher may skip stages);
+   - asks after the stage's retry budget for that agent is used up;
+   - asks when the stage's parallel limit is reached (default 1, hard cap 3).
    Other agents (Explore, plugins, ...) and dispatches outside an active project are allowed
    (and recorded in the run ledger).
-2. `orchestrator.py gate ...` through Bash/PowerShell is blocked (exit 2): only the researcher runs a gate.
-3. `paper_tools.py cite confirm ...` and the other researcher-only commands are blocked the same way.
+2. `orchestrator.py gate ...` through Bash/PowerShell asks: a gate is the researcher's decision.
+3. `paper_tools.py cite confirm ...` and the other researcher-only commands ask the same way.
 4. Direct Write/Edit of STATE.json, run-ledger.jsonl, citation-map.json, results-ledger.json or
-   reviews.json is blocked: use orchestrator.py / paper_tools.py.
+   reviews.json asks: normally use orchestrator.py / paper_tools.py.
 5. Write/Edit of an analysis plan that adds, changes or removes a value in its 「研究者事前预测」 section
-   is blocked: the researcher writes the prediction in their own editor, never the AI.
+   asks: the AI may only record a prediction the researcher has stated.
 
-Fails open: any unexpected error allows the call. `orchestrator.py enforce off` turns blocking off
+Fails open: any unexpected error allows the call. `orchestrator.py enforce off` turns the dispatch checks off
 for a project (the ledger still records).
 """
 import json
@@ -32,18 +33,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 _CLI_OPTS = r'''(?:--\S+(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))\s+)*'''
 GATE_CMD = re.compile(r"orchestrator\.py[\"']?\s+" + _CLI_OPTS + r"gate\b")
 PLAN_FILE = re.compile(r"(?:analysis-plan|分析计划)[^/]*\.md$", re.I)
-PROTECTED_FILE = re.compile(r"(?:^|/)(?:STATE\.json|run-ledger\.jsonl|citation-map\.json|results-ledger\.json|spec-ledger\.json|reviews\.json)$", re.I)
+PROTECTED_FILE = re.compile(r"(?:^|/)(?:STATE\.json|run-ledger\.jsonl|citation-map\.json|results-ledger\.json|spec-ledger\.json|data-diagnostics\.json|reviews\.json)$", re.I)
 ZNOTE_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+zotero-note\b.*--yes\b")
 CONFIRM_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+confirm\b")
 RESULT_HUMAN_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"results\s+(?:confirm|waive)\b")
 RERUN_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"results\s+verify\b(?=.*--rerun\b)(?=.*--yes\b)")
 
 
-def block(msg):
-    # Write UTF-8 bytes: on Windows the default stderr codec (GBK) turns the Chinese reason into mojibake
-    sys.stderr.buffer.write(("BLOCKED by orchestrator_guard: " + msg + "\n").encode("utf-8"))
-    sys.stderr.flush()
-    sys.exit(2)
+def ask(msg):
+    # the researcher decides in the permission prompt (shown in auto mode too)
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask",
+        "permissionDecisionReason": "orchestrator_guard：" + msg}}) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
 
 
 def planned_text(fp, tool, ti):
@@ -81,14 +84,14 @@ def main():
                 old, new = planned_text(path, tool, ti)
                 was, now = paper_tools.prior_values(old) or {}, paper_tools.prior_values(new) or {}
                 if any(was.get(k, "") != now.get(k, "") for k in paper_tools.PRIOR_FIELDS):
-                    block("分析计划第 0 节「研究者事前预测」只能由研究者本人在自己的编辑器里填写或修改，AI 不得写入。")
+                    ask("分析计划第 0 节「研究者事前预测」将被填写或修改：内容须是研究者自己的判断，确认无误再放行。")
                 return
             if not PROTECTED_FILE.search(fp):
                 return
             import orchestrator as orc
             if not orc.find_vault(data.get("cwd")):
                 return
-            block("%s 由脚本维护，不要直接编辑；用 orchestrator.py / paper_tools.py 的命令。" % os.path.basename(fp))
+            ask("%s 由脚本维护，通常应改用 orchestrator.py / paper_tools.py 的命令；确需直接编辑再放行。" % os.path.basename(fp))
 
         if tool in ("Bash", "PowerShell"):
             cmd = ti.get("command", "") or ""
@@ -108,7 +111,7 @@ def main():
             import orchestrator as orc
             if not orc.find_vault(data.get("cwd")):
                 return
-            block(reason + "（此类命令只能由研究者本人执行：在输入框用 ! 前缀或在终端运行；AI 不得代跑。）")
+            ask(reason)
 
         if tool not in ("Agent", "Task"):
             return
@@ -132,23 +135,27 @@ def main():
             return
         ci = orc.stage_index(cfg, sid)
         stage = cfg["stages"][ci]
-        if ai > ci:
-            block("%s 属于阶段 %s，而项目当前在 %s %s；前序关卡未通过，不能跳阶段。先用 orchestrator.py next 查看。"
-                  % (agent, cfg["stages"][ai]["id"], sid, stage["name"]))
+        remind = None
+        if ai > ci:  # the researcher may skip stages: remind, do not block
+            msg = "提醒（可跳过）：%s 属于阶段 %s，项目当前在 %s %s，前序关卡尚未通过。" % (agent, cfg["stages"][ai]["id"], sid, stage["name"])
+            remind = {"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}
         budget = orc.retry_budget(cfg)
         n = proj["stages"][sid]["attempts"].get(agent, 0)
         if n >= budget:
-            block("%s 在阶段 %s 已失败 %d 次，达到重试上限。停下并向研究者报告；研究者决定 revise 后才可继续。" % (agent, sid, n))
+            ask("%s 在阶段 %s 已失败 %d 次，达到重试上限。放行则再派一次；gate revise 会清零。" % (agent, sid, n))
         max_disp = cfg.get("max_stage_dispatches", 8)
         disp_n = orc.stage_dispatch_count(vault, proj["project"], sid)
         if disp_n >= max_disp:
-            block("阶段 %s 累计派发已达 %d/%d 次熔断上限。停下并按降级格式向研究者汇报阶段进展与阻塞原因；研究者决定 revise/return 后计数才清零。"
+            ask("阶段 %s 累计派发已达 %d/%d 次熔断上限。放行则再派一次；gate revise/return 会清零。"
                   % (sid, disp_n, max_disp))
         limit = min(stage.get("max_parallel", 1), cfg.get("max_parallel_cap", 3))
         running = orc.running_dispatches(vault, cfg)
         if len(running) >= limit:
-            block("阶段 %s 同时最多 %d 个 Agent，当前已有 %d 个在运行/待启动。等其完成；若是残留记录，运行 orchestrator.py recover。"
+            ask("阶段 %s 同时最多 %d 个 Agent，当前已有 %d 个在运行/待启动。放行则并行再派一个；若是残留记录，运行 orchestrator.py recover。"
                   % (sid, limit, len(running)))
+        if remind:  # printed last: stdout may hold only one JSON object
+            sys.stdout.buffer.write((json.dumps(remind, ensure_ascii=False) + "\n").encode("utf-8"))
+            sys.stdout.flush()
         orc.ledger_append(vault, "dispatch_request", req_id=req_id, agent=agent, project=proj["project"], stage=sid)
     except SystemExit:
         raise

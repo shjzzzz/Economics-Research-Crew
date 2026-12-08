@@ -70,11 +70,13 @@ function Snapshot([string]$Vault) {
     Get-ChildItem -LiteralPath $Vault -Recurse -File -Force | Where-Object { $_.FullName -notmatch '_erc-backups' } |
         Sort-Object FullName | ForEach-Object { $_.FullName.Substring($Vault.Length) + ":" + (Get-Sha $_.FullName) }
 }
+# "ask" when the hook hands the decision to the researcher, else the exit code
+function HookRc($Out, $Rc) { if (($Out -join " ") -match '"permissionDecision": "ask"') { return "ask" }; return $Rc }
 function Hook([string]$Script, [hashtable]$Data) {
     $ErrorActionPreference = "Continue"
     $json = $Data | ConvertTo-Json -Depth 5 -Compress
-    $json | & $py -X utf8 (Join-Path $payload ".claude\hooks\$Script") 2>$null
-    return $LASTEXITCODE
+    $out = $json | & $py -X utf8 (Join-Path $payload ".claude\hooks\$Script") 2>$null
+    return (HookRc $out $LASTEXITCODE)
 }
 
 Write-Host "Host: $($PSVersionTable.PSVersion)  python: $(& $py --version)"
@@ -275,21 +277,21 @@ $existing = Join-Path $rawDir "a.csv"
 [IO.File]::WriteAllText($existing, "x,y`n1,2`n", $enc)
 $proc = Join-Path $v "06-Data\processed\out.csv"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=(Join-Path $rawDir "new.csv")}}) -eq 0) "Write NEW raw file allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$existing}}) -eq 2) "Write EXISTING raw file blocked"
-Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=$existing}}) -eq 2) "Edit raw file blocked"
-Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="06-Data/raw/a.csv"}}) -eq 2) "Edit via relative path blocked"
+Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$existing}}) -eq "ask") "Write EXISTING raw file asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=$existing}}) -eq "ask") "Edit raw file asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="06-Data/raw/a.csv"}}) -eq "ask") "Edit via relative path asks"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path="03-Literature/_sources/p.pdf"}}) -eq 0) "Write NEW source allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$proc}}) -eq 0) "Write processed allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 06-Data/raw/a.csv"}}) -eq 2) "Bash rm raw blocked"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq 2) "PowerShell Remove-Item raw blocked"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="echo x > 06-Data/raw/a.csv"}}) -eq 2) "Bash redirect into raw blocked"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/"}}) -eq 2) "Bash cp into raw blocked"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 06-Data/raw/a.csv"}}) -eq "ask") "Bash rm raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq "ask") "PowerShell Remove-Item raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="echo x > 06-Data/raw/a.csv"}}) -eq "ask") "Bash redirect into raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/"}}) -eq "ask") "Bash cp into raw asks"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="head -3 06-Data/raw/a.csv"}}) -eq 0) "Bash read of raw allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp 06-Data/raw/a.csv 06-Data/processed/a.csv"}}) -eq 0) "Bash copy FROM raw allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm tmp.txt"}}) -eq 0) "unrelated rm allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 09-Writing/brief.md"}}) -eq 2) "Bash rm under 09-Writing blocked"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 09-Writing/brief.md"}}) -eq "ask") "Bash rm under 09-Writing asks"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 07-Code/tmp.py"}}) -eq 0) "Bash rm under 07-Code (scratch) allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq 2) "PowerShell TOOL Remove-Item raw blocked"
+Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq "ask") "PowerShell TOOL Remove-Item raw asks"
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Get-Content .\06-Data\raw\a.csv"}}) -eq 0) "PowerShell TOOL read raw allowed"
 "not json" | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null
 Ok ($LASTEXITCODE -eq 0) "malformed input fails open"
@@ -493,7 +495,7 @@ function Guard([string]$Tool, [hashtable]$In) {
     $ErrorActionPreference = "Continue"
     $json = @{tool_name=$Tool; tool_input=$In; cwd=$v11} | ConvertTo-Json -Depth 5 -Compress
     $out = $json | & $py (Join-Path $v11 ".claude\hooks\orchestrator_guard.py") 2>$null
-    return "$(($out -join ' '))|rc=$LASTEXITCODE"
+    return "$(($out -join ' '))|rc=$(HookRc $out $LASTEXITCODE)"
 }
 Ok ((Guard "Agent" @{subagent_type="academic-reviewer"}) -match "rc=0") "no active project -> agent dispatch allowed"
 Ok ((Orc @("init","01-Research-Projects\demo")) -eq 0) "init creates STATE.json"
@@ -508,36 +510,39 @@ Ok ((Orc @("artifact","Meta\empty.md")) -ne 0 -and (Orc @("artifact","Meta\nope.
 Ok ((Orc @("gate","--decision","pass","--note","研究者确认问题")) -eq 0) "S1 gate passes with artifact + note"
 Ok ((OrcOut @("status")) -match "当前阶段：S2") "now at S2"
 # guard: ordering, retries, concurrency, gate prompt, protected files
-Ok ((Guard "Agent" @{subagent_type="academic-reviewer"}) -match "rc=2") "skip ahead to reviewer (S6) at S2 -> blocked"
+Orc @("recover") | Out-Null
+Ok ((Guard "Agent" @{subagent_type="econometrics-agent"}) -match "additionalContext.*rc=0") "skip ahead to econometrics (S5) at S2 -> reminder only"
+Orc @("recover") | Out-Null
+Ok ((Guard "Agent" @{subagent_type="paper-writer-agent"}) -match "additionalContext.*rc=0") "skip ahead to a manuscript agent -> reminder only"
 Ok ((Guard "Agent" @{subagent_type="Explore"}) -match "rc=0") "non-pipeline agent -> allowed"
 Orc @("recover") | Out-Null
 Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") "S2 literature-agent -> allowed"
-Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=2") "second concurrent dispatch (limit 1) -> blocked"
+Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=ask") "second concurrent dispatch (limit 1) -> blocked"
 Ok ((Orc @("recover")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "recover frees stale pending dispatch"
 Orc @("recover") | Out-Null
 1..3 | ForEach-Object { Orc @("fail","--agent","literature-agent","--reason","timeout") | Out-Null }
-Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=2") "retry budget used up -> blocked"
+Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=ask") "retry budget used up -> blocked"
 Ok ((Orc @("gate","--decision","revise","--note","研究者要求重做")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "researcher revise resets retry budget"
-Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "rc=2") "gate via Bash is blocked (exit 2)"
-Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "rc=2") "gate via PowerShell is blocked (exit 2)"
+Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "rc=ask") "gate via Bash is blocked (exit 2)"
+Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "rc=ask") "gate via PowerShell is blocked (exit 2)"
 Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py status"}) -match "^\|rc=0") "status via Bash not prompted"
-Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=2") "direct edit of STATE.json blocked"
-Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=2") "direct write of run-ledger blocked"
+Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=ask") "direct edit of STATE.json blocked"
+Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=ask") "direct write of run-ledger blocked"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\note.md")}) -match "rc=0") "ordinary write not affected"
 $gPlan = Join-Path $v11 "gtest\analysis-plan.md"; New-Item -ItemType Directory -Force (Split-Path $gPlan) | Out-Null
 $blankPrior = "## 0. 研究者事前预测`n- **预期方向**：`n- **预期量级区间**：`n- **最可能推翻预测的证据**：`n`n## 1. Estimand`n"
 Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior}) -match "rc=0") "AI may create an analysis plan with the researcher prior left blank"
-Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior.Replace("预期方向**：", "预期方向**：正")}) -match "rc=2") "AI writing the researcher prior is blocked"
+Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior.Replace("预期方向**：", "预期方向**：正")}) -match "rc=ask") "AI writing the researcher prior is blocked"
 [IO.File]::WriteAllText($gPlan, $blankPrior.Replace("预期方向**：", "预期方向**：负"), $enc)
 Ok ((Guard "Edit" @{file_path=$gPlan; old_string="## 1. Estimand"; new_string="## 1. Estimand ATT"}) -match "rc=0") "AI may edit other sections of the analysis plan"
-Ok ((Guard "Edit" @{file_path=$gPlan; old_string="预期方向**：负"; new_string="预期方向**：正"}) -match "rc=2") "AI changing the researcher's prior is blocked"
+Ok ((Guard "Edit" @{file_path=$gPlan; old_string="预期方向**：负"; new_string="预期方向**：正"}) -match "rc=ask") "AI changing the researcher's prior is blocked"
 # the block reason is Chinese and must reach the host as UTF-8 (default Windows stderr codec is GBK)
 $chkPy = Join-Path ([IO.Path]::GetTempPath()) ("erc-chk-" + [guid]::NewGuid().ToString("N").Substring(0,8) + ".py")
 [IO.File]::WriteAllText($chkPy, @"
 import subprocess, sys, json
-inp = json.dumps({"tool_name": "Agent", "tool_input": {"subagent_type": "academic-reviewer"}, "cwd": sys.argv[2]}).encode("utf-8")
+inp = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "Meta/run-ledger.jsonl"}, "cwd": sys.argv[2]}).encode("utf-8")
 p = subprocess.run([sys.executable, sys.argv[1]], input=inp, capture_output=True)
-print("OK" if p.returncode == 2 and "不能跳阶段" in p.stderr.decode("utf-8") else "BAD")
+print("OK" if "由脚本维护" in json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"] else "BAD")
 "@, $enc)
 $chkOut = & $py $chkPy (Join-Path $v11 ".claude\hooks\orchestrator_guard.py") $v11
 Remove-Item -LiteralPath $chkPy -Force
@@ -869,14 +874,14 @@ Ok ($rv.rounds[0].method -eq "direct" -and $rv.rounds[1].method -eq "checklist" 
 # protection + hook
 function G2([string]$Tool, [hashtable]$In) { $ErrorActionPreference = "Continue"
     $json = @{tool_name=$Tool; tool_input=$In; cwd=$v12} | ConvertTo-Json -Depth 5 -Compress
-    $out = $json | & $py (Join-Path $v12 ".claude\hooks\orchestrator_guard.py") 2>$null; return "$(($out -join ' '))|rc=$LASTEXITCODE" }
-Ok ((G2 "Write" @{file_path=(Join-Path $v12 "Meta\citation-map.json")}) -match "rc=2") "direct write of citation-map.json blocked"
-Ok ((G2 "Edit" @{file_path=(Join-Path $v12 "Meta\results-ledger.json")}) -match "rc=2") "direct edit of results-ledger.json blocked"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite confirm --key a --note x"}) -match "rc=2") "cite confirm via Bash is blocked (exit 2)"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results confirm --id r --note x"}) -match "rc=2" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results waive --id r --reason x"}) -match "rc=2") "results confirm / waive via Bash are blocked (exit 2)"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -match "rc=2" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all"}) -notmatch "rc=2") "results verify --rerun --yes is blocked; plain verify is not"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1 --yes"}) -match "rc=2") "zotero-note --yes (write to Zotero) is blocked (exit 2)"
-Ok (-not ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1"}) -match "rc=2")) "zotero-note preview (no --yes) is not blocked"
+    $out = $json | & $py (Join-Path $v12 ".claude\hooks\orchestrator_guard.py") 2>$null; return "$(($out -join ' '))|rc=$(HookRc $out $LASTEXITCODE)" }
+Ok ((G2 "Write" @{file_path=(Join-Path $v12 "Meta\citation-map.json")}) -match "rc=ask") "direct write of citation-map.json blocked"
+Ok ((G2 "Edit" @{file_path=(Join-Path $v12 "Meta\results-ledger.json")}) -match "rc=ask") "direct edit of results-ledger.json blocked"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite confirm --key a --note x"}) -match "rc=ask") "cite confirm via Bash is blocked (exit 2)"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results confirm --id r --note x"}) -match "rc=ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results waive --id r --reason x"}) -match "rc=ask") "results confirm / waive via Bash are blocked (exit 2)"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -match "rc=ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all"}) -notmatch "rc=ask") "results verify --rerun --yes is blocked; plain verify is not"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1 --yes"}) -match "rc=ask") "zotero-note --yes (write to Zotero) is blocked (exit 2)"
+Ok (-not ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1"}) -match "rc=ask")) "zotero-note preview (no --yes) is not blocked"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite list"}) -match "^\|rc=0") "cite list not prompted"
 function VP([string]$File) { $ErrorActionPreference = "Continue"
     $json = @{tool_name="Write"; tool_input=@{file_path=$File}; cwd=$v12} | ConvertTo-Json -Depth 5 -Compress
@@ -958,6 +963,71 @@ Ok ($rh -match "CLAUDE\.md: updated" -and -not (Test-Path (Join-Path $vh "CLAUDE
 Ok ((LM @("lint","--vault",$v12)) -match "duplicate") "lint warns about duplicate page names"
 Remove-Item (Join-Path $v12 "04-Theories\alpha.md") -Force
 
+# 12d. table-prose sync ({{res:id:sig}}, significance wording) and manuscript layout (format check)
+$sgCsv = Join-Path $v12 "06-Data\processed\sg.csv"; [IO.File]::WriteAllText($sgCsv, "row,m1,m2`ndid,0.1234***,0.05`nN,28002,28002`n", $enc)
+$null = PT @("results","import","06-Data\processed\sg.csv","--prefix","sg")
+$sgD = Join-Path $dr "sg.md"; $sgOut = Join-Path $v12 "_erc-tmp\sg.rendered.md"
+[IO.File]::WriteAllText($sgD, "系数为 {{res:sg.did.m1:3}}，{{res:sg.did.m1:sig}}。第(2)列{{res:sg.did.m2:sig}}。`n", $enc)
+$o = PT @("results","render",$sgD); $sgTxt = if (Test-Path $sgOut) { [IO.File]::ReadAllText($sgOut, $enc) } else { "" }
+Ok ($o -match "rc=0" -and $sgTxt -match "系数为 0\.123，在1%水平上显著。第\(2\)列不显著。") "results render: :sig gives the significance level and a formatted starred value drops its stars"
+[IO.File]::WriteAllText($sgD, "系数为 {{res:sg.did.m2:3}}，未在10%水平上显著。大小企业系数为 {{res:sg.did.m1:3}}，组间差异在10%水平上显著。`n", $enc)
+Ok ((PT @("results","check",$sgD)) -match "错误 0") "results check does not block negated wording or a level that belongs to a group difference"
+[IO.File]::WriteAllText((Join-Path $v12 "06-Data\processed\sp.csv"), "row,m1`ndid,0.01`n", $enc); $null = PT @("results","import","06-Data\processed\sp.csv","--prefix","sp","--stars")
+[IO.File]::WriteAllText($sgD, "安慰剂系数{{res:sp.did.m1:sig}}。`n", $enc)
+Ok ((PT @("results","check",$sgD)) -match "错误 0") "results import --stars: an all-insignificant table still resolves :sig"
+$null = PT @("results","register","--id","sgx","--value","0.5","--no-source-reason","hand")
+[IO.File]::WriteAllText($sgD, "效应{{res:sgx:sig}}。`n", $enc)
+Ok ((PT @("results","check",$sgD)) -match "无法判定显著性.*[\s\S]*rc=1" -and (PT @("results","render",$sgD)) -match "rc=1") "results check/render refuse :sig when significance cannot be determined"
+[IO.File]::WriteAllText($sgD, "系数为 {{res:sg.did.m1:3}}，在1%的显著性水平上显著，样本量为 {{res:sg.N.m1:c0}}。`n", $enc)
+$sgOk = PT @("results","check",$sgD); Ok ($sgOk -match "错误 0，警告 0") "results check accepts matching significance wording (1% is not an unlinked number)"
+[IO.File]::WriteAllText($sgCsv, "row,m1,m2`ndid,-0.0234,0.05**`nN,28002,28002`n", $enc)
+$o = PT @("results","refresh","--prefix","sg")
+Ok ($o -match "符号反转】【显著性变化】；核对正文解释：.*sg\.md:1") "results refresh flags sign flips and significance changes with the draft lines to re-read"
+Ok ((PT @("results","check",$sgD)) -match "与登记值不符[\s\S]*rc=1") "results check fails when the table changed and the prose still claims the old significance"
+[IO.File]::WriteAllText($sgCsv, "row,m1,m2`ndid,-0.0234*,0.05**`nN,28002,28002`n", $enc)
+Ok ((PT @("results","verify","--prefix","sg.did.m1")) -match "different 1") "results verify treats a change of stars as different"
+Ok ((Hook "validate_paper.py" @{cwd=$v12; tool_input=@{file_path=$sgD}}) -eq 0) "validate_paper hook accepts :c0 / :sig placeholders"
+$fmD = Join-Path $dr "fm.md"
+[IO.File]::WriteAllText($fmD, "---`ntype: x`n---`n# 征管强化能否提高税负？`n## 一、引言`n正文。`n`n---`n`n## 二、制度背景`n## 三、文献评述与理论模型`n## 四、研究设计`n### 4.1 数据来源：上市公司与税收调查数据`n## 五、实证结果与分析`n### （一）基准回归结果`n表 2 第(1)列见 [@zh1]。`n`n| a | b |`n|---|---|`n| 1 | 2 |`n`n注：括号内为聚类稳健标准误。***、**、*分别表示1%、5%、10%的显著性水平。`n`n## 六、结论与政策`n", $enc)
+Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check is silent on a well-formed six-part manuscript"
+[IO.File]::WriteAllText($fmD, "## 一、引言`r`n## 基准结果表明征管强化提高了税负。`r`n这一段正文会变成标题`r`n---`r`n## 五、实证结果`r`n## 研究设计`r`n系数为 0.12***（这是一个没有必要的括号解释）。`r`n", $enc)
+$o = PT @("format","check",$fmD)
+Ok ($o -match "rc=1" -and $o -match "fm\.md:2 正文疑似误排为标题" -and $o -match "fm\.md:4 上一行正文会被当成标题") "format check: prose set as an ATX or setext heading is an error (CRLF)"
+Ok ($o -notmatch "括号解释" -and $o -match "fm\.md:7 正文出现显著性星号" -and $o -notmatch "六部分") "format check: stars in prose are an error; brackets and section order are left to the writer"
+$fmC = "import sys; sys.path.insert(0, sys.argv[1]); import paper_tools as p; print(len(p.stage_check(sys.argv[2], 'format_clean', [sys.argv[3]])))"
+Ok (((& $py -X utf8 -c $fmC (Split-Path $pt) $v12 $fmD) -join "") -eq "3") "stage check format_clean blocks on errors, not on warnings"
+[IO.File]::WriteAllText($fmD, "系数为 0.12（在1%水平上显著）。甲[^1]乙[^3]——丙→丁：戊。`n`n[^1]: 注一`n`n[^1]: 注二`n", $enc)
+$o = PT @("format","check",$fmD)
+Ok ($o -match "不用括号写显著性" -and $o -match "\[\^1\] 重复定义" -and $o -match "\[\^3\] 没有注文" -and $o -match "未按出现顺序" -and $o -match "fm\.md:1 正文不用.→" -and $o -notmatch "破折号") "format check: bracketed significance and broken footnotes are errors; → in prose is an error, the dash is left to the writer"
+[IO.File]::WriteAllText($fmD, "# 题`n## 引言`n既有研究[6–8]与Browning等[8, 16]、[17, 6]。`n", $enc)
+Ok ((PT @("format","check",$fmD)) -match "fm\.md:3 正文用编号引文 \[6–8\]（共 3 处）[\s\S]*rc=1") "format check: numbered citations in prose are an error"
+[IO.File]::WriteAllText($fmD, "---`ncitation_style: numeric`n---`n既有研究[6–8]。`n", $enc)
+Ok ((PT @("format","check",$fmD)) -match "错误 0，") "format check: citation_style: numeric allows numbered citations"
+[IO.File]::WriteAllText($fmD, "# 题`n取值区间[1,5]、[0,1]、[-0.02, 0.05]，见[1](http://x)和[^1]，代码 ~a[3]~，Deaton和Paxson（1998）与（陈卫、杨晓燑和刘金菊等，2026，第3章）。`n`n[^1]: 注`n`n| 甲[4] |`n|---|`n`n## 参考文献`n[1] 陈卫.`n".Replace("~", [string][char]96), $enc)
+$o = PT @("format","check",$fmD); Ok ($o -match "错误 0，" -and $o -notmatch "括号解释") "format check: intervals, links, notes, code, tables, reference lists and author-year brackets are not flagged"
+[IO.File]::WriteAllText($fmD, "# 题`n## 三、理论模型（基准设定）`n## 四、研究设计——数据与变量`n[^1]句首脚注。本节讨论征管强化→税负上升，上一节与第五节同理。`n节约成本是企业的重要环节，季节因素与以下节选不受影响[^2]。`n`n| 征管→税负 | 本节 |`n|---|---|`n`n注：*** p<0.01，** p<0.05。`n`n注：括号内为聚类稳健标准误。***、**、*分别表示1%、5%、10%的显著性水平。`n`n[^1]: 注一`n`n[^2]: 注二`n`n## 参考文献`n陈卫. 人口研究[J]. 2020.`n杨晓. 经济研究[J]. 2021.`n`n[3] 甲[J]. 2020. [4] 乙[J]. 2021.`n`n[5] 丙[J]. 2022.`n", $enc)
+$o = PT @("format","check",$fmD)
+Ok ($o -match "fm\.md:2 小标题不用括号" -and $o -notmatch "fm\.md:3 ") "format check: brackets in headings are an error; a dash heading passes"
+Ok ($o -match "fm\.md:4 脚注标记不放在句首" -and $o -notmatch "fm\.md:5 ") "format check: footnote mark at line start is an error; mid-sentence mark passes"
+Ok ($o -match "fm\.md:4 正文不用.→" -and $o -notmatch "fm\.md:7 ") "format check: → in prose is an error, not in table rows"
+Ok ($o -match "fm\.md:4 不用.本节、上一节、第五节.") "format check: 本节/上一节/第N节 are errors; 节约/环节/季节/以下节选 are not"
+Ok ($o -match "fm\.md:10 表注的显著性说明统一" -and $o -notmatch "fm\.md:12 ") "format check: non-canonical table-note legend is an error; the canonical sentence passes"
+Ok ($o -match "fm\.md:20 参考文献每条单独成段" -and $o -match "fm\.md:22 一行含 2 条参考文献" -and $o -notmatch "fm\.md:24 " -and $o -match "rc=1") "format check: merged or crammed reference entries are errors; separated entries pass"
+Remove-Item -LiteralPath $sgD, $fmD, $sgOut -Force -ErrorAction SilentlyContinue
+$tjP = ".claude\skills\paper-draft\references\top-journal-writing.md"
+$ecT = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\econometric-analysis\SKILL.md"), $enc)
+Ok ((Test-Path (Join-Path $v12 $tjP)) -and (Test-Path (Join-Path $v12 ($tjP -replace '^\.claude','.agents'))) -and $ecT -match "Stata 由研究者运行" -and $ecT -match "优先用 Python（pandas") "top-journal writing spec is installed on both platforms; software split and who runs what are declared"
+
+# 12e. archived raw-data diagnostics: diagnose once, reuse until the file changes
+$dgD = Join-Path $v12 "06-Data\raw\dg.csv"; $dgR = Join-Path $v12 "06-Data\metadata\dg.md"; New-Item -ItemType Directory -Force (Split-Path $dgD), (Split-Path $dgR) | Out-Null
+[IO.File]::WriteAllText($dgD, "id,x`n1,2`n", $enc); $dgA = @("data","record","06-Data/raw/dg.csv","--report","06-Data/metadata/dg.md","--scope","主键、缺失")
+Ok ((PT @("data","status","06-Data/raw/dg.csv")) -match "未诊断[\s\S]*rc=1" -and (PT $dgA) -match "rc=1") "data status: undiagnosed file reported; data record needs a written report"
+[IO.File]::WriteAllText($dgR, "主键唯一。`n", $enc); $null = PT $dgA; (Get-Item $dgD).LastWriteTime = (Get-Date).AddHours(-1)
+Ok ((PT @("data","status","06-Data/raw/dg.csv")) -match "已诊断.*主键、缺失.*dg\.md[\s\S]*rc=0") "data status: archived diagnosis is reused (a new mtime with the same SHA256 stays fresh)"
+[IO.File]::WriteAllText($dgD, "id,x`n1,3`n", $enc)
+Ok ((PT @("data","status")) -match "已变化[\s\S]*rc=1") "data status: changed content asks for a new diagnosis"
+Remove-Item -LiteralPath $dgD, $dgR -Force
+
 # language polish: scan lists tells; check proves protected content is unchanged
 $pd = Join-Path $v12 "01-Research-Projects\demo\paper"
 New-Item -ItemType Directory -Force $pd | Out-Null
@@ -968,6 +1038,17 @@ $orig = Join-Path $pd "p0.md"; $good = Join-Path $pd "p1.md"; $bad = Join-Path $
 Ok ((PT @("polish","scan",$orig)) -match "套话开头" -and (PT @("polish","scan",$orig)) -match "措辞强于证据") "polish scan flags a formulaic opener and an over-claiming verb"
 Ok ((PT @("polish","check","--before",$orig,"--after",$good)) -match "通过") "polish check passes when only wording changed"
 Ok ((PT @("polish","check","--before",$orig,"--after",$bad)) -match "正文数字" -and (PT @("polish","check","--before",$orig,"--after",$bad)) -match "rc=1") "polish check fails when a number changed"
+[IO.File]::WriteAllText($orig, "本文参考Deaton和Paxson（1998）的方法，家庭规模缩小（陈卫等，2026；Smith et al., 2020），占比下降约一半。`n", $enc)
+[IO.File]::WriteAllText($good, "家庭规模缩小（Smith et al., 2020），陈卫等（2026）也有讨论，占比下降约一半。方法参考(Deaton和Paxson, 1998)。`n", $enc)
+[IO.File]::WriteAllText($bad, "本文参考Deaton和Paxson的方法[6]，家庭规模缩小（陈卫等，2026；Smith et al., 2020），占比被腰斩。`n", $enc)
+Ok ((PT @("polish","check","--before",$orig,"--after",$good)) -match "通过") "polish check lets author-year citations move or change bracket style"
+$o = PT @("polish","check","--before",$orig,"--after",$bad)
+Ok ($o -match "引文丢失.*Paxson（1998）" -and $o -notmatch "引文丢失.*陈卫" -and $o -match "新增口语.*腰斩" -and $o -match "rc=1") "polish check reports lost author-year citations and new colloquial wording"
+[IO.File]::WriteAllText($bad, "占比腰斩并飙升，缺口被抹平。变量 a1116 待后续复核 [@a2020]。完美信息与完美共线不同。`n[@a2020; @b2021; @c2022; @d2023; @e2024] 讨论了这一问题。`n", $enc)
+$o = PT @("polish","scan",$bad)
+Ok ($o -match "口语夸张" -and $o -match "工作记录混入正文" -and $o -notmatch "文献堆砌") "polish scan flags colloquial and work-log wording, never asks to thin out citations"
+[IO.File]::WriteAllText($bad, "完美信息与完美共线是两个概念 [@a2020]。`n", $enc)
+Ok ((PT @("polish","scan",$bad)) -match "命中 0 处") "polish scan leaves technical terms and citation keys alone"
 Ok ((Hint "帮我润色这一节的表达") -match "paper-polish") "routing: polish request -> paper-polish"
 Ok ((Hint "帮我从这张论文图里提取图中数据") -match "thu-digitizer") "routing: digitize request -> thu-digitizer"
 Ok ((Hint "帮我做一张期刊配图，多子图带误差棒") -match "scientific-visualization") "routing: figure request -> scientific-visualization"
@@ -1138,21 +1219,23 @@ function PT16([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Cons
     try { return ((& $py -X utf8 $pt16 --vault $v16 @A 2>&1) -join "`n") + "|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
 function G16([string]$Tool, [hashtable]$In) { $ErrorActionPreference = "Continue"
     $json = @{tool_name=$Tool; tool_input=$In; cwd=$v16} | ConvertTo-Json -Depth 5 -Compress
-    $out = $json | & $py (Join-Path $v16 ".claude\hooks\orchestrator_guard.py") 2>$null; return "$(($out -join ' '))|rc=$LASTEXITCODE" }
+    $out = $json | & $py (Join-Path $v16 ".claude\hooks\orchestrator_guard.py") 2>$null; return "$(($out -join ' '))|rc=$(HookRc $out $LASTEXITCODE)" }
 # 16a. protect_raw chained & named -Destination bypasses
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v16; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/ && echo ok"}}) -eq 2) "protect_raw blocks chained cp into raw"
-Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Destination 06-Data/raw/a.csv -Path x.csv"}}) -eq 2) "protect_raw blocks Copy-Item -Destination raw"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v16; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/ && echo ok"}}) -eq "ask") "protect_raw blocks chained cp into raw"
+Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Destination 06-Data/raw/a.csv -Path x.csv"}}) -eq "ask") "protect_raw blocks Copy-Item -Destination raw"
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Path 06-Data/raw/a.csv -Destination 06-Data/processed/a.csv"}}) -eq 0) "protect_raw allows Copy-Item FROM raw to processed"
 # 16b. orchestrator_guard spaced --vault paths
-Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "rc=2") "guard blocks gate with spaced --vault"
-Ok ((G16 "Bash" @{command='python .claude/scripts/paper_tools.py --vault "D:\My Vault" cite confirm --key k1 --note ok'}) -match "rc=2") "guard blocks cite confirm with spaced --vault"
-# 16b. require_outline: first draft needs an approved outline; exit 2 like every other blocking hook
+Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "rc=ask") "guard blocks gate with spaced --vault"
+Ok ((G16 "Bash" @{command='python .claude/scripts/paper_tools.py --vault "D:\My Vault" cite confirm --key k1 --note ok'}) -match "rc=ask") "guard blocks cite confirm with spaced --vault"
+# 16b. require_outline: reminder only, never blocks
 $olp = Join-Path $v16 "olcheck\paper"; New-Item -ItemType Directory -Force -Path $olp | Out-Null
 $olTxt = "---" + [char]10 + "status: draft" + [char]10 + "---" + [char]10 + "| C1 | claim one | causal | ATT | res:r1 | none | limits |" + [char]10 + ("x" * 260)
 $olIn = @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=(Join-Path $olp "draft.md")}}
-Ok ((Hook "require_outline.py" $olIn) -eq 2) "require_outline blocks a draft when no outline exists (exit 2)"
+Ok (@(Hook "require_outline.py" $olIn)[-1] -eq 0) "require_outline only reminds when no outline exists"
+$olMsg = ($olIn | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v16 ".claude\hooks\require_outline.py")
+Ok (($olMsg -join "") -match "additionalContext" -and ($olMsg -join "") -notmatch "deny") "require_outline prints the reminder as context"
 [IO.File]::WriteAllText((Join-Path $olp "outline.md"), $olTxt, (New-Object System.Text.UTF8Encoding($false)))
-Ok ((Hook "require_outline.py" $olIn) -eq 2) "require_outline blocks the first draft while the outline is status: draft (exit 2)"
+Ok (@(Hook "require_outline.py" $olIn)[-1] -eq 0) "require_outline only reminds while the outline is status: draft"
 [IO.File]::WriteAllText((Join-Path $olp "outline.md"), $olTxt.Replace("status: draft","status: approved"), (New-Object System.Text.UTF8Encoding($false)))
 Ok ((Hook "require_outline.py" $olIn) -eq 0) "require_outline allows the draft once the outline is approved"
 Remove-Item -Force (Join-Path $olp "outline.md")
@@ -1163,12 +1246,12 @@ function RouteCode([string]$Rel) {
     $ErrorActionPreference = "Continue"; $env:CLAUDE_PROJECT_DIR = $v16
     $j = @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=(Join-Path $v16 $Rel)}} | ConvertTo-Json -Depth 5 -Compress
     $o = $j | & $py -X utf8 (Join-Path $payload ".claude\hooks\route_code.py") 2>$null
-    Remove-Item Env:CLAUDE_PROJECT_DIR; return "$(($o -join ' '))|rc=$LASTEXITCODE" }
+    Remove-Item Env:CLAUDE_PROJECT_DIR; return "$(($o -join ' '))|rc=$(HookRc $o $LASTEXITCODE)" }
 Ok ((RouteCode "01-Research-Projects\p1\reg.do") -match "07-Code[\\/]+stata[\\/]+p1[\\/]+reg\.do.*rc=0") "route_code files a project .do under 07-Code/stata/<project>/"
 Ok ((RouteCode "01-Research-Projects\p1\code\a.R") -match "07-Code[\\/]+R[\\/]+p1[\\/]+a\.R") "route_code files a project .R under 07-Code/R/<project>/"
 Ok ((RouteCode "07-Code\python\p1\a.do") -match "07-Code[\\/]+stata[\\/]+p1[\\/]+a\.do") "route_code corrects a wrong language folder"
 Ok ((RouteCode "07-Code\python\p1\a.py") -eq "|rc=0") "route_code leaves a correct 07-Code path alone"
-Ok ((RouteCode "foo.py") -match "rc=2") "route_code blocks a stray script when the project is ambiguous"
+Ok ((RouteCode "foo.py") -match "rc=ask") "route_code blocks a stray script when the project is ambiguous"
 Ok ((RouteCode ".claude\scripts\x.py") -eq "|rc=0") "route_code skips .claude/"
 Ok ((RouteCode "01-Research-Projects\p1\replication\m.do") -eq "|rc=0") "route_code skips <project>/replication/"
 # 16c. validate_frontmatter & validate_paper boundaries
@@ -1218,7 +1301,7 @@ $null = O16 @("--project","p2","artifact",$p2Art,"--stage","S5")
 Ok ((O16 @("--project","p2","verify","--stage","S5")) -match "规格账本为空.*rc=1") "S5 specs_logged is isolated per project (p1 specs do not satisfy p2)"
 $p2Draft = Join-Path $p2dir "draft.md"; [IO.File]::WriteAllText($p2Draft, "跨项目误引 {{res:only_p1}}`n", $enc)
 Ok ((VP16 $p2Draft) -eq 2) "validate_paper reads project-local results-ledger and blocks cross-project id"
-Ok ((G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\spec-ledger.json")}) -match "rc=2") "orchestrator_guard blocks direct Edit of project spec-ledger.json"
+Ok ((G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\spec-ledger.json")}) -match "rc=ask") "orchestrator_guard blocks direct Edit of project spec-ledger.json"
 $shDir = Join-Path $v16 "06-Data\processed\_shared\tax_panel"; New-Item -ItemType Directory -Force $shDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $shDir "panel.dta"), "x", $enc)
 Ok ((PT16 @("--project","p1","layout","check")) -match "错误 0.*rc=0") "layout check accepts shared cleaned dataset under 06-Data/processed/_shared/"
@@ -1435,9 +1518,10 @@ $prChk = & $py -c @"
 import json, subprocess, sys
 inp = json.dumps({'tool_name': 'Edit', 'tool_input': {'file_path': '06-Data/raw/a.csv'}, 'cwd': sys.argv[2]}).encode('utf-8')
 p = subprocess.run([sys.executable, sys.argv[1]], input=inp, capture_output=True)
-print('OK' if p.returncode == 2 and 'BLOCKED by protect_raw' in p.stderr.decode('utf-8') else 'BAD')
+o = json.loads(p.stdout)['hookSpecificOutput']
+print('OK' if o['permissionDecision'] == 'ask' and '原始资料' in o['permissionDecisionReason'] else 'BAD')
 "@ (Join-Path $payload ".claude\hooks\protect_raw.py") $v18
-Ok ($prChk -eq "OK") "protect_raw writes readable UTF-8 stderr"
+Ok ($prChk -eq "OK") "protect_raw asks with a readable reason"
 # SOFT-GATE override audit: a forced gate pass records which conditions were waived; wiki_lint flags frequent overrides
 $orc18 = Join-Path $v18 ".claude\scripts\orchestrator.py"
 $lint18 = Join-Path $v18 ".claude\scripts\wiki_lint.py"
@@ -1499,12 +1583,12 @@ $g9Rc = $LASTEXITCODE
 $g10Out = ((@{tool_name="Agent"; tool_input=@{subagent_type="literature-agent"}; cwd=$v18b} | ConvertTo-Json -Depth 5 -Compress) | & $py $grd18b 2>&1) -join "`n"
 $g10Rc = $LASTEXITCODE
 # match the ASCII part only: the hook prints UTF-8 but PowerShell decodes native stderr with the console code page (GBK on zh-CN)
-Ok ($g9Rc -eq 2 -and $g9Out -match "BLOCKED by orchestrator_guard.*8/8" -and $g10Rc -eq 0) "orchestrator_guard triggers max_stage_dispatches circuit breaker and resets on revise"
+Ok ($g9Out -match '"ask".*orchestrator_guard.*8/8' -and $g10Rc -eq 0 -and $g10Out -notmatch '"ask"') "orchestrator_guard triggers max_stage_dispatches circuit breaker and resets on revise"
 # protect_raw blocks shell delete on core dirs (Meta / 01-Research-Projects) while allowing normal Write and unrelated metadata delete
-$delMeta = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm -rf Meta/index.md'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode)" $pr18b $v18b
-$delMetaData = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm 06-Data/metadata/tmp.txt'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode)" $pr18b $v18b
+$delMeta = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm -rf Meta/index.md'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(json.loads(p.stdout)['hookSpecificOutput']['permissionDecision'])" $pr18b $v18b
+$delMetaData = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm 06-Data/metadata/tmp.txt'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode if not p.stdout else 'ask')" $pr18b $v18b
 $wrProj = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Write','tool_input':{'file_path':'01-Research-Projects/demo-cb/note.md'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode)" $pr18b $v18b
-Ok ($delMeta -eq "2" -and $delMetaData -eq "0" -and $wrProj -eq "0") "protect_raw blocks shell delete on core dirs without false-positive on metadata or Write"
+Ok ($delMeta -eq "ask" -and $delMetaData -eq "0" -and $wrProj -eq "0") "protect_raw blocks shell delete on core dirs without false-positive on metadata or Write"
 # orchestrator_record computes duration_ms on SubagentStop and orchestrator.py trace summarizes per-stage stats
 $null = (@{hook_event_name="SubagentStart"; agent_type="literature-agent"; agent_id="ag-trace-1"; cwd=$v18b} | ConvertTo-Json -Compress) | & $py $rec18b
 $null = (@{hook_event_name="SubagentStop"; agent_type="literature-agent"; agent_id="ag-trace-1"; last_assistant_message="summary text"; cwd=$v18b} | ConvertTo-Json -Compress) | & $py $rec18b
@@ -1672,6 +1756,7 @@ New-Item -ItemType Directory -Force (Join-Path $v21 "01-Research-Projects\demo21
 [IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\paper\draft_v2.docx"), "old", $enc)
 [IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\paper\protected_v2.md"), "keep", $enc)
 [IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\results-ledger.json"), '{"entries":{"r1":{"source":"01-Research-Projects/demo21/paper/protected_v2.md"}}}', $enc)
+[Console]::OutputEncoding = $enc  # Chinese JSON breaks under a non-UTF-8 console code page
 $clOut = ((& $py -X utf8 $orc21 --vault $v21 cleanup --json) -join "`n") | ConvertFrom-Json
 $clPaths = @($clOut.items | ForEach-Object { $_.path })
 Ok (($clPaths -contains "_erc-tmp/") -and ($clPaths -contains "01-Research-Projects/demo21/paper/draft_v2.docx") -and ($clPaths -notcontains "01-Research-Projects/demo21/paper/protected_v2.md") -and (Test-Path (Join-Path $v21 "_erc-tmp\scratch.tmp"))) "orchestrator cleanup audits redundant files read-only and skips ledger-protected paths"

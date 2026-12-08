@@ -35,9 +35,9 @@ claude
 | `/econometric-analysis <任务>` | S5：数据审计、计量实现、论文复现与代码审计 | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、机读 CSV 并入簿 `results-ledger.json` |
 | `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 7 类 AI 失效核查 |
 | `/paper-outline <项目>` | S8：把冻结研究产物转为可校验论文架构 | `paper/outline.md`（主张清单、6 步引言蓝图、文献布局、图表叙事计划） |
-| `/paper-draft <项目>` | S10：严格受限输入的分节成稿 | `paper/draft.md`（只用 `[@key]`、`{{res:id}}`、`<!-- claim -->`）与主张对照表 |
+| `/paper-draft <项目>` | S10：成稿（登记模式或在已有稿上直接改） | `paper/draft.md`（只用 `[@key]`、`{{res:id}}`、`<!-- claim -->`）与主张对照表 |
 | `/paper-refine <项目>` | S11：清单复核多轮精修（≤3 轮）与外部期刊 R&R 返修 | `paper/versions/`、`reviews.json`、`worklog-vN.md`、`rebuttal-matrix.md` |
-| `/paper-polish <稿件>` | S11b：内容定稿后的语言与文风精修（只诊断 / 编辑 / 作者重述三模式；不用于过 AI 检测） | 诊断报告或 `paper/polished.md`、变更报告、`polish check` 不变性核对结果（含否定词与语气） |
+| `/paper-polish <稿件>` | S11b：内容定稿后的语言与文风精修（守住引文与数字，其余由 agent 判断；不用于过 AI 检测） | 诊断报告或 `paper/polished.md`、变更报告、`polish check` 不变性核对结果（含否定词与语气） |
 | `/replication-package <项目>` | S12：复现包组装与审计（保密数据写获取途径，不入包） | `replication/`（README 四节、主脚本、表图对照）、`package check` 结果 |
 | `/research-pipeline <主题/项目>` | S1–S12 全流程编排、恢复进度、关卡与结项知识回流 | 阶段计划、`STATE.json`、质量闭环与 `08-Research-Notes/` 综合页回流 |
 | Office 文档 | 默认 pandoc + officecli | `.docx` 用 `pandoc -t gfm` 读入；Word 稿由 `results render` 写到 `_erc-tmp/` 的 `final.rendered.md` 经 `pandoc` 导出（导出后删掉），再用 `officecli validate` / `view issues` 检查、`officecli set` 微调；Excel/PowerPoint 用 `officecli view` |
@@ -98,16 +98,16 @@ claude
 | Hook | 事件 | 作用 |
 |---|---|---|
 | `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
-| `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 阻止覆盖/修改 `06-Data/raw` 与 `03-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
-| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 阻止跳阶段派 Agent、超重试/超并发、直接编辑机读账本、AI 写入分析计划的「研究者事前预测」；对 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令一律 exit 2 拦截 AI 代跑（研究者用输入框 `!` 前缀或终端自己执行） |
+| `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 弹窗请研究者确认后才覆盖/修改 `06-Data/raw` 与 `03-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
+| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 跳阶段派 Agent 只提醒；超重试/超并发、直接编辑机读账本、AI 写入分析计划的「研究者事前预测」，以及 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令，一律弹窗由研究者放行或拒绝 |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
-| `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `07-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则阻止；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`06-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
-| `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 前要求同目录 `paper/outline.md` 存在且主张清单已填写：缺失或空模板则阻止并提示先 `/paper-outline`；大纲仍为 `status: draft` 时首次创建全文同样被拦截（定稿后把 status 改为 approved）；研究者可用环境变量 `ERC_ALLOW_NO_OUTLINE=1` 跳过；异常输入 fail-open |
+| `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `07-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则弹窗询问；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`06-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
+| `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 时若大纲缺失、为空模板或仍是 `status: draft`，只提醒、不拦截；环境变量 `ERC_ALLOW_NO_OUTLINE=1` 关闭提醒；异常输入 fail-open |
 | `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示（不阻断） |
 | `orchestrator_record.py` | SubagentStart / SubagentStop | 将 Agent 派出起止追加记录至 `Meta/run-ledger.jsonl`（不存消息正文） |
 
-**局限**：对 Bash/PowerShell 仅做关键字启发式拦截，无法覆盖所有 shell 写法；异常输入 fail-open。Hooks 是安全增强层而非沙箱，Git 与备份仍不可替代。
+**局限**：对 Bash/PowerShell 仅做关键字启发式识别，无法覆盖所有 shell 写法；异常输入 fail-open。无人应答的运行（如 `claude -p`）中弹窗等于拒绝；agy 没有等价的强制弹窗，`protect_raw` 在 agy 仍直接拒绝。Hooks 是安全增强层而非沙箱，Git 与备份仍不可替代。
 
 ## 8. 编排层：状态、关卡、重试与恢复
 - 常用命令（库根目录）：
@@ -116,7 +116,7 @@ claude
   - `python .claude/scripts/orchestrator.py verify`（检查退出条件与机械检查项）
   - `python .claude/scripts/orchestrator.py log -n 20`（最近派出与关卡记录）
   - `python .claude/scripts/orchestrator.py links`（跨阶段衔接：假说是否都有机制与检验行、计划的规格是否已登记、主张证据是否在结果登记簿、假说是否落到主张；只提示，`--strict` 有缺口退出 1）
-- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 只能由研究者自己执行（AI 代跑被 hook 拦截）；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，S4 还要求分析计划中研究者亲填的事前预测（`researcher_prior`），原则见 `Meta/collaboration-protocol.md`「认知所有权」；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭拦截用 `enforce off`。
+- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 由研究者自己执行，或由 AI 代跑、弹窗确认；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，S4 还要求分析计划中研究者亲填的事前预测（`researcher_prior`），原则见 `Meta/collaboration-protocol.md`第 0 节；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭派发检查用 `enforce off`。
 
 ## 9. 论文写作工具链（`paper_tools.py`）
 1. **大纲（S8）**：`/paper-outline` 生成含主张清单与 6 步引言蓝图的 `paper/outline.md`。

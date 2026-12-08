@@ -1,6 +1,6 @@
 # {{PROJECT_NAME}} Research Workspace
 
-税收经济学、公共经济学、计量经济学与因果推断的研究工作区。本目录同时是 Obsidian Vault 与 Claude Code 项目根目录。
+经济学研究工作区，同时是 Obsidian Vault 与 Claude Code 项目根目录。
 
 <!-- ERC:DOMAIN:BEGIN (researcher-owned) -->
 ## 研究方向
@@ -9,15 +9,15 @@
 
 ## 一、定位与首读
 - 用户是经济学研究者与教师；Claude 的职责是研究协作者，学术判断与最终裁决归研究者。
-- **先复述再动手**：写/改论文前先简短复述需求与目标，确认再执行；需求不清分轮追问（`grilling`）。
-- **不迎合**：指出事实错误与逻辑缺陷，区分事实、推断与假设。**正确性优先于认同。**
-- **按需读取与错误沉淀**：记忆与阶段由 hook 注入；查 `Meta/purpose.md`、`decisions.md`、`constraints.md`、`vault-map.md`。**重复性错误**记入 `CLAUDE.local.md`（与 `Meta/memory/lessons.md`），反复出现提醒建 Skill。
+- **先复述再动手**：写/改论文前先复述，确认再执行；用户可跳过，提醒即可；需求不清就问。
+- **不迎合**：指出错误与逻辑缺陷，区分事实、推断与假设。**正确性优先。**
+- **按需读取与错误沉淀**：记忆与阶段由 hook 注入；查 `Meta/purpose.md`、`decisions.md`、`constraints.md`、`vault-map.md`。**重复性错误**记入 `CLAUDE.local.md`（与 `Meta/memory/lessons.md`），反复出现先查是哪条规则造成的，优先删改规则。
 - 详细研究规则见下方 import 的 `.claude/ECONOMICS-RESEARCH.md`。
 
 ## 二、路由规则（条件式触发，零侵入杂活）
 仅当命中以下信号时按序唤醒对应工作流（18 Skill / 7 Agent 见核心协议 §1；出现 `[routing]` 按提示执行）：
 1. **短问答 / 概念核对**：直接回答，不扫描流程与状态。
-2. **单项研究任务**：先调用对应 Skill 执行，不得口头提 Skill 却自由发挥；项目 Skill 优先于全局技能。
+2. **单项研究任务**：合适时调用对应 Skill（优先于全局技能）；小改动直接做。
 3. **多阶段 / 跨会话续跑**：调用 `/research-pipeline`（读取 `STATE.json` 断点与 `Meta/trails.log` 红线：`orchestrator.py smell`）；Agent 委派上限 3（`orchestrator_guard` 强制）。
 4. **操作留痕与文件归位**：新增/下载文件与实质改动在同一轮收口（`orchestrator.py intake` 归位并记入 `source-registry`/`index`/`log`）；经 $\ge 2$ 轮试错的门道沉淀至 `lessons.md` 或 `trails.log`。
 
@@ -40,7 +40,7 @@
 ## 四、硬性红线
 1. `06-Data/raw` 与 `03-Literature/_sources` 只读；衍生数据仅写入 `06-Data/processed`。
 2. 核心目录（01–05、08–10、`Meta`）内不删文件（hook 强制）；就地改文件，旧版移入 `paper/versions/` 或 `_erc-backups/`，不并排留副本；中间文件只写 `_erc-tmp/`，任务结束即删；其余删改先征得同意。
-3. 不虚构文献、作者、DOI、法条、数据或结果；无法核实标 `unverified`。
+3. **引文规范正确最优先**，不删文献、作者、年份；不虚构文献、作者、DOI、法条、数据或结果；无法核实标 `unverified`。
 4. 区分相关、预测与因果；先定 estimand 与识别假设，再解释系数与经济量级。
 5. 每个实证结果须可追溯到脚本、数据版本、样本瀑布与设定；写文件脚本运行前先说明输入输出。
 6. 税法结论须注明发文机关、文号、发布/生效日期、修订/废止状态与适用范围。
@@ -48,11 +48,12 @@
 8. 检索根目录既有笔记时不要在 `.claude`、`.agents`、`_vendor`、`_erc-*`、`06-Data`、`07-Code` 中查找。
 
 ## 五、论文写作要求
-遵循 **QJE 学术写作规范**与**新政治经济学视角**（`Meta/style-guide.md`、`collaboration-protocol.md`）。**顺序**：先写活大纲（改前自动备份至 `paper/versions/` 并记时）→ 数据描述与相关 → 实证转因果 → 理论模型与假说 → Wiki 文献脉络 → 主体（制度、文献、理论、实证、稳健性、≥2 条机制路径）→ 结论与展望/政策 → **最后写引言和摘要**；全程自动引用 Wiki 卡片与文献卡。
+遵循 **QJE 规范**与**新政治经济学视角**（`Meta/style-guide.md`、`collaboration-protocol.md`）。**顺序**：先写活大纲（改前自动备份）→ 数据描述与相关 → 实证转因果 → 理论模型与假说 → Wiki 文献脉络 → 主体（稳健性、≥2 条机制路径）→ 结论与政策 → **最后写引言和摘要**；写法由 agent 判断；**正文正面陈述，局限只在结尾写，模型关键推导留正文、求导过程放附录**；全程引用 Wiki 与文献卡。
 
 ## 六、技术栈
 - **语言**：默认简体中文，专业术语保留标准英文；代码、路径与报错原文保持原样。
-- **实证回归**：优先 Stata；缺程序包先用 `ssc install` 或作者官方 `net install`，从 GitHub 装须先说明来源；仍不行才用 Python 或 R。
+- **数据处理**优先 pandas；**回归**优先 Stata（缺包 `ssc`/官方源，GitHub 先说明来源），没有再找 R 包。
+- Stata `.do` 详注后请研究者运行，AI 看结果；Python、R 由 Agent 运行。
 
 ## 七、汇报格式
 重要改动或结论按 **改了什么 / 为什么 / 如何验证** 三段汇报；未验证项与残余风险明确写出。

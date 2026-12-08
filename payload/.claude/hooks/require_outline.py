@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: require an outline before drafting AND auto-backup outline/manuscript on edit.
+"""PreToolUse hook: remind about the outline before drafting AND auto-backup outline/manuscript on edit.
 
 Matcher: Write|Edit|MultiEdit (Claude Code); any tool call (agy; the hook filters by itself).
 
 1. Auto-backup with timestamp: before modifying an EXISTING <project>/paper/outline.md, draft*.md,
    polished.md or final.md, copy the previous file into <project>/paper/versions/<stem>-YYYYMMDD-HHMMSS.md
-   and append a timestamped line to <project>/paper/versions/change-log.md.
-2. Outline gate: applies to writes of <project>/paper/draft*.md (the manuscript body). The outline is the
+   (at most one per file per 10 minutes) and append a timestamped line to <project>/paper/versions/change-log.md.
+2. Outline reminder: applies to writes of <project>/paper/draft*.md (the manuscript body). The outline is the
    sibling <project>/paper/outline.md (see Templates/paper-outline.md).
   - outline missing, empty, or still the blank template (no filled claim row in the Claim List)
-      -> BLOCK: write the outline first (/paper-outline), then draft.
+      -> REMIND: write the outline first (/paper-outline), then draft.
   - outline filled but still "status: draft" and the draft file does not exist yet (first creation)
-      -> BLOCK: the researcher must confirm the outline is settled before the full text starts.
-  - otherwise allow.
-
-Escape hatch (researcher only, set in the shell that starts the CLI): ERC_ALLOW_NO_OUTLINE=1.
+      -> REMIND: the outline is not settled yet.
+  - otherwise silent.
+The reminder never blocks: the researcher may skip manuscript steps. ERC_ALLOW_NO_OUTLINE=1 silences it.
 Fails open: malformed input or any unexpected error allows the call.
 Also runs as an Antigravity (agy) PreToolUse hook.
 """
@@ -30,6 +29,7 @@ DRAFT_RE = re.compile(r"(?:^|/)paper/draft[^/]*\.md$", re.I)
 BACKUP_RE = re.compile(r"(?:^|/)paper/(outline|draft[^/]*|polished|final)\.md$", re.I)
 CLAIM_ROW = re.compile(r"^\|\s*C\d+\s*\|([^|]*)\|", re.M)
 PLACEHOLDER = re.compile(r"^[\s…\.\-—_]*$")
+BURST_SECONDS = 600
 AGY = False
 AGY_TOOLS = {"write_file": ("Write", "Path", "file_path"), "edit_file": ("Edit", "Path", "file_path")}
 
@@ -45,14 +45,11 @@ def done():
     sys.exit(0)
 
 
-def block(msg):
-    msg = "BLOCKED by require_outline hook: " + msg
-    if AGY:
-        out_json({"decision": "deny", "reason": msg})
-        sys.exit(0)
-    sys.stderr.buffer.write((msg + "\n").encode("utf-8"))
-    sys.stderr.buffer.flush()
-    sys.exit(2)
+def remind(msg):
+    msg = "提醒（可跳过）：" + msg
+    out_json({"decision": "ask", "reason": msg} if AGY else {
+        "systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}})
+    sys.exit(0)
 
 
 def normalize(data):
@@ -83,9 +80,13 @@ def backup_existing(absp):
     vdir = os.path.join(pdir, "versions")
     os.makedirs(vdir, exist_ok=True)
     now = datetime.datetime.now().astimezone()
+    stem = os.path.splitext(os.path.basename(absp))[0]
+    for n in os.listdir(vdir):  # one snapshot per editing burst: a 30-edit revision must not leave 30 copies
+        m = re.fullmatch(re.escape(stem) + r"-(\d{8}-\d{6})(?:-\d+)?\.md", n)
+        if m and 0 <= (now.replace(tzinfo=None) - datetime.datetime.strptime(m.group(1), "%Y%m%d-%H%M%S")).total_seconds() < BURST_SECONDS:
+            return
     ts_file = now.strftime("%Y%m%d-%H%M%S")
     ts_human = now.strftime("%Y-%m-%d %H:%M:%S")
-    stem = os.path.splitext(os.path.basename(absp))[0]
     dst = os.path.join(vdir, "%s-%s.md" % (stem, ts_file))
     n = 1
     while os.path.exists(dst):
@@ -127,18 +128,18 @@ def main():
 
     outline = os.path.join(os.path.dirname(absp), "outline.md")
     rel = os.path.relpath(outline, cwd).replace("\\", "/")
-    howto = " 请先运行 /paper-outline 写出论文大纲（主张清单、引言蓝图、章节计划），再起草全文。" \
-            "（研究者确需跳过时，在启动 CLI 的终端里设置 ERC_ALLOW_NO_OUTLINE=1。）"
+    howto = " 建议先运行 /paper-outline 写出论文大纲（主张清单、引言蓝图、章节计划）。" \
+            "研究者要求跳过时照写，告知即可。"
     try:
         if not os.path.isfile(outline):
-            block("没有找到论文大纲 %s。%s" % (rel, howto))
+            remind("没有找到论文大纲 %s。%s" % (rel, howto))
         with open(outline, "rb") as fh:
             text = fh.read().decode("utf-8-sig", "replace")
         filled = [c for c in CLAIM_ROW.findall(text) if not PLACEHOLDER.match(c)]
         if len(text.strip()) < 200 or not filled:
-            block("论文大纲 %s 还是空模板（主张清单里没有已填写的主张）。%s" % (rel, howto))
+            remind("论文大纲 %s 还是空模板（主张清单里没有已填写的主张）。%s" % (rel, howto))
         if tool == "Write" and not os.path.exists(absp) and status_of(text) in ("", "draft"):
-            block("大纲 %s 仍是 status: draft。请研究者确认大纲已定稿并把 status 改为 approved（或在启动 CLI 的终端设置 ERC_ALLOW_NO_OUTLINE=1），再起草全文。" % rel)
+            remind("大纲 %s 仍是 status: draft。大纲定稿后把 status 改为 approved；研究者要求跳过时照写，告知即可。" % rel)
     except SystemExit:
         raise
     except Exception:
