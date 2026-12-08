@@ -908,6 +908,12 @@ function Hint([string]$P) { $j = @{prompt=$P} | ConvertTo-Json -Compress; $b = $
     $psi = New-Object Diagnostics.ProcessStartInfo $py, ("`"" + (Join-Path $v12 ".claude\hooks\routing_hint.py") + "`""); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.StandardOutputEncoding = $enc
     $pr = [Diagnostics.Process]::Start($psi); $pr.StandardInput.BaseStream.Write($b, 0, $b.Length); $pr.StandardInput.Close(); $o = $pr.StandardOutput.ReadToEnd(); $pr.WaitForExit(); return $o }
 Ok ((Hint "把大纲写成论文初稿") -match "paper-draft") "routing: draft request -> paper-draft"
+Ok ((Hint "各节改完了，帮我做一次全文统稿") -match "paper-refine") "routing: 统稿 -> paper-refine"
+Ok ((Hint "帮我重写引言") -match "paper-draft") "routing: rewrite the introduction -> paper-draft"
+$wr = Join-Path $payload ".claude\skills\paper-draft\references"
+Ok (@("intro.md","abstract.md","theory.md","empirics.md" | Where-Object { -not (Test-Path (Join-Path $wr $_)) }).Count -eq 0 -and (Test-Path (Join-Path $payload ".claude\skills\paper-refine\references\integration.md"))) "section writing guides and the integration guide exist"
+$wsk = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\SKILL.md"), $enc) + [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-refine\SKILL.md"), $enc)
+Ok ($wsk -match "intro\.md" -and $wsk -match "abstract\.md" -and $wsk -match "theory\.md" -and $wsk -match "empirics\.md" -and $wsk -match "integration\.md") "paper-draft and paper-refine point to the section guides and the integration guide"
 Ok ((Hint "写论文大纲和主张清单") -match "paper-outline") "routing: outline request -> paper-outline"
 Ok ((Hint "按审稿意见修改稿件") -match "paper-refine") "routing: revise request -> paper-refine"
 # agy build includes new pieces

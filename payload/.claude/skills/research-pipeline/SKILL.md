@@ -33,7 +33,7 @@ task_type: open-ended
 | S8 大纲 | `/paper-outline` | `paper/outline.md` | C1：主张与结构 |
 | S9 引文 | `/literature-review` | `Meta/citation-map.json` | C2：引文可靠吗 |
 | S10 成稿 | `/paper-draft`（`paper-writer-agent`） | `paper/draft.md` | C3：主张都有证据吗 |
-| S11 精修 | `/paper-refine`、可选 `/paper-polish` | `paper/versions/`、`reviews.json` | C4：还剩什么问题 |
+| S11 精修与统稿 | `/paper-refine`（含全文统稿）、可选 `/paper-polish` | `paper/versions/`、`reviews.json` | C4：还剩什么问题 |
 | S12 终检 | 研究者、`/replication-package` | `paper/final.md`、复现包、AI 披露 | C5：可以投稿吗 |
 
 ## 4. 推进

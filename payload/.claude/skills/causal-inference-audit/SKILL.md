@@ -19,6 +19,7 @@ task_type: open-ended
 
 ## 3. 核心流程与委派规则
 - **委派授权**：复杂识别诊断与替代设计比对可派出 `causal-inference-agent`（按 `Templates/handoff.md` 交接，一次一个）。
+- **写作衔接**：因果识别十条禁令与实证部分的展开顺序见 `.claude/skills/paper-draft/references/empirics.md`。
 1. **锁定目标 Estimand**：明确处理变量 $D$、结果变量 $Y$、观测单位、时间点、目标人群与估计量（ATT / ATE / LATE / 局部弹性）。
 2. **六项必答识别核查**（逐条给出制度/数据依据，不得敷衍）：
    - **冲击外生性**：政策为何在此时/此地/此类主体发生？谁选择了处理？

@@ -1,6 +1,6 @@
 ---
 name: paper-refine
-description: "Refine a paper draft through independent review rounds (F1/M1/m1 checklist + 5 scores, accept only on measurable improvement, else revert, max 3 rounds) and manage external journal R&R via a traceability matrix. Use for 精修、修改稿、返修、R&R、按审稿意见修改、润色并审阅、多轮修改."
+description: "Refine a paper draft through independent review rounds (F1/M1/m1 checklist + 5 scores, accept only on measurable improvement, else revert, max 3 rounds) and manage external journal R&R via a traceability matrix. Use for 精修、修改稿、返修、R&R、按审稿意见修改、润色并审阅、多轮修改、全文统稿、一致性审查."
 argument-hint: "[project folder / draft path]"
 data_access_level: verified_only
 task_type: open-ended
@@ -17,6 +17,7 @@ task_type: open-ended
 | 研究者直接提意见 | 简短复述后直接改，改完说明；不必走评审循环 |
 | 要系统提升质量 | 3.1 评审循环 |
 | 期刊审稿意见 | 3.2 返修 |
+| 各节已改完，要全文统稿或一致性审查 | 按 `references/integration.md` 统稿：先给发现分级，再做七项统稿任务 |
 | 只要语言 | `/paper-polish` |
 
 改前自动备份到 `paper/versions/`。同一个意见适用全文时一次改到位，包括摘要、英文摘要、结论和表注。同类问题反复出现时，找出造成它的规则并提议修改。

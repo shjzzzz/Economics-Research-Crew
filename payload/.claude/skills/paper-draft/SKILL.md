@@ -23,7 +23,7 @@ task_type: open-ended
 - **已有稿件时可直接改**：用结果表与作者—年份，不必先补登记，但每个数字要有出处。
 - 先用 `python .claude/scripts/kb_search.py search` 查库内知识卡与文献卡，能引就引。
 - 长节可派 `paper-writer-agent`（一次一个，按 `Templates/handoff.md`）。写入项目的 `paper/draft.md`；改已有稿时 hook 自动备份。
-- 默认先写主体，再写稳健性与至少两条机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版硬规则见 `references/top-journal-writing.md` §7。
+- 默认先写主体，再写稳健性与至少两条机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版硬规则见 `references/top-journal-writing.md` §7。写某一节前读 `references/` 下对应的文件：`intro.md`、`abstract.md`、`theory.md`、`empirics.md`。
 
 ## 3. 底线
 - **引文规范正确最优先**：不删文献、作者、年份和括号，不虚构；缺文献写 `⟦问：需要引用…⟧`。

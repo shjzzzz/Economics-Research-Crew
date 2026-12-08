@@ -28,7 +28,7 @@ task_type: open-ended
    - 缺失不等于 0，也不等于“未处理”。
    - 变量口径、跨期问卷变化和单位与正文一致。
 3. **估计**：一个首选设定（依理论与识别事先确定并写明理由；其他设定照实入稳健性，结果不同用条件表达，不为有利结果挑设定），主表由简到繁逐列展开；稳健性对准具体威胁；机制至少两条路径（计划不适用时写明）。
-4. **解读要点**：经济量级；对数用 `{{res:id:pct}}`；交互项同时给净效应和组间差值检验；不显著给置信区间。写法见 `Meta/style-guide.md` §IV.10C。
+4. **解读要点**：经济量级；对数用 `{{res:id:pct}}`；交互项同时给净效应和组间差值检验；不显著给置信区间。写法见 `Meta/style-guide.md` §IV.10C；设计审查清单与实证部分的顺序见 `.claude/skills/paper-draft/references/empirics.md`。
 5. **入簿**：每个规格（含不报告的）`spec log`，只有冻结计划里的加 `--planned`；待引用数字 `results import <CSV> --prefix <项目.表号> --source <CSV> --script <脚本> --spec <规格id> --stars`。重跑前 `results refresh --mark`，跑完 `results refresh`；交审前 `results verify`、`spec summary`、`layout check`。
 6. **日志**：按 `Templates/analysis-log.md`，写清偏离计划之处，区分预设与探索。
 
