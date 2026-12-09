@@ -173,6 +173,7 @@ def run_cases(a, vault):
                 ok = False
                 notes.append("dispatched %d agents" % n_agents)
         results.append({"id": c["id"], "pass": ok, "first": first, "routes": routes, "expect": c["expect"],
+                        "model": a.model or "cli-default",
                         "notes": notes, "seconds": round(time.time() - t0), "usage": usage})
         print("%-13s %s  first=%-32s routes=%s %s" % (c["id"], "PASS" if ok else "FAIL", first, routes, "; ".join(notes)), flush=True)
     (out / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")

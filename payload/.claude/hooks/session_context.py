@@ -76,7 +76,8 @@ def main():
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
                     lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编）。")
-        mem = memory_block(vault)
+        # resume 时旧对话里已有上次注入的记忆块，不再重复；startup/clear/compact 照常注入
+        mem = memory_block(vault) if (data.get("source") or "startup") != "resume" else ""
         if mem:
             lines.append(mem)
         if not lines:
