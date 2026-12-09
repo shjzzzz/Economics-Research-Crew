@@ -5,8 +5,8 @@
   "license": "CC-BY-NC-4.0",
   "policy": "design-pattern-only; never copy code or prompts verbatim",
   "last_audited_tag": "v3.24.5",
-  "last_audited_sha": "97ae9e79",
-  "last_audited_date": "2026-12-03",
+  "last_audited_sha": "d03c5ed3",
+  "last_audited_date": "2026-12-09",
   "adopted_patterns": [
     {
       "id": "socratic-non-generation-guardrail",
@@ -118,6 +118,22 @@
       "id": "claim-premise-decomposition",
       "tests": [],
       "untested": "prose-only premise-check mode in query-wiki SKILL.md section 4c"
+    },
+    {
+      "id": "retraction-coverage-counts",
+      "note": "native rewrite (ab810f3f idea): cite retraction counts a Crossref 404 DOI and an unavailable Crossref apart from checked-clean keys and judges neither",
+      "tests": [
+        "cite retraction counts a 404 DOI and an unavailable Crossref apart from a checked-clean key"
+      ],
+      "adopted": "2026-12-09"
+    },
+    {
+      "id": "protect-raw-resolved-path",
+      "note": "native rewrite (28a5f9ff lesson): protect_raw also checks the resolved path, so a junction or symlink into raw data still asks",
+      "tests": [
+        "protect_raw asks for an Edit through a junction that points into 06-Data/raw"
+      ],
+      "adopted": "2026-12-09"
     }
   ],
   "capability_map": [
@@ -263,5 +279,5 @@
       "reason": "与 ARS 特定商业模型路由或外语 README 翻译相关，不适用 ERC 架构"
     }
   ],
-  "last_audit_note": "v3.24.5 + 46 commits: adopted exact-title/first-author match, unavailable-vs-miss, retraction status with disputed ordering, citation re-check after revision, claim premise decomposition (query-wiki). Skipped: formatter (ERC uses pandoc), multi-seat reviewer contract hashes, DSH port, i18n READMEs."
+  "last_audit_note": "2026-12-09: reviewed per reviews/ars-2026-12-09.md"
 }

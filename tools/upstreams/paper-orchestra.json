@@ -7,9 +7,9 @@
   "license": "Apache-2.0",
   "policy": "design-pattern-only; no code copied (external API keys and LaTeX dependencies conflict with ERC's zero-dependency install)",
   "last_audited_tag": "",
-  "last_audited_sha": "290527df",
-  "last_audited_date": "2026-12-03",
-  "last_audit_note": "Reviewed PR #27 (image MIME type in LLM payload builders): rejected, provider/env excluded. See reviews/paper-orchestra-2026-12-03.md.",
+  "last_audited_sha": "4e3c0c0a",
+  "last_audited_date": "2026-12-09",
+  "last_audit_note": "2026-12-09: reviewed per reviews/paper-orchestra-2026-12-09.md",
   "adopted_patterns": [
     {
       "id": "autorater-checks",

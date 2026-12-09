@@ -7,9 +7,9 @@
   "license": "CC-BY-SA-4.0",
   "policy": "design-pattern-only; no text, code or prompt copying; StatsPAI binding, de-AIGC/watermark removal, p-hacking engine, vendored community collections and numeric benchmark are excluded",
   "last_audited_tag": "v2026.07",
-  "last_audited_sha": "799e12be",
-  "last_audited_date": "2026-12-03",
-  "last_audit_note": "Commits since baseline are README/star-history only. From the v2026.07 release adopted the method-family -> eval scenario coverage idea; numeric benchmarks and vendored collections still excluded.",
+  "last_audited_sha": "200169d7",
+  "last_audited_date": "2026-12-09",
+  "last_audit_note": "2026-12-09: reviewed per reviews/aers-2026-12-09.md",
   "adopted_patterns": [
     {
       "id": "spec-ledger",
@@ -85,6 +85,14 @@
         "eval:bunching-counterfactual",
         "eval:scm-inference"
       ]
+    },
+    {
+      "id": "eval-rubric-lint",
+      "note": "native rewrite (19334afe idea): every eval scenario must use a known check kind with non-empty, valid patterns, so a rubric cannot pass vacuously",
+      "tests": [
+        "eval rubric: unknown check kind or empty patterns fails the scenario lint"
+      ],
+      "adopted": "2026-12-09"
     }
   ],
   "candidate_patterns": [

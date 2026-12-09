@@ -6,10 +6,10 @@
   "url": "https://github.com/eugeniughelbur/obsidian-second-brain",
   "license": "MIT",
   "policy": "design-pattern-only; autonomous rewriting, scheduled self-editing and keyed research integrations are excluded",
-  "last_audited_tag": "v0.20.0",
-  "last_audited_sha": "8c74eaeb",
-  "last_audited_date": "2026-12-03",
-  "last_audit_note": "2026-12-03: 18 commits reviewed; adopted supersession rerank, hop eval cases, frontmatter comment fix; cross-session job visibility (#432) inspire-only; MCP v2, star/sponsor, deps excluded",
+  "last_audited_tag": "v0.21.0",
+  "last_audited_sha": "5df352de",
+  "last_audited_date": "2026-12-09",
+  "last_audit_note": "2026-12-09: reviewed per reviews/obsidian-second-brain-2026-12-09.md",
   "adopted_patterns": [
     {
       "id": "freshness-policy",
@@ -52,6 +52,39 @@
       "tests": [
         "frontmatter: a trailing ' # comment' is not part of the value"
       ]
+    },
+    {
+      "id": "search-log-eval-draft",
+      "note": "native rewrite (072e177b idea): opt-in ERC_SEARCH_LOG=1 writes query, hit count, top-5 paths (no text) to .erc-index/search-log.jsonl; kb_search eval-draft turns it into needs_review QRELS",
+      "tests": [
+        "search log is off by default and records query, hit count and top paths when ERC_SEARCH_LOG=1",
+        "eval-draft turns the search log into needs_review cases, zero-hit queries as traps"
+      ],
+      "adopted": "2026-12-09"
+    },
+    {
+      "id": "eval-ndcg-categories",
+      "note": "native rewrite (f0d8e22c idea): eval reports ndcg@k and per-category recall/MRR; no benchmark data or script taken",
+      "tests": [
+        "eval reports ndcg and per-category recall"
+      ],
+      "adopted": "2026-12-09"
+    },
+    {
+      "id": "source-drift-warning",
+      "note": "native rewrite (b5c2a39f idea): wiki_lint warns when a cited source page was updated after the citing page; report only",
+      "tests": [
+        "source page updated after the citing page gets one source-drift warning"
+      ],
+      "adopted": "2026-12-09"
+    },
+    {
+      "id": "memory-injection-line-cut",
+      "note": "native rewrite (4255f8e0 idea): session_context cuts the memory block on whole lines and names what was left out",
+      "tests": [
+        "session_context truncation cuts on a line boundary and names the omitted memory file"
+      ],
+      "adopted": "2026-12-09"
     }
   ],
   "candidate_patterns": [
@@ -192,6 +225,22 @@
         "star prompt"
       ],
       "reason": "Keyed or non-research integrations and marketing material"
+    },
+    {
+      "id": "session_start_network_check",
+      "keywords": [
+        "newer release exists",
+        "session-start notice"
+      ],
+      "reason": "session_context is zero-network and zero-subprocess by design; upgrades go through the installer"
+    },
+    {
+      "id": "ascii_punctuation_cleaning",
+      "keywords": [
+        "banned substitution punctuation",
+        "ascii sweep"
+      ],
+      "reason": "English ASCII rule; ERC is Chinese typesetting and never rewrites researcher text automatically"
     }
   ]
 }
