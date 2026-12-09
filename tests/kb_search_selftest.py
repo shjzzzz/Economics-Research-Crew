@@ -134,6 +134,41 @@ open(q, "w", encoding="utf-8").write(json.dumps([
 rc, out, _ = run("eval", q, "--k", "1,5"); j = json.loads(out)
 chk(rc == 0 and j["cases"] == 3 and j["recall"]["@5"] == 0.667 and j["misses"] == ["火星殖民"], "eval: recall@5 = 2/3 and the miss is listed")
 chk(j.get("trap_cases") == 2 and j.get("trap_refused") == 2 and j.get("trap_refusal_rate") == 1.0, "eval: trap cases refused (no match + weak match)")
+def run_env(extra, *a):
+    env = {k: x for k, x in os.environ.items() if k != "ERC_SEARCH_LOG"}; env.update(extra)
+    r = subprocess.run([sys.executable, "-X", "utf8", kb] + list(a) + ["--vault", v], capture_output=True, text=True, encoding="utf-8", env=env)
+    return r.returncode, r.stdout
+logp = os.path.join(v, ".erc-index", "search-log.jsonl")
+run_env({}, "search", "tax compliance")
+off = not os.path.exists(logp)
+run_env({"ERC_SEARCH_LOG": "1"}, "search", "tax compliance")
+run_env({"ERC_SEARCH_LOG": "1"}, "search", "tax compliance")
+run_env({"ERC_SEARCH_LOG": "1"}, "search", "完全不存在的外星税制")
+lg = [json.loads(x) for x in open(logp, encoding="utf-8").read().splitlines()] if os.path.exists(logp) else []
+chk(off and len(lg) == 3 and lg[0]["query"] == "tax compliance" and lg[0]["scope"] == "wiki" and lg[0]["hits"] > 0
+    and lg[0]["top"][0] == "03-Literature/smith2020.md" and len(lg[0]["top"]) <= 5 and lg[2]["hits"] == 0
+    and "snippet" not in open(logp, encoding="utf-8").read(),
+    "search log is off by default and records query, hit count and top paths when ERC_SEARCH_LOG=1")
+dr = os.path.join(v, "draft.json")
+rc, out, _ = run("eval-draft", "--out", dr); d = json.load(open(dr, encoding="utf-8")) if os.path.exists(dr) else []
+rc2, o2, _ = run("eval", dr); j2 = json.loads(o2) if rc2 == 0 else {}
+chk(rc == 0 and len(d) == 2 and all(c["needs_review"] for c in d)
+    and any(c["q"] == "tax compliance" and c["expect"] == ["smith2020"] for c in d)
+    and any(c["q"] == "完全不存在的外星税制" and c["expect"] == [] for c in d)
+    and j2.get("cases") == 1 and j2.get("trap_refused") == 1,
+    "eval-draft turns the search log into needs_review cases, zero-hit queries as traps")
+q2 = os.path.join(v, "qrels2.json")
+open(q2, "w", encoding="utf-8").write(json.dumps([
+    {"q": "tax compliance", "expect": ["smith2020"], "category": "en"},
+    {"q": "稽查威慑", "expect": ["smith2020"], "category": "zh"},
+    {"q": "火星殖民", "expect": ["smith2020"], "category": "zh"}], ensure_ascii=False))
+rc, out, _ = run("eval", q2, "--k", "5"); j = json.loads(out)
+bc = j.get("by_category", {})
+plain = json.loads(run("eval", q, "--k", "5")[1])
+chk(rc == 0 and j["ndcg"]["@5"] > 0 and bc.get("en") == {"cases": 1, "recall": {"@5": 1.0}, "mrr": 1.0}
+    and bc.get("zh", {}).get("cases") == 2 and bc["zh"]["recall"]["@5"] == 0.5
+    and "by_category" not in plain and "ndcg" in plain,
+    "eval reports ndcg and per-category recall")
 w("MOC/tax-moc.md", "---\ntype: moc\ntitle: 税收遵从总览\n---\n# MOC\n[[smith2020]] [[chen2018]]\n")
 rc, out, _ = run("orient", "纳税遵从", "工具变量"); j = json.loads(out)
 years = [x["year"] for x in j["timeline"] if x["year"] is not None]

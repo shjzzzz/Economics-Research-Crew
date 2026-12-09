@@ -4,6 +4,8 @@
     python kb_search.py search QUERY... [--vault PATH] [--scope wiki|legacy|raw|project|meta|all]
                         [--type T[,T]] [--year Y|Y1-Y2] [--cite-key K] [--limit DOCS]
                         [--mode any|all] [--expand-links HOPS]
+                        ERC_SEARCH_LOG=1 appends one JSON line per query (ts, query, scope, hit count,
+                        top-5 paths; no text) to <vault>/.erc-index/search-log.jsonl (off by default)
     python kb_search.py orient QUERY... [--vault PATH] [--scope S] [--limit DOCS]
                         pre-query orientation map: matched aliases, MOC hubs, and hits sorted
                         chronologically (oldest -> newest) so later amendments/papers stand out
@@ -20,7 +22,12 @@
                         retrieval benchmark: QRELS = [{"q": question, "expect": [cite_key or file stem]}];
                         supports trap/no-answer cases ("expect": [] or "trap": true) and reports
                         recall@k, MRR, misses, and trap_refusal_rate; hop cases ("hop": true: no shared
-                        word with the expected page) are scored apart, with and without --expand-links 1
+                        word with the expected page) are scored apart, with and without --expand-links 1;
+                        also reports ndcg@k, and recall/MRR per "category" when cases carry one
+    python kb_search.py eval-draft [--vault PATH] [--out FILE] [--min-hits N]
+                        draft QRELS from the search log: one needs_review case per distinct query seen
+                        at least N times (default 1), expect = most frequent first hit; zero-hit
+                        queries become trap candidates. Review every case before using it with eval
 
 Every command first brings <vault>/.erc-index/kb.sqlite up to date (stat-based, incremental), so
 results never lag behind the notes. Notes are split into heading-level chunks; Chinese is indexed as
@@ -41,6 +48,7 @@ import argparse
 import csv
 import datetime
 import json
+import math
 import os
 import re
 import sqlite3
@@ -509,8 +517,53 @@ def check_cites(vault, file_path):
             "malformed_tags": malformed, "ok": not unknown and not malformed}
 
 
+def log_search(vault, a, res):
+    """Opt-in (ERC_SEARCH_LOG=1): one line per query in .erc-index/search-log.jsonl; paths only, never text. Never raises."""
+    if os.environ.get("ERC_SEARCH_LOG") != "1":
+        return
+    try:
+        rec = {"ts": datetime.datetime.now().isoformat(timespec="seconds"), "query": res["query"], "scope": a.scope,
+               "hits": res["total"], "top": list(dict.fromkeys(h["path"] for h in res["hits"]))[:5]}
+        d = vault / ".erc-index"
+        d.mkdir(exist_ok=True)
+        with open(d / "search-log.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except (OSError, KeyError, TypeError):
+        pass
+
+
+def eval_draft(vault, a):
+    """Draft QRELS from the search log: one case per distinct query, needs_review, zero-hit queries as traps."""
+    log = vault / ".erc-index" / "search-log.jsonl"
+    recs = []
+    for ln in (log.read_text(encoding="utf-8", errors="replace").splitlines() if log.is_file() else []):
+        try:
+            recs.append(json.loads(ln))
+        except ValueError:
+            pass
+    by_q = {}
+    for r in recs:
+        by_q.setdefault(r.get("query", ""), []).append(r)
+    cases = []
+    for q, rs in by_q.items():
+        if not q or len(rs) < a.min_hits:
+            continue
+        firsts = Counter(Path(r["top"][0]).stem for r in rs if r.get("top"))
+        c = {"q": q, "expect": [firsts.most_common(1)[0][0]] if firsts else [], "needs_review": True}
+        if rs[-1].get("scope") not in (None, "wiki"):
+            c["scope"] = rs[-1]["scope"]
+        cases.append(c)
+    return cases
+
+
+def ndcg(rel, n, k):
+    """Binary-relevance NDCG@k; the ideal ranking puts min(n, k) relevant documents first."""
+    ideal = sum(1 / math.log2(i + 1) for i in range(1, min(n, k) + 1))
+    return sum(1 / math.log2(i + 1) for i, r in enumerate(rel[:k], 1) if r) / ideal if ideal else 0.0
+
+
 def evaluate(vault, a):
-    """Retrieval benchmark: QRELS is a JSON list of {"q": question, "expect": [cite_key or file stem, ...], "scope"?, "trap"?}.
+    """Retrieval benchmark: QRELS is a JSON list of {"q": question, "expect": [cite_key or file stem, ...], "scope"?, "trap"?, "category"?}.
     A positive question counts as found at k when any expected source is among the first k documents returned.
     A trap/no-answer question ("expect": [] or "trap": true) counts as refused when hits is empty or note starts with 'weak match'.
     A hop question ("hop": true) shares no content word with its expected page, so only a wikilink step can reach it;
@@ -525,24 +578,34 @@ def evaluate(vault, a):
         res = find(vault, ns)
         want = {str(x).lower() for x in c.get("expect", [])}
         docs = list(dict.fromkeys((h["cite_key"].lower(), Path(h["path"]).stem.lower()) for h in res["hits"]))
-        return res, next((i for i, d in enumerate(docs, 1) if want & set(d)), None)
+        return res, next((i for i, d in enumerate(docs, 1) if want & set(d)), None), [bool(want & set(d)) for d in docs]
 
     for c in cases:
         if c.get("hop") and c.get("expect"):
             hops.append({"q": c["q"], "plain": rank_of(c, 0)[1], "expand1": rank_of(c, 1)[1]})
             continue
-        res, rank = rank_of(c, 0)
+        res, rank, rel = rank_of(c, 0)
         is_trap = bool(c.get("trap")) or len(c.get("expect", [])) == 0
         if is_trap:
             refused = (not res["hits"]) or res.get("note", "").startswith("weak match")
             traps.append({"q": c["q"], "refused": refused})
             continue
-        rows.append({"q": c["q"], "rank": rank})
+        rows.append({"q": c["q"], "rank": rank, "rel": rel, "n": len(c["expect"]), "cat": c.get("category")})
     n = max(len(rows), 1)
     out = {"cases": len(rows),
            "recall": {"@%d" % k: round(sum(1 for r in rows if r["rank"] and r["rank"] <= k) / n, 3) for k in ks},
            "mrr": round(sum(1.0 / r["rank"] for r in rows if r["rank"]) / n, 3),
+           "ndcg": {"@%d" % k: round(sum(ndcg(r["rel"], r["n"], k) for r in rows) / n, 3) for k in ks},
            "misses": [r["q"] for r in rows if not r["rank"]]}
+    cats = sorted({r["cat"] for r in rows if r["cat"]})
+    if cats:
+        out["by_category"] = {}
+        for ct in cats:
+            rs = [r for r in rows if r["cat"] == ct]
+            out["by_category"][ct] = {
+                "cases": len(rs),
+                "recall": {"@%d" % k: round(sum(1 for r in rs if r["rank"] and r["rank"] <= k) / len(rs), 3) for k in ks},
+                "mrr": round(sum(1.0 / r["rank"] for r in rs if r["rank"]) / len(rs), 3)}
     if traps:
         ref = sum(1 for t in traps if t["refused"])
         out["trap_cases"] = len(traps)
@@ -751,7 +814,7 @@ def context_pack(vault, a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("index", "search", "orient", "check-cites", "stats", "eval", "context", "cognee-index"):
+    for name in ("index", "search", "orient", "check-cites", "stats", "eval", "eval-draft", "context", "cognee-index"):
         p = sub.add_parser(name)
         p.add_argument("--vault", default=".")
         if name == "index":
@@ -784,6 +847,9 @@ def main(argv=None):
             p.add_argument("qrels")
             p.add_argument("--k", default="5,10")
             p.add_argument("--scope", default="wiki")
+        if name == "eval-draft":
+            p.add_argument("--out")
+            p.add_argument("--min-hits", dest="min_hits", type=int, default=1)
     a = ap.parse_args(argv)
     vault = Path(a.vault).resolve()
     if a.cmd == "cognee-index" or getattr(a, "engine", "fts") == "cognee":
@@ -801,10 +867,10 @@ def main(argv=None):
             print(json.dumps(cognee_index(vault, [t.strip() for t in a.scope.split(",") if t.strip()]), ensure_ascii=False, indent=2))
         elif a.cmd == "context":
             print(json.dumps(context_pack(vault, a), ensure_ascii=False, indent=2))
-        elif a.cmd == "search" and a.engine == "cognee":
-            print(json.dumps(cognee_find(vault, a), ensure_ascii=False, indent=2))
         elif a.cmd == "search":
-            print(json.dumps(find(vault, a), ensure_ascii=False, indent=2))
+            res = cognee_find(vault, a) if a.engine == "cognee" else find(vault, a)
+            log_search(vault, a, res)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
         elif a.cmd == "orient":
             print(json.dumps(orient(vault, a), ensure_ascii=False, indent=2))
         elif a.cmd == "check-cites":
@@ -813,6 +879,14 @@ def main(argv=None):
             return 0 if res["ok"] else 1
         elif a.cmd == "eval":
             print(json.dumps(evaluate(vault, a), ensure_ascii=False, indent=2))
+        elif a.cmd == "eval-draft":
+            cases = eval_draft(vault, a)
+            if not cases:
+                sys.stderr.write("eval-draft: no search log (set ERC_SEARCH_LOG=1 and run some searches first)\n")
+            elif a.out:
+                Path(a.out).write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            else:
+                print(json.dumps(cases, ensure_ascii=False, indent=2))
         elif a.cmd == "stats":
             stats(vault)
         else:

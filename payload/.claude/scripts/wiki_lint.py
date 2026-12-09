@@ -448,6 +448,14 @@ def _wikilink_in_mounts(raw, mount_stems):
     return True
 
 
+def _updated_date(fm):
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str((fm or {}).get("updated", "")))
+    try:
+        return datetime.date(*map(int, m.groups())) if m else None
+    except ValueError:
+        return None
+
+
 def lint(vault, strict=False, against=None):
     findings = []
 
@@ -511,10 +519,19 @@ def lint(vault, strict=False, against=None):
                 srcs = fm.get("sources", [])
                 if isinstance(srcs, str):
                     srcs = [srcs]
+                mine, newer = _updated_date(fm), []
                 for s in srcs:
                     if looks_like_path(s):
                         if not ((vault / s).exists() or (p.parent / s).exists() or _source_exists_in_mounts(s, mounts)):
                             add("error", rel, "sources", "source path not found: %s" % s)
+                        elif mine:
+                            sp = next((q for q in (vault / s, p.parent / s) if q.is_file() and q.suffix.lower() == ".md"), None)
+                            sd = _updated_date(parse_frontmatter(read_cached(sp))[0]) if sp else None
+                            if sd and sd > mine:
+                                newer.append("%s (updated %s)" % (s, sd))
+                if newer:
+                    add("warning", rel, "source-drift", "newer source(s): %s; this page updated %s; re-check this page against the newer source"
+                        % ("; ".join(newer), mine))
         for m in WIKILINK.finditer(_strip_code_spans(text)):
             target = _target(m.group(1))
             if (not _resolve_wikilink(m.group(1), stems, vault)

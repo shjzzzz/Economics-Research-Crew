@@ -366,6 +366,12 @@ Ok (@($j.findings | Where-Object { $_.check -eq "link" }).Count -ge 1) "broken w
 Ok (@($j.findings | Where-Object { $_.check -eq "sources" -and $_.level -eq "error" }).Count -ge 1) "unresolvable source found"
 Ok (@($j.findings | Where-Object { $_.check -eq "frontmatter" -and $_.level -eq "error" }).Count -ge 1) "unclosed frontmatter found"
 Ok (@($j.findings | Where-Object { $_.check -eq "orphan" }).Count -ge 1 -and @($j.findings | Where-Object { $_.check -eq "freshness" -and $_.file -match "stale" }).Count -eq 1 -and @($j.findings | Where-Object { $_.check -eq "freshness" -and $_.file -match "good" }).Count -eq 0) "orphan page found; stale evidence page gets one freshness warning"
+[IO.File]::WriteAllText((Join-Path $lit "drift.md"), "---`ntype: literature`nsources: [03-Literature/newsrc.md]`nverification: unverified`nupdated: 2020-01-01`n---`nx`n", $enc)
+[IO.File]::WriteAllText((Join-Path $lit "newsrc.md"), "---`ntype: literature`nsources: [https://doi.org/10.1/z]`nverification: unverified`nupdated: 2021-01-01`n---`ny`n", $enc)
+$jd = ((& $py -X utf8 $lint lint --vault $v --json) -join "`n") | ConvertFrom-Json
+$sd = @($jd.findings | Where-Object { $_.check -eq "source-drift" })
+Ok ($sd.Count -eq 1 -and $sd[0].file -match "drift" -and $sd[0].msg -match "newsrc" -and $sd[0].msg -match "2020-01-01" -and $sd[0].msg -match "2021-01-01") "source page updated after the citing page gets one source-drift warning"
+Remove-Item -LiteralPath (Join-Path $lit "drift.md"), (Join-Path $lit "newsrc.md") -Force
 Ok (@($j.findings | Where-Object { $_.check -eq "orphan" -and $_.file -match "good|other" }).Count -eq 0) "pages linked from index/notes are not orphans"
 Ok (@($j.findings | Where-Object { $_.file -match "nofm" -and $_.check -eq "frontmatter" -and $_.level -eq "warning" }).Count -eq 0) "no follow-on warnings after frontmatter error"
 $legacy = Join-Path $v "旧税法笔记.md"
