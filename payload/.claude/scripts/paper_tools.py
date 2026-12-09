@@ -482,7 +482,7 @@ def cmd_cite_retraction(a):
     keys = [a.key] if a.key else sorted(m["entries"])
     if offline(a):
         sys.exit("--offline 下无法查询撤稿状态。")
-    found = skipped = 0
+    found = skipped = missing = unavailable = 0
     for k in keys:
         e = m["entries"].get(k)
         if not e:
@@ -492,7 +492,12 @@ def cmd_cite_retraction(a):
             continue
         cands = crossref_fetch(doi=e["doi"])
         if cands is None:
+            unavailable += 1
             print("%-24s Crossref 不可用，未检查" % k)
+            continue
+        if not cands:
+            missing += 1
+            print("%-24s Crossref 无此 DOI 记录，未判定撤稿状态（请核对 DOI）" % k)
             continue
         before = (e.get("retraction") or {}).get("state")
         st = _record_retraction(e, cands[0] if cands else None)
@@ -502,8 +507,9 @@ def cmd_cite_retraction(a):
             if st["state"] != before:
                 e.pop("retraction_ack", None)
     save(path, m)
-    print("检查 %d 条有 DOI 的引文：撤稿/恢复/关注声明 %d 条；无 DOI 跳过 %d 条（中文与法规文献请人工核对）。" % (
-        len(keys) - skipped, found, skipped))
+    checked = len(keys) - skipped - missing - unavailable
+    print("检查 %d 条有 DOI 的引文：撤稿/恢复/关注声明 %d 条，未见撤稿 %d 条；Crossref 无此 DOI 记录 %d 条、不可用 %d 条（均未判定）；"
+          "无 DOI 跳过 %d 条（中文与法规文献请人工核对）。" % (checked, found, checked - found, missing, unavailable, skipped))
 
 
 def cmd_cite_confirm(a):

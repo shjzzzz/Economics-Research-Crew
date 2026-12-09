@@ -39,11 +39,21 @@ def memory_block(vault):
         eff = [r.rstrip() for r in rows
                if r.strip() and not r.lstrip().startswith(("#", ">", "|", "---")) and "待填" not in r]
         if eff:
-            parts.append("[ERC 研究者记忆 Meta/memory/%s]\n%s" % (name, "\n".join(eff)))
-    out = "\n".join(parts)
-    if len(out) > MEMORY_CAP:
-        out = out[:MEMORY_CAP] + "…（已截断，完整内容见 Meta/memory/）"
-    return out
+            parts.append((name, ["[ERC 研究者记忆 Meta/memory/%s]" % name] + eff))
+    out, used, omitted = [], 0, {}
+    for name, rows in parts:  # whole lines only, so no rule is cut mid-sentence
+        for i, r in enumerate(rows):
+            if used + len(r) + 1 > MEMORY_CAP:
+                omitted[name] = omitted.get(name, 0) + (len(rows) - 1 if i == 0 else 1)
+                if i == 0:
+                    break
+                continue
+            out.append(r)
+            used += len(r) + 1
+    if omitted:
+        out.append("…（已截断：未注入 %d 行，见 %s）" % (sum(omitted.values()),
+                                                 "、".join("Meta/memory/" + n for n in omitted)))
+    return "\n".join(out)
 
 
 def main():

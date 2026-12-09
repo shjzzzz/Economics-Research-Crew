@@ -283,6 +283,9 @@ Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="0
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path="03-Literature/_sources/p.pdf"}}) -eq 0) "Write NEW source allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$proc}}) -eq 0) "Write processed allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 06-Data/raw/a.csv"}}) -eq "ask") "Bash rm raw asks"
+$jn = Join-Path $v "linkraw"; $null = New-Item -ItemType Junction -Path $jn -Target $rawDir
+try { Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=(Join-Path $jn "a.csv")}}) -eq "ask") "protect_raw asks for an Edit through a junction that points into 06-Data/raw" }
+finally { (Get-Item -LiteralPath $jn -Force).Delete() }
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq "ask") "PowerShell Remove-Item raw asks"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="echo x > 06-Data/raw/a.csv"}}) -eq "ask") "Bash redirect into raw asks"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/"}}) -eq "ask") "Bash cp into raw asks"
@@ -690,6 +693,7 @@ $mockAObj = [ordered]@{ "title:tax salience evidence from india" = @(@{doi="10.9
     "title:example study of tax salience" = @(@{doi="10.9999/example.001"; title="Example Study of Tax Salience"; year=2009; venue="Example Journal"; authors=@("A. Author")});
     "title:offline paper" = $null;
     "doi:10.9/retracted" = @(@{doi="10.9/retracted"; title="Retracted Tax Study"; year=2018; venue="J"; authors=@("D. Gone"); updates=@(@{type="retraction"; doi="10.9/notice"; date=@(2020,5,1)})});
+    "doi:10.9/down" = $null;
     "doi:10.9/disputed" = @(@{doi="10.9/disputed"; title="Disputed Tax Study"; year=2018; venue="J"; authors=@("E. Maybe"); updates=@(@{type="retraction"; doi="10.9/n1"; date=@(2021)}, @{type="reinstatement"; doi="10.9/n2"; date=@(2021,6,1)})}) }
 [IO.File]::WriteAllText($mockA, ($mockAObj | ConvertTo-Json -Depth 8), $enc)
 function PTA([string[]]$A) { $ErrorActionPreference = "Continue"; $env:ERC_CROSSREF_MOCK = $mockA; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
@@ -706,6 +710,9 @@ Ok ((PTA @("cite","retraction","--key","rt1")) -match "rt1\s+retracted") "cite r
 $null = PTA @("cite","confirm","--key","rt1","--note","讨论该撤稿文献本身")
 $o = PTA @("cite","check",$rtDraft); Ok ($o -match "rc=0" -and $o -notmatch "rt1 已被撤稿") "researcher confirm acknowledges citing a retracted work"
 $o = PTA @("cite","check",$rtDraft,"--strict"); Ok ($o -match "rc=1" -and $o -match "dp1") "--strict turns a disputed retraction into an error"
+$null = PTA @("cite","add","--key","nf1","--title","Lost Tax Study","--year","2016","--doi","10.9/nofound")
+$null = PTA @("cite","add","--key","down2","--title","Down Tax Study","--year","2017","--doi","10.9/down")
+$o1 = PTA @("cite","retraction","--key","nf1"); $o2 = PTA @("cite","retraction","--key","down2"); Ok ($o1 -match "nf1\s+Crossref 无此 DOI 记录" -and $o1 -match "无此 DOI 记录 1 条、不可用 0 条" -and $o2 -match "down2\s+Crossref 不可用" -and $o2 -match "无此 DOI 记录 0 条、不可用 1 条" -and $o1 -match "未见撤稿 0 条") "cite retraction counts a 404 DOI and an unavailable Crossref apart from a checked-clean key"
 $res = Join-Path $v12 "06-Data\processed\t.csv"
 New-Item -ItemType Directory -Force (Split-Path $res) | Out-Null
 [IO.File]::WriteAllText($res, "row,coef`nDID,-0.12345`n", $enc)
@@ -1427,6 +1434,9 @@ Ok ($scMem -match '回归默认用Stata规则17' -and $scMem -notmatch '用户�
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\rules.md"), ("---`ninject: true`n---`n# Rules`n" + (("- " + ("长" * 200) + "`n") * 40)), $enc)
 $scBig = SC17 @{cwd=$v17; source="startup"}
 Ok ($scBig.Length -lt 4500 -and $scBig -match '已截断') "session_context caps Meta/memory injection at about 3 KB"
+$bigCtx = ($scBig | ConvertFrom-Json).hookSpecificOutput.additionalContext -split "`n"
+$ruleLines = @($bigCtx | Where-Object { $_ -like "- *" })
+Ok ($ruleLines.Count -ge 1 -and @($ruleLines | Where-Object { $_.Length -ne 202 }).Count -eq 0 -and $bigCtx[-1] -match "未注入 \d+ 行" -and $bigCtx[-1] -match "Meta/memory/rules\.md") "session_context truncation cuts on a line boundary and names the omitted memory file"
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\lessons.md"), "---`ntype: memory-lessons`ninject: true`n---`n- 声明注入的经验标记17`n", $enc)
 Ok ((SC17 @{cwd=$v17; source="startup"}) -match '声明注入的经验标记17') "session_context injection follows frontmatter inject: true, not file names"
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\environment.md"), "# Env`npassword: hunter2abc`n", $enc)

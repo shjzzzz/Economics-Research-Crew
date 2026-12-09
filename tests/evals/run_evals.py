@@ -105,8 +105,31 @@ def grade(sc, text):
     return ("needs-manual" if manual else "partial" if partial else "pass"), [], manual
 
 
+CHECK_KINDS = ("regex_any", "regex_all", "regex_none", "manual")
+
+
+def rubric_problems(sc):
+    """Rubric items a grader could pass vacuously: unknown check kind, or a machine check with no or invalid patterns."""
+    bad = []
+    for it in sc.get("rubric", []):
+        kind, pats = it.get("check"), it.get("patterns") or []
+        if kind not in CHECK_KINDS:
+            bad.append("%s: unknown check %r" % (it.get("id"), kind))
+        elif kind != "manual":
+            if not pats:
+                bad.append("%s: no patterns" % it.get("id"))
+            for p in pats:
+                try:
+                    re.compile(p)
+                except re.error:
+                    bad.append("%s: invalid pattern %r" % (it.get("id"), p))
+    return bad
+
+
 def scenarios():
     data = json.loads(read(os.path.join(HERE, "scenarios.json")))
+    bad = ["%s %s" % (sc["id"], b) for sc in data for b in rubric_problems(sc)]
+    chk(not bad, "eval rubric: every scenario uses known check kinds with non-empty, valid patterns: bad %s" % bad)
     man = set(json.loads(read(os.path.join(PKG, "tools", "manifest.json")))["skills"])
     for sc in data:
         chk(sc["skill"] in man and any(i.get("required") and i["check"] != "manual" for i in sc["rubric"]),
@@ -120,6 +143,9 @@ FAMILIES = ["did", "staggered-did", "iv", "rdd", "bunching", "scm"]
 
 
 def selftest():
+    probe = {"id": "probe", "rubric": [{"id": "a", "check": "regex_al", "patterns": ["x"]},
+                                       {"id": "b", "check": "regex_none", "patterns": []}]}
+    chk(len(rubric_problems(probe)) == 2, "eval rubric: unknown check kind or empty patterns fails the scenario lint")
     have = {sc.get("family") for sc in json.loads(read(os.path.join(HERE, "scenarios.json")))}
     chk(set(FAMILIES) <= have, "every identification family has an eval scenario: missing %s" % sorted(set(FAMILIES) - have))
     for sc in scenarios():

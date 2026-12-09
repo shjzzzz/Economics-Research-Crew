@@ -101,7 +101,11 @@ def main():
         if not fp:
             done()
         absp = os.path.normpath(fp if os.path.isabs(fp) else os.path.join(cwd, fp))
-        if is_protected(absp):
+        try:
+            real = os.path.realpath(absp)  # a junction or symlink inside the vault may point into raw data
+        except (OSError, ValueError):
+            real = absp
+        if is_protected(absp) or is_protected(real):
             if tool == "Write" and not os.path.exists(absp):
                 done()
             block("%s 要改动已有的原始资料（%s）。原始数据与文献原件默认只读，派生结果应写到 06-Data/processed；确需改动再放行。" % (tool, fp))
