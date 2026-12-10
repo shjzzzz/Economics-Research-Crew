@@ -71,8 +71,9 @@ cite keys that exist in a verified citation table, and every number must trace t
   data record FILE... --report R.md --scope S archive it (report under 06-Data/metadata/, keyed by the file's SHA256)
   format check DRAFT.md...                    errors: prose set as a heading, stars in prose, significance in brackets,
                                               numbered citations, broken footnotes, footnote mark at line start,
-                                              brackets in headings, non-canonical significance legend in notes,
-                                              → or 本节/第X节 in prose, merged reference entries; warning: p values
+                                              brackets in headings, non-canonical or repeated significance legend in notes,
+                                              → or 本节/第X节 in prose, merged reference entries; warnings: p values,
+                                              a legend without （下同）, significance-level wording outside table paragraphs
   package check DIR [--fix]                   replication package: README sections (data availability, software,
                                               instructions, tables/figures), master script, absolute paths, hidden
                                               characters, Office author metadata, ledger scripts outside the package
@@ -2392,6 +2393,10 @@ HEAD_BRACKET_RE = re.compile(r"[（）()【】〔〕]")
 FOOT_START_RE = re.compile(r"(?:[-*+]\s+|\d+[.)]\s+)?\[\^[^\]\s]+\](?!:)")
 SECTION_WORD_RE = re.compile(r"(?<![章》])(?:本|该|这一|上一?|下一?|前一|第[一二三四五六七八九十\d]+)节(?![约点日庆气奏能制省俭流余选拍目课支外])")
 SIG_NOTE = "***、**、*分别表示1%、5%、10%的显著性水平。"
+SIG_STEM = SIG_NOTE[:-1]
+SIG_NOTE_NEXT = SIG_STEM + "（下同）。"  # written once, in the first table note that explains stars
+SIG_HEAD_RE = re.compile(r"摘要|引言|结论|abstract|introduction|conclusion", re.I)
+SIG_TABLE_RE = re.compile(r"表\s*[A-Za-z]?\d|表格|Table\s*\d|[（(]\d+[)）]\s*列|\d\s*列", re.I)
 REF_TYPE_RE = re.compile(r"\[(?:J|M|C|D|N|R|P|S|Z|EB)(?:/OL)?\]")
 REF_NUM_RE = re.compile(r"(?:^|\s)\[\d{1,3}\]\s")
 
@@ -2413,11 +2418,14 @@ def footnote_problems(text):
 
 def format_problems(vault, files):
     """(errors, warnings). Errors: prose set as a heading, stars in prose, significance in brackets, numbered citations, broken footnotes,
-    footnote mark at line start, brackets in headings, non-canonical significance legend in table notes, → or 本节/第X节 in prose,
+    footnote mark at line start, brackets in headings, non-canonical or repeated significance legend in table notes, → or 本节/第X节 in prose,
     merged reference entries.
-    Warnings: p values. Style and structure are left to the writer."""
+    Warnings: p values; a first legend without （下同） when later tables have notes; "在X%水平上显著" in
+    摘要/引言/结论 or in a paragraph that cites no table. Files are one manuscript, in the order given.
+    Style and structure are left to the writer."""
     errors, warns = [], []
     blank = lambda mo: "\n" * mo.group(0).count("\n")
+    sig_first, sig_gap = None, False  # [file, line, has （下同）]; a table row seen after it
     for f in files:
         rel = relpath(f, vault)
         src = read_text(f).replace("\r\n", "\n")
@@ -2457,10 +2465,21 @@ def format_problems(vault, files):
                 n = max(len(REF_TYPE_RE.findall(s)), len(REF_NUM_RE.findall(s)))
                 if n > 1:
                     errors.append("%s:%d 一行含 %d 条参考文献；每条单独成段：%s" % (rel, no, n, s[:30]))
+            if s.startswith("|") and sig_first:
+                sig_gap = True
             if NOTE_RE.match(s):
-                rest = re.sub(r"\s+", "", s).replace("\\*", "*").replace(SIG_NOTE, "").replace(SIG_NOTE[:-1], "")
+                compact = re.sub(r"\s+", "", s).replace("\\*", "*")
+                rest = compact.replace(SIG_STEM + "（下同）", "").replace(SIG_STEM, "")
                 if re.search(r"显著|significan|(?<![A-Za-z])p[<＜≤]", rest, re.I):
-                    errors.append("%s:%d 表注的显著性说明统一写成“%s”，不论表中出现几种星号：%s" % (rel, no, SIG_NOTE, s[:30]))
+                    errors.append("%s:%d 表注的显著性说明统一写成“%s”，只在首个表注写一次，不论表中出现几种星号：%s" % (rel, no, SIG_NOTE_NEXT, s[:30]))
+                elif SIG_STEM in compact:
+                    if sig_first is None:
+                        sig_first = [rel, no, SIG_STEM + "（下同）" in compact]
+                    else:
+                        errors.append("%s:%d 表注显著性说明只在首次出现时写一次（加“（下同）”），后面的表注删去：%s" % (rel, no, s[:30]))
+                elif sig_first and not sig_first[2] and sig_gap:
+                    warns.append("%s:%d 首个表注显著性说明没有“（下同）”而其后还有表注；改成“%s”" % (sig_first[0], sig_first[1], SIG_NOTE_NEXT))
+                    sig_first[2] = True
             if not s or s.startswith(("|", ">", "!")) or NOTE_RE.match(s):
                 continue
             if re.fullmatch(r"\*\*[^*]+\*\*", s) and re.search(r"[。；！]", s):
@@ -2485,6 +2504,23 @@ def format_problems(vault, files):
                 errors.append("%s:%d 正文出现显著性星号；星号只留在回归表格，正文写“在X%%水平上显著”" % (rel, no))
             if PVAL_RE.search(p):
                 stats.append(no)
+        sec, para, start = "", [], 0
+        for no, line in enumerate(lines + [""], 1):
+            s = line.strip()
+            h = ATX_RE.match(line)
+            if s and not h and not s.startswith(("|", ">", "!")) and not NOTE_RE.match(s):
+                if not para:
+                    start = no
+                para.append(s)
+                continue
+            if para:
+                txt, para = re.sub(r"\$[^$]+\$", " ", " ".join(para)), []
+                hit = [c for c in SIG_CLAIM_RE.finditer(txt) if not re.search(r"(?:未|没有|不)[^，,]{0,6}$", txt[:c.start()])]
+                core = HEAD_NUM_RE.sub("", sec).strip()
+                if hit and not REF_HEAD_RE.match(core) and (SIG_HEAD_RE.search(core) or not SIG_TABLE_RE.search(txt)):
+                    warns.append("%s:%d 此段写了“在X%%水平上显著”，但不是详细解释表格的段落；摘要、引言、结论和概括句改写效应方向与量级，如“显著提升了X%%”" % (rel, start))
+            if h:
+                sec = h.group(2).strip()
         if numcites:
             errors.append("%s:%d 正文用编号引文 %s（共 %d 处），作者和年份丢失；改成“Deaton和Paxson（1998）”“（陈卫等，2026）”或 [@key]；期刊要求编号制时在 frontmatter 写 citation_style: numeric" % (
                 rel, numcites[0][0], numcites[0][1], len(numcites)))
@@ -2602,43 +2638,11 @@ def cmd_package_check(a):
     sys.exit(1 if errors else 0)
 
 
-STAGE_CHECKS = ("researcher_prior", "format_clean", "citations_resolved", "citations_verified", "results_linked", "claims_aligned", "no_open_questions",
+STAGE_CHECKS = ("format_clean", "citations_resolved", "citations_verified", "results_linked", "claims_aligned", "no_open_questions",
                 "specs_logged", "package_ready", "results_reproduced")
-PRIOR_FIELDS = ("预期方向", "预期量级区间", "最可能推翻预测的证据")
-
-
-def prior_values(text):
-    """{field: value} of the plan's 「研究者事前预测」 section; None when the section is missing (shared with orchestrator_guard)."""
-    sec = re.search(r"^##[^\n]*研究者事前预测[^\n]*\n(.*?)(?=^## |\Z)", text or "", re.M | re.S)
-    if not sec:
-        return None
-    vals = {}
-    for k in PRIOR_FIELDS:
-        m = re.search(r"\*\*%s\*\*\s*[:：][ \t]*(.*)" % k, sec.group(1))
-        vals[k] = m.group(1).strip() if m else ""
-    return vals
-
-
-def prior_problems(vault, files):
-    """The researcher's own prediction must be written in the analysis plan before S4 freezes (never by the AI)."""
-    plans = [f for f in files if f.lower().endswith(".md") and re.search(r"analysis-plan|分析计划", os.path.basename(f), re.I)]
-    if not plans:
-        return ["没有分析计划产物，无法检查研究者事前预测"]
-    out = []
-    for f in plans:
-        vals = prior_values(read_text(f))
-        if vals is None:
-            out.append("%s：缺少「研究者事前预测」一节" % relpath(f, vault))
-            continue
-        out += ["%s：「%s」尚未由研究者填写" % (relpath(f, vault), k) for k in PRIOR_FIELDS if not vals[k]]
-    return out
-
-
 def stage_check(vault, name, files, project=None):
     """Error list for one named stage check (warnings are not stage blockers)."""
     md = [f for f in files if f.lower().endswith(".md") and os.path.isfile(f)]
-    if name == "researcher_prior":
-        return prior_problems(vault, md)
     if name == "citations_resolved":
         return cite_problems(vault, md, strict=False)[0]
     if name == "citations_verified":

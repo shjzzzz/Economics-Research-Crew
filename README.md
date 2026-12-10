@@ -37,7 +37,7 @@
 |---|---|---|
 | S5 实证执行 | `specs_logged`（`results_reproduced` 仅提示） | 规格账本非空（每次估计都登记，含不报告的），且登记结果的 `--spec` 不指向不存在的规格；结果可重复检查在 S5 只提示不阻断 |
 | S8 论文大纲 | `no_open_questions` | 不留未答的 `⟦问：…⟧` |
-| S10 / S11 成稿与精修 | `citations_resolved`、`results_linked`（`format_clean` 仅提示） | 引文都在引文表中，数字都来自结果登记簿、手写显著性与登记值一致，正文没有误排成标题、没有星号与括号显著性，脚注编号完整 |
+| S10 / S11 成稿与精修 | `citations_resolved`、`results_linked`（`format_clean` 仅提示） | 引文都在引文表中，数字都来自结果登记簿、手写显著性与登记值一致，正文没有误排成标题、没有星号与括号显著性、表注显著性说明只写一次（加“（下同）”），脚注编号完整 |
 | S12 终检 | 以上全部 + `citations_verified`、`claims_aligned`、`package_ready`、`results_reproduced` | 引文已核实、主张与大纲一致、复现包审计通过（README 四节、主脚本、无绝对路径与隐藏字符、无 Office 作者元数据）；正文每个 `{{res:id}}` 经 `results verify` 重读或重跑后一致、输入数据 SHA256 未变，手填数值由研究者 `results confirm`，保密数据由研究者 `results waive` |
 
 ---

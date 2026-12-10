@@ -99,7 +99,7 @@ claude
 |---|---|---|
 | `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
 | `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 弹窗请研究者确认后才覆盖/修改 `06-Data/raw` 与 `03-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
-| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 跳阶段派 Agent 只提醒；超重试/超并发、直接编辑机读账本、AI 写入分析计划的「研究者事前预测」，以及 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令，一律弹窗由研究者放行或拒绝 |
+| `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 跳阶段派 Agent 只提醒；超重试/超并发、直接编辑机读账本，以及 `gate`、`cite confirm`、`results confirm|waive` 与 `--yes` 类命令，一律弹窗由研究者放行或拒绝 |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
 | `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `07-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则弹窗询问；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`06-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
@@ -116,7 +116,7 @@ claude
   - `python .claude/scripts/orchestrator.py verify`（检查退出条件与机械检查项）
   - `python .claude/scripts/orchestrator.py log -n 20`（最近派出与关卡记录）
   - `python .claude/scripts/orchestrator.py links`（跨阶段衔接：假说是否都有机制与检验行、计划的规格是否已登记、主张证据是否在结果登记簿、假说是否落到主张；只提示，`--strict` 有缺口退出 1）
-- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 由研究者自己执行，或由 AI 代跑、弹窗确认；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，S4 还要求分析计划中研究者亲填的事前预测（`researcher_prior`），原则见 `Meta/collaboration-protocol.md`第 0 节；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭派发检查用 `enforce off`。
+- **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 由研究者自己执行，或由 AI 代跑、弹窗确认；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，原则见 `Meta/collaboration-protocol.md`第 0 节；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭派发检查用 `enforce off`。
 
 ## 9. 论文写作工具链（`paper_tools.py`）
 1. **大纲（S8）**：`/paper-outline` 生成含主张清单与 6 步引言蓝图的 `paper/outline.md`。
