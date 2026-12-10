@@ -73,7 +73,7 @@
       "id": "zh-authority",
       "lang": "zh",
       "category": "无来源断言",
-      "regex": "学界普遍认为|大量(的)?研究(表明|证明|发现|显示)|众所周知|已有研究(普遍)?(表明|认为|发现)|现有文献(普遍)?(表明|认为)",
+      "regex": "学界普遍认为|大量(的)?研究(表明|证明|发现|显示)|众所周知|已有研究(普遍)?(表明|认为|发现)|现有文献(普遍)?(表明|认为)|有研究(表明|指出|发现|认为)|(?<![本该文])研究表明|专家(们)?(普遍)?认为",
       "hint": "改成具体 [@key]，并说明该文献的结论与适用条件",
       "needs_evidence": "cite"
     },
@@ -248,6 +248,34 @@
       "regex": "研究底线|数据纪律|诚实(?:局限|界定|记录|披露|地)|待[^，。；]{0,12}复核|(?<![@:.\\w])[a-z]{1,2}\\d{4}(?:_\\d+)?[a-z]?(?![A-Za-z0-9_])",
       "hint": "工作说明移到日志；问卷变量代码改写成变量的含义",
       "watch": true
+    },
+    {
+      "id": "zh-not-but",
+      "lang": "zh",
+      "category": "机械句式",
+      "regex": "不是[^。；，]{1,20}，?而是",
+      "hint": "直接陈述后者并给出证据；只有确有文献主张前者时才写对照，并给出引文"
+    },
+    {
+      "id": "zh-hollow-importance",
+      "lang": "zh",
+      "category": "意义空话",
+      "regex": "至关重要(?!的作用)|核心痛点|底层逻辑|赋能|降维打击|全面升级|变革性|抓手|闭环",
+      "hint": "写清发生了什么、改变了哪个数或哪个判断，重要与否留给读者判断"
+    },
+    {
+      "id": "en-hollow-importance",
+      "lang": "en",
+      "category": "AI 高频词",
+      "regex": "\\b(crucial|transformative|game-?chang(er|ing))\\b",
+      "hint": "Say what happened or what changed; let the reader judge importance"
+    },
+    {
+      "id": "en-not-but",
+      "lang": "en",
+      "category": "机械句式",
+      "regex": "\\b(?:is|are|was|were)(?:n't| not) (?:just |merely |simply )?[^.;,]{1,40}, (?:but|it's|it is|they're|they are)\\b",
+      "hint": "State the point and its evidence; contrast only with a cited claim"
     }
   ]
 }

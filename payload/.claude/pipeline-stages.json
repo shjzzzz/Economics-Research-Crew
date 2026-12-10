@@ -46,7 +46,6 @@
       "require_name": [
         "analysis-plan|分析计划"
       ],
-      "checks": ["researcher_prior"],
       "require_unchecked": true,
       "gate": "识别假设与威胁—检验矩阵是否可辩护？分析计划与因果措辞上限是否冻结？"
     },

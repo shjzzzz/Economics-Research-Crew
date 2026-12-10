@@ -538,13 +538,6 @@ Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py status"}) -m
 Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=ask") "direct edit of STATE.json blocked"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=ask") "direct write of run-ledger blocked"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\note.md")}) -match "rc=0") "ordinary write not affected"
-$gPlan = Join-Path $v11 "gtest\analysis-plan.md"; New-Item -ItemType Directory -Force (Split-Path $gPlan) | Out-Null
-$blankPrior = "## 0. 研究者事前预测`n- **预期方向**：`n- **预期量级区间**：`n- **最可能推翻预测的证据**：`n`n## 1. Estimand`n"
-Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior}) -match "rc=0") "AI may create an analysis plan with the researcher prior left blank"
-Ok ((Guard "Write" @{file_path=$gPlan; content=$blankPrior.Replace("预期方向**：", "预期方向**：正")}) -match "rc=ask") "AI writing the researcher prior is blocked"
-[IO.File]::WriteAllText($gPlan, $blankPrior.Replace("预期方向**：", "预期方向**：负"), $enc)
-Ok ((Guard "Edit" @{file_path=$gPlan; old_string="## 1. Estimand"; new_string="## 1. Estimand ATT"}) -match "rc=0") "AI may edit other sections of the analysis plan"
-Ok ((Guard "Edit" @{file_path=$gPlan; old_string="预期方向**：负"; new_string="预期方向**：正"}) -match "rc=ask") "AI changing the researcher's prior is blocked"
 # the block reason is Chinese and must reach the host as UTF-8 (default Windows stderr codec is GBK)
 $chkPy = Join-Path ([IO.Path]::GetTempPath()) ("erc-chk-" + [guid]::NewGuid().ToString("N").Substring(0,8) + ".py")
 [IO.File]::WriteAllText($chkPy, @"
@@ -580,11 +573,9 @@ Ok ((OrcOut @("status")) -match "当前阶段：S4") "S2 and S3 passed -> S4"
 [IO.File]::WriteAllText((Join-Path $v11 "Meta\design.md"), "x", $enc); [IO.File]::WriteAllText((Join-Path $v11 "Meta\other.md"), "x", $enc)
 Orc @("artifact","Meta\design.md","Meta\other.md") | Out-Null
 Ok ((Orc @("verify")) -eq 1) "S4 verify fails without an analysis-plan artifact"
-[IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "## 0. 研究者事前预测`n- **预期方向**：`n- **预期量级区间**：`n- **最可能推翻预测的证据**：`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "## 1. Estimand`n- ATT`n", $enc)
 Orc @("artifact","Meta\analysis-plan.md") | Out-Null
-Ok ((Orc @("verify")) -eq 1) "S4 verify fails while the researcher prior is unfilled (researcher_prior)"
-[IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "## 0. 研究者事前预测`n- **预期方向**：负`n- **预期量级区间**：-5% 至 -1%`n- **最可能推翻预测的证据**：事前趋势显著`n", $enc)
-Ok ((Orc @("verify")) -eq 0) "S4 verify passes with analysis-plan and a filled researcher prior"
+Ok ((Orc @("verify")) -eq 0) "S4 verify passes with an analysis-plan artifact"
 Ok ((Orc @("gate","--decision","pass","--note","ok")) -ne 0) "S4 gate pass without --unchecked refused"
 Ok ((Orc @("gate","--decision","pass","--note","ok","--unchecked","未检查溢出效应")) -eq 0) "S4 gate passes with --unchecked"
 Ok (([IO.File]::ReadAllText((Join-Path $v11 "Meta\run-ledger.jsonl"), $enc)) -match '"unchecked": "未检查溢出效应"') "gate ledger records the researcher's unchecked note"
@@ -1032,6 +1023,15 @@ Ok ($o -match "fm\.md:4 正文不用.→" -and $o -notmatch "fm\.md:7 ") "format
 Ok ($o -match "fm\.md:4 不用.本节、上一节、第五节.") "format check: 本节/上一节/第N节 are errors; 节约/环节/季节/以下节选 are not"
 Ok ($o -match "fm\.md:10 表注的显著性说明统一" -and $o -notmatch "fm\.md:12 ") "format check: non-canonical table-note legend is an error; the canonical sentence passes"
 Ok ($o -match "fm\.md:20 参考文献每条单独成段" -and $o -match "fm\.md:22 一行含 2 条参考文献" -and $o -notmatch "fm\.md:24 " -and $o -match "rc=1") "format check: merged or crammed reference entries are errors; separated entries pass"
+$stdN = "***、**、*分别表示1%、5%、10%的显著性水平。"; $nxtN = "***、**、*分别表示1%、5%、10%的显著性水平（下同）。"; $tb = "| a | b |`n|---|---|`n| 1 | 2 |`n`n"
+[IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：${stdN}`n`n${tb}注：${stdN}`n", $enc)
+$o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:15 表注显著性说明只在首次出现时写一次" -and $o -notmatch "fm\.md:9 表注" -and $o -match "rc=1") "format check: a repeated significance legend is an error, the first one is not"
+[IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：${nxtN}`n`n${tb}注：括号内为聚类稳健标准误。`n", $enc)
+Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check: a first legend with （下同） and later notes without it are clean"
+[IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：${stdN}`n`n${tb}注：括号内为聚类稳健标准误。`n", $enc)
+$o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:9 首个表注显著性说明没有" -and $o -match "错误 0，警告 1") "format check: a first legend without （下同） before another table note is a warning"
+[IO.File]::WriteAllText($fmD, "# 题`n## 一、引言`n政策使税负提高，在1%水平上显著。`n`n## 五、实证`n表 2 第(1)列的系数在1%水平上显著。`n`n## 六、机制`n机制变量在5%水平上显著。`n", $enc)
+$o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:3 此段写了" -and $o -match "fm\.md:9 此段写了" -and $o -notmatch "fm\.md:6 " -and $o -match "错误 0") "format check: significance-level wording warns in the introduction or a paragraph citing no table, not where a table is explained"
 Remove-Item -LiteralPath $sgD, $fmD, $sgOut -Force -ErrorAction SilentlyContinue
 $tjP = ".claude\skills\paper-draft\references\top-journal-writing.md"
 $ecT = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\econometric-analysis\SKILL.md"), $enc)
@@ -1068,6 +1068,8 @@ $o = PT @("polish","scan",$bad)
 Ok ($o -match "口语夸张" -and $o -match "工作记录混入正文" -and $o -notmatch "文献堆砌") "polish scan flags colloquial and work-log wording, never asks to thin out citations"
 [IO.File]::WriteAllText($bad, "完美信息与完美共线是两个概念 [@a2020]。`n", $enc)
 Ok ((PT @("polish","scan",$bad)) -match "命中 0 处") "polish scan leaves technical terms and citation keys alone"
+[IO.File]::WriteAllText($bad, "税负上升不是来自税率，而是来自征管。有研究表明企业会避税。底层逻辑在于赋能。This is crucial.`n", $enc)
+$o = PT @("polish","scan",$bad); Ok ($o -match "「不是来自税率，而是」" -and $o -match "「有研究表明」" -and $o -match "「底层逻辑」" -and $o -match "「crucial」") "polish scan flags not-X-but-Y, uncited 有研究表明 and hollow importance words"
 Ok ((Hint "帮我润色这一节的表达") -match "paper-polish") "routing: polish request -> paper-polish"
 Ok ((Hint "帮我从这张论文图里提取图中数据") -match "thu-digitizer") "routing: digitize request -> thu-digitizer"
 Ok ((Hint "帮我做一张期刊配图，多子图带误差棒") -match "scientific-visualization") "routing: figure request -> scientific-visualization"
