@@ -1023,7 +1023,8 @@ $mkX = "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w'); z.writestr('
 & $py -X utf8 -c $mkX $fmX "注：表中为描述统计；、、分别表示1%、5%、10%的显著性水平（下同）。"
 $o = PT @("format","check",$fmX)
 & $py -X utf8 -c $mkX $fmX "注：表中为描述统计；***、**、*分别表示1%、5%、10%的显著性水平（下同）。"
-Ok ($o -match "星号丢失" -and $o -match "rc=1" -and (PT @("format","check",$fmX)) -match "错误 0，") "format check on an exported docx: a legend whose stars were swallowed is an error"
+$o2 = PT @("format","check",$fmX); [IO.File]::WriteAllText($fmX, "x", $enc); $o3 = PT @("format","check",$fmX)
+Ok ($o -match "星号丢失" -and $o -match "rc=1" -and $o2 -match "错误 0，" -and $o3 -match "读不出 docx 正文[\s\S]*rc=0") "format check on an exported docx: a legend whose stars were swallowed is an error; an unreadable docx only warns"
 $fmC = "import sys; sys.path.insert(0, sys.argv[1]); import paper_tools as p; print(len(p.stage_check(sys.argv[2], 'format_clean', [sys.argv[3]])))"
 Ok (((& $py -X utf8 -c $fmC (Split-Path $pt) $v12 $fmD) -join "") -eq "3") "stage check format_clean blocks on errors, not on warnings"
 [IO.File]::WriteAllText($fmD, "系数为 0.12（在1%水平上显著）。甲[^1]乙[^3]——丙→丁：戊。`n`n[^1]: 注一`n`n[^1]: 注二`n", $enc)

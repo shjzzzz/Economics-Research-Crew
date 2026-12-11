@@ -2419,8 +2419,11 @@ def footnote_problems(text):
 def docx_lost_stars(path):
     """Paragraphs of a .docx (body and table cells) whose significance legend lost its stars, e.g. "；、、分别表示1%"."""
     import zipfile
-    with zipfile.ZipFile(path) as z:
-        x = z.read("word/document.xml").decode("utf-8", "replace")
+    try:
+        with zipfile.ZipFile(path) as z:
+            x = z.read("word/document.xml").decode("utf-8", "replace")
+    except (zipfile.BadZipFile, KeyError, OSError):
+        return None  # not a readable Word body (damaged, temp or Strict OOXML file)
     paras = ["".join(re.findall(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", p)) for p in re.findall(r"<w:p[ >].*?</w:p>", x, re.S)]
     return [s[max(0, s.find("分别表示1%") - 8):] for s in paras
             if "分别表示1%" in s and not re.search(r"\*{3}、\*{2}、\*分别表示1%", s)]
@@ -2439,8 +2442,11 @@ def format_problems(vault, files):
     for f in files:
         rel = relpath(f, vault)
         if f.lower().endswith(".docx"):  # exported manuscript: converters can swallow the stars of the legend as emphasis marks
+            lost = docx_lost_stars(f)
+            if lost is None:
+                warns.append("%s：读不出 docx 正文，未检查" % rel)
             errors += ["%s：表注“%s”前的星号丢失（导出时被当成强调标记吞掉），在 docx 里补回并修导出脚本" % (rel, s[:20])
-                       for s in docx_lost_stars(f)]
+                       for s in lost or []]
             continue
         src = read_text(f).replace("\r\n", "\n")
         t = _strip_frontmatter(src)
