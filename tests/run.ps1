@@ -812,6 +812,12 @@ Ok ($lp -match "run_v2.py" -and $lp -notmatch "clean.do") "layout check --projec
 LW "06-Data\processed\p1\v9_panel.dta"; LW "06-Data\processed\p1\vendor_download.xlsx"; LW "07-Code\stata\p1\11a_build_v9_panel.do"
 $ld = PL @("layout","check")
 Ok ($ld -notmatch "v9_panel" -and $ld -notmatch "vendor_download") "layout check: a design name inside a file name (v9_panel) and spreadsheets under 06-Data are not flagged"
+New-Item -ItemType Directory -Force (Join-Path $lv "01-Research-Projects\p1\replication\code") | Out-Null
+LW "07-Code\stata\p1\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\01_clean.do" "edited copy"
+$pk = PL @("package","check",(Join-Path $lv "01-Research-Projects\p1\replication"))
+Ok ($pk -match "1 个脚本与 07-Code 同名脚本不一致" -and $pk -match "code/01_clean.do" -and $pk -notmatch "02_same") "package check flags replication scripts that drifted from 07-Code"
+$prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc; $co = ((& $py -X utf8 (Join-Path $payload ".claude\scripts\orchestrator.py") --vault $lv cleanup 2>&1) -join "`n"); [Console]::OutputEncoding = $prevEnc
+Ok ($co -match "放置问题" -and $co -match "p1/data/clean.do") "orchestrator cleanup also lists misplaced scripts and data (read-only)"
 $psd = Join-Path $payload "Templates\plot-style"
 $mpls = [IO.File]::ReadAllText((Join-Path $psd "erc.mplstyle"), $enc); $rth = [IO.File]::ReadAllText((Join-Path $psd "erc_theme.R"), $enc); $sgr = [IO.File]::ReadAllText((Join-Path $psd "erc_graph.do"), $enc)
 Ok ($mpls -match "savefig.dpi: 300" -and $mpls -match "linestyle" -and $rth -match "plot.title = element_blank\(\)" -and $rth -match "dpi = 300" -and $sgr -match "s1mono" -and $sgr -match "width\(1800\)") "plot styles: no in-figure title, grayscale-safe series, PDF + 300-dpi PNG in matplotlib, ggplot2 and Stata"

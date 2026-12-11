@@ -753,6 +753,13 @@ def cmd_cleanup(a):
     if a.json:
         argv.append("--json")
     trails.main(argv)
+    if not a.json:
+        import paper_tools
+        errors = paper_tools.layout_problems(vault)[0]
+        if errors:
+            print("放置问题 %d 条（只读；完整清单：python .claude/scripts/paper_tools.py layout check；迁移前先确认结果账本中的路径）：" % len(errors))
+            for line in errors[:15]:
+                print("  " + line)
 
 
 def main(argv=None):

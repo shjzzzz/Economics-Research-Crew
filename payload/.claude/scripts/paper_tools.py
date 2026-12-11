@@ -2625,6 +2625,18 @@ def package_problems(vault, pkg, fix=False, project=None):
                       for k in ("script",) if e.get(k) and not (e[k] + "/").startswith(pkg_rel + "/")})
     if outside and not pkg_rel.startswith(".."):
         warns.append("登记簿中 %d 个脚本不在复现包内（结果无法由复现包重现）：%s" % (len(outside), ", ".join(outside[:5])))
+    if proj:  # the package holds copies; 07-Code/<lang>/<project>/ is the single source
+        src = {}
+        for lang in ("python", "R", "stata"):
+            for root, _, fs in os.walk(os.path.join(vault, "07-Code", lang, proj)):
+                for f in fs:
+                    src.setdefault(f.lower(), []).append(os.path.join(root, f))
+        body = lambda q: open(q, "rb").read().replace(b"\r\n", b"\n")
+        drift = [rel(p) for p in files if os.path.splitext(p)[1].lower() in CODE_EXT and os.path.basename(p).lower() in src
+                 and all(body(q) != body(p) for q in src[os.path.basename(p).lower()])]
+        if drift:
+            warns.append("%d 个脚本与 07-Code 同名脚本不一致（复现包是复制品：改代码只改 07-Code 再重新复制；只是改了相对路径可忽略）：%s"
+                         % (len(drift), ", ".join(drift[:8])))
     return errors, warns, fixed
 
 
