@@ -38,7 +38,7 @@ task_type: open-ended
 
 ## 4. 收尾与 Word
 - 向研究者说明：改了什么、还剩什么、需要他决定什么。C4 由研究者决定采用版。
-- **导出**：登记模式先 `results render paper/final.md`，再 `pandoc _erc-tmp/final.rendered.md -o paper/final.docx`（期刊模板加 `--reference-doc`）；本机有中文期刊排版 Skill 时优先用它。之后 `officecli validate`。目标文件被 Word 占用时换文件名并告知。匿名投稿稿首页（标题、摘要页）单倍行距，其余正文行距不变；pandoc 不改行距，导出后在 reference-doc 或用 officecli 只改首页段落，再 `officecli validate`。内容修改回到 `.md` 重新导出；参考文献保持作者—年份、不编号，期刊另有要求除外。
+- **导出**：登记模式先 `results render paper/final.md`，再 `pandoc _erc-tmp/final.rendered.md -o paper/final.docx`（期刊模板加 `--reference-doc`）；本机有中文期刊排版 Skill 时优先用它。之后 `officecli validate`，再对 docx 跑 `format check`（查表注星号被吞）。目标文件被 Word 占用时换文件名并告知。匿名投稿稿首页（标题、摘要页）单倍行距，其余正文行距不变；pandoc 不改行距，导出后在 reference-doc 或用 officecli 只改首页段落，再 `officecli validate`。内容修改回到 `.md` 重新导出；参考文献保持作者—年份、不编号，期刊另有要求除外。
 - **终检前**：`cite retraction`、`cite check --strict`、`results check`、`claim check --strict`、`questions`；起草 `paper/ai-disclosure.md`。
 
 ## 5. 底线

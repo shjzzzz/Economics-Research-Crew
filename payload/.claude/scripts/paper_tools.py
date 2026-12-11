@@ -2416,6 +2416,16 @@ def footnote_problems(text):
 
 
 
+def docx_lost_stars(path):
+    """Paragraphs of a .docx (body and table cells) whose significance legend lost its stars, e.g. "；、、分别表示1%"."""
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        x = z.read("word/document.xml").decode("utf-8", "replace")
+    paras = ["".join(re.findall(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", p)) for p in re.findall(r"<w:p[ >].*?</w:p>", x, re.S)]
+    return [s[max(0, s.find("分别表示1%") - 8):] for s in paras
+            if "分别表示1%" in s and not re.search(r"\*{3}、\*{2}、\*分别表示1%", s)]
+
+
 def format_problems(vault, files):
     """(errors, warnings). Errors: prose set as a heading, stars in prose, significance in brackets, numbered citations, broken footnotes,
     footnote mark at line start, brackets in headings, non-canonical or repeated significance legend in table notes, → or 本节/第X节 in prose,
@@ -2428,6 +2438,10 @@ def format_problems(vault, files):
     sig_first, sig_gap = None, False  # [file, line, has （下同）]; a table row seen after it
     for f in files:
         rel = relpath(f, vault)
+        if f.lower().endswith(".docx"):  # exported manuscript: converters can swallow the stars of the legend as emphasis marks
+            errors += ["%s：表注“%s”前的星号丢失（导出时被当成强调标记吞掉），在 docx 里补回并修导出脚本" % (rel, s[:20])
+                       for s in docx_lost_stars(f)]
+            continue
         src = read_text(f).replace("\r\n", "\n")
         t = _strip_frontmatter(src)
         numeric = bool(re.match(r"---\n(?:(?!---).*\n)*?citation_style:\s*numeric", src))  # the journal wants [1]: do not check
