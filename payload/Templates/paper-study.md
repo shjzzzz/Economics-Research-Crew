@@ -16,6 +16,7 @@ sources: []
 sha256: ""
 updated: YYYY-MM-DD
 verification: unverified
+checked: ""
 ---
 
 # 学习卡：<论文简称>
