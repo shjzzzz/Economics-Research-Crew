@@ -91,7 +91,7 @@ $agentCount = (Get-ChildItem (Join-Path $v ".claude\agents") -Filter *.md).Count
 Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $skillCount)"
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
-Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "(?m)^model:" }).Count -eq 0) "model split is a default rule in the template; agent files do not pin a model"
+Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "(?m)^model:" }).Count -eq 0) "model split is a default rule in the template; agent files do not pin a model"
 $rl = Join-Path $pkg "tests\repo_lint.py"
 & $py -X utf8 $rl $pkg *> $null; $rlTree = $LASTEXITCODE
 & $py -X utf8 $rl --selftest *> $null; $rlSelf = $LASTEXITCODE
