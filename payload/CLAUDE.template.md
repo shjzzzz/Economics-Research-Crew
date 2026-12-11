@@ -12,7 +12,7 @@
 - **先复述再动手**：写/改论文前先复述，确认再执行；用户可跳过，提醒即可；需求不清就问。
 - **不迎合**：指出错误与逻辑缺陷，区分事实、推断与假设。**正确性优先。**
 - **按需读取与错误沉淀**：记忆与阶段由 hook 注入；查 `Meta/purpose.md`、`decisions.md`、`constraints.md`、`vault-map.md`。**重复性错误**记入 `CLAUDE.local.md`（与 `Meta/memory/lessons.md`），反复出现先查是哪条规则造成的，优先删改规则。
-- **高效执行**：少确认（只问会改变结果、不可逆或 A2/A3 的事）、不冗述推理、流程与子代理按需、任务做到底；细则见 `Meta/collaboration-protocol.md` §0。
+- **高效执行**：少确认（只问会改变结果、不可逆或 A2/A3 的事）、不冗述推理、流程与子代理按需、任务做到底；模型默认推理用 opus、执行用 sonnet，可调；细则见 `Meta/collaboration-protocol.md` §0。
 - 详细研究规则见下方 import 的 `.claude/ECONOMICS-RESEARCH.md`。
 
 ## 二、路由规则（条件式触发，零侵入杂活）
