@@ -33,6 +33,11 @@ task_type: open-ended
    - **IV**：相关性与弱工具检验（有效 F 统计量 Olea-Pflueger、弱工具稳健 Anderson-Rubin 置信区间）、排他性约束（含零一阶段/简化式安慰剂检验）、单调性与 LATE 依从者画像；份额移动（Shift-Share / Bartik）区分外生份额（GPSS）与外生冲击（BHJ）。
    - **RDD / 税收聚束（Bunching）**：配置变量连续性与操纵密度检验（McCrary / CJM）、甜甜圈断点（Donut-hole）、局部多项式带宽与核函数敏感性、税率拐点/缺口（Kink/Notch）的优化摩擦与反事实分布假设。
    - **合成控制（SCM / SDID）**：备选池排除受污染单位、事前拟合质量、空间/时间安慰剂推断、权重稀疏性。
+   - **机器学习因果估计（DML / 因果森林 / 双重稳健 DID）**：机器学习只估计干扰函数（结果模型、倾向得分）或处理效应异质性，**不提供识别**，因果措辞上限仍由上面的设计决定。
+     - **双重机器学习（DML，Chernozhukov et al. 2018）**：用于条件独立或已有识别设计下的高维控制。核查：只放处理前变量（坏控制不因“交给机器学习”而消失）；交叉拟合并多次重复分折，报告中位数；面板与聚类数据按聚类单位分折；倾向得分重叠（报告分布与截尾规则）；报告学习器、折数与重复次数，并与线性设定对照。工具：Stata 19 `xporegress`/`xpoivregress`，R/Python `DoubleML`。
+     - **因果森林（Wager-Athey 2018；Athey-Tibshirani-Wager 2019）**：只回答“效应对谁更大”。核查：诚实分裂（honesty）；平均效应用 AIPW 汇总；用 `test_calibration` 检验异质性是否存在；异质性维度在分析计划中预设，用最佳线性投影（BLP）或按样本外 CATE 分位数分组的 GATES/RATE 报告；面板数据设聚类；单个观测的 CATE 不作结论。工具：R `grf`（`causal_forest`、`average_treatment_effect`、`test_calibration`、`best_linear_projection`、`rank_average_treatment_effect`），Stata 19 `cate`（`po`/`aipw`，GATE/GATES）。
+     - **双重稳健 DID（Sant'Anna-Zhao 2020）**：条件平行趋势需要控制处理前协变量时使用；交错处理配合 Callaway-Sant'Anna（R `did`，Stata 19 `xthdidregress aipw`）。
+     - 使用 Python `DoubleML`/`econml` 或社区命令前先查本机版本与帮助文档；本机没有所需的新方法时，向研究者建议安装，写明包名、版本与来源（Stata 官方更新或 SSC、CRAN、PyPI；GitHub 先说明来源），获同意后再装，Python 包装进 3.14 环境；看到结果后更换学习器或调参，记入 `analysis-log.md` 偏离。
 4. **严格区分“诊断”与“证明”**：将每条核心假设标为“可检验 / 部分可检验 / 不可检验”，分离内部有效性与外部有效性。
 5. **构建威胁—检验—证伪矩阵**：把每一条具体识别威胁映射到对应诊断/稳健性/安慰剂检验，并事前写明**什么结果会证伪主结论**（直接写入 `Templates/analysis-plan.md` 与后续 S8 论文第 7 节）。矩阵每行写明检验对象（`PROJECT.md` 的 `H#` 或 S3 的 `M#`）与预设规格 id（`<项目>.sN`）；冻结前运行 `python .claude/scripts/orchestrator.py links`，确保每条假说和机制都有检验行。
 6. **系数经济含义与因果措辞上限**：明确核心系数 $\beta$ 的单位、适用人群、经济量级合理区间，并给出本设计**最高可辩护的因果措辞上限**（因果 / 条件因果 / 仅相关）。

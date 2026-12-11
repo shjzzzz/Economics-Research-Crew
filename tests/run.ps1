@@ -1505,6 +1505,8 @@ Ok $sgScope18 "style-guide declares a per-stage reading scope so skills do not l
 $erTxt18 = [IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)
 $dcTxt18 = [IO.File]::ReadAllText((Join-Path $payload "Meta\decisions.md"), $enc)
 Ok (($erTxt18 -match "上下文纪律") -and ($dcTxt18 -match "走不通的路径")) "context discipline rule and dead-ends log are shipped"
+$ciTxt18 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\causal-inference-audit\SKILL.md"), $enc)
+Ok (($ciTxt18 -match "DML") -and ($ciTxt18 -match "test_calibration") -and ($ciTxt18 -match "不提供识别")) "causal audit covers DML and causal forest without treating them as identification"
 # lightweight validate_paper catches both unknown [@key] and unknown {{res:id}}
 $v18 = New-Vault
 Ok ((Run-Install $v18 @("-Platform","claude")) -eq 0) "v18 install exit 0"
