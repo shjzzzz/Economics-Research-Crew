@@ -448,8 +448,8 @@ def _wikilink_in_mounts(raw, mount_stems):
     return True
 
 
-def _updated_date(fm):
-    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str((fm or {}).get("updated", "")))
+def _updated_date(fm, key="updated"):
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str((fm or {}).get(key, "")))
     try:
         return datetime.date(*map(int, m.groups())) if m else None
     except ValueError:
@@ -508,14 +508,14 @@ def lint(vault, strict=False, against=None):
                         add("warning", rel, "sources", "type '%s' requires a 'sources' field" % ptype)
                     if "verification" not in fm:
                         add("warning", rel, "verification", "missing 'verification' (verified|unverified)")
-                    mu = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(fm.get("updated", "")))
-                    if mu:
-                        try:
-                            age = (datetime.date.today() - datetime.date(*map(int, mu.groups()))).days
-                        except ValueError:
-                            age = 0
-                        if age > STALE_DAYS:
-                            add("warning", rel, "freshness", "not updated for %d days; re-check against newer sources" % age)
+                    checked = str(fm.get("checked") or "").strip().strip("\"'")
+                    seen = _updated_date(fm, "checked")
+                    if checked and not seen:
+                        add("warning", rel, "freshness", "'checked' is not a YYYY-MM-DD date: %s" % checked)
+                    last = seen or _updated_date(fm)
+                    if last and (datetime.date.today() - last).days > STALE_DAYS:
+                        add("warning", rel, "freshness", "not %s for %d days; re-check against newer sources"
+                            % ("checked" if seen else "updated", (datetime.date.today() - last).days))
                 srcs = fm.get("sources", [])
                 if isinstance(srcs, str):
                     srcs = [srcs]

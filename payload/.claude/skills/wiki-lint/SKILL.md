@@ -17,13 +17,14 @@ task_type: open-ended
 ## 3. 核心体检流程
 1. **确定性结构检查**：运行 `python .claude/scripts/wiki_lint.py lint --vault .`（若库在 git 管控下且需审计既有事实是否被静默删改，可加 `--against <git-ref>`）。
    - 扫描范围：Tier 1 知识目录（`03-Literature`、`04-Theories`、`05-Methods`、`08-Research-Notes`）、`01-Research-Projects/<项目>/PROJECT.md` 入口页与 `09-Writing` 独立文稿；**不扫描**库内旧税法笔记、`paper/versions/` 快照，且不把项目内部草稿误报为全库孤立页或重名页。
-   - 核查项：证据页超过 365 天未更新的 `freshness` 警告（只提示复核，不自动改）、来源页 `updated` 晚于本页的 `source-drift` 警告（只提示按新来源复核，不自动改）、frontmatter 完整性与语法、`sources[]` 路径可解析、断链、孤立页、`Meta/index.md` 覆盖、重名主干名、双地图是否漂移、可选 `[source: ... | as-of: ...]` 事实行生命周期标签语法/日期/来源存在性、可选 `<!-- current-picture:start/end -->` 行数（≤30）与列表格式、单页体积（>20 KB / >100 KB），以及 `--against <ref>` 历史事实行守恒（原有事实行只允许追加 `valid_to:` 或 `retracted:`，不得静默删改）。
+   - 核查项：证据页超过 365 天未核验（有 `checked` 按它算，没有按 `updated`）的 `freshness` 警告（只提示复核，不自动改）、来源页 `updated` 晚于本页的 `source-drift` 警告（只提示按新来源复核，不自动改）、frontmatter 完整性与语法、`sources[]` 路径可解析、断链、孤立页、`Meta/index.md` 覆盖、重名主干名、双地图是否漂移、可选 `[source: ... | as-of: ...]` 事实行生命周期标签语法/日期/来源存在性、可选 `<!-- current-picture:start/end -->` 行数（≤30）与列表格式、单页体积（>20 KB / >100 KB），以及 `--against <ref>` 历史事实行守恒（原有事实行只允许追加 `valid_to:` 或 `retracted:`，不得静默删改）。
 2. **刷新两张地图**：运行 `python .claude/scripts/wiki_lint.py map --vault .`，同步更新 `Meta/folder-map.md`、`Meta/link-map.md` 以及 `CLAUDE.md`/`AGENTS.md` 中的 `ERC:MAP` 精简区块。
 3. **项目与论文健康联动检查**（若库内存在活跃或近期结项项目）：
    - 运行 `python .claude/scripts/paper_tools.py report` 查看引文核验率、结果链接率、主张覆盖度与未答 `⟦问⟧` 数；
    - 检查已进入 S12 或结项的项目是否已把核心机制/综合结论回流至 `08-Research-Notes/`（`type: synthesis`）、`04-Theories/` 或 `05-Methods/`。
 4. **语义级深度审计**（模型完成，每条必须附具体页面与段落位置）：
    - **页面间矛盾**：同一研究问题不同结论、同一指标/样本不同口径；
+   - **决定记录**：`Meta/decisions.md` 中互相矛盾的现行决定、已触发重审条件的决定；
    - **过时与失效**：新摄入文献是否推翻旧笔记判断；中国税法条文是否已修订或废止；
    - **缺失概念页**：被多篇文献反复引用却尚未独立建页的核心机制（`04-Theories/`）或计量方法（`05-Methods/`）；
    - **缺失 `cite_key` / `locator`**：`03-Literature/` 中已核实但尚未补齐 `cite_key` 或三层锚点的文献卡；

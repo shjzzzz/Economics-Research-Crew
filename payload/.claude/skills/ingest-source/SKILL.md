@@ -37,7 +37,7 @@ task_type: open-ended
 **输出以上分析后立即停下，等待研究者确认或调整范围。**
 
 ### 第二步：写入（仅在确认后执行）
-1. 按 `Templates/literature-note.md` 写入 `03-Literature/`，frontmatter 必填：`type: literature`、`cite_key`、`title`、`locator`、`claim_scope`、`sources`（指向 `00-Inbox/` 或 `03-Literature/_sources/` 原始文件）、`sha256`、`updated`、`verification`（`verified | unverified`）；`focus`（可选，列表，记录本次摄入的 focus；旧卡没有该字段时视为通用摄入，不要求补）。本次 focus 的内容写进卡内“Focus 视角”小节，格式 `### Focus：<问题或方面>（YYYY-MM-DD）`。`tags` 须中英文并写（至少 3 个，含核心概念、方法、政策名），写入的是研究者确认过的清单。
+1. 按 `Templates/literature-note.md` 写入 `03-Literature/`，frontmatter 必填：`type: literature`、`cite_key`、`title`、`locator`、`claim_scope`、`sources`（指向 `00-Inbox/` 或 `03-Literature/_sources/` 原始文件）、`sha256`、`updated`、`verification`（`verified | unverified`）、`checked`（对照原文核验的日期 YYYY-MM-DD，没有当场对照就留空）；`focus`（可选，列表，记录本次摄入的 focus；旧卡没有该字段时视为通用摄入，不要求补）。本次 focus 的内容写进卡内“Focus 视角”小节，格式 `### Focus：<问题或方面>（YYYY-MM-DD）`。`tags` 须中英文并写（至少 3 个，含核心概念、方法、政策名），写入的是研究者确认过的清单。
    - **换 focus 重新摄入**：不新建卡、不改动 `sha256` 与既有各节；只在原卡“Focus 视角”下**追加**一个新小节，把新 focus 追加进 frontmatter 的 `focus` 列表，并在“更新记录”写一行日期与 focus。同一来源的多个 focus 并存，互不覆盖。
 2. 更新已确认触及的 `04-Theories/`、`05-Methods/` 或 `MOC/` 页面：只追加相关段落与 `[[双链]]`，不整页重写；文末“更新记录”注明日期与来源。涉及时间敏感的税法条文、政策税率或关键实证发现时，可在事实行末附可选生命周期标签 `[source: <cite_key> | as-of: YYYY-MM-DD]`（修订/废止/撤回时只追加 `| valid_to: YYYY-MM-DD` 或 `| retracted: YYYY-MM-DD`，**绝不静默删除原事实行**）；汇总页可在页首维护 `<!-- current-picture:start -->` … `<!-- current-picture:end -->` 块（≤30 行列表项，列出当前共识与 `CONFLICT:`）。
 3. 矛盾处理：在相关页面并列写出两侧主张与来源，同时记入 `Meta/review-queue.md`（状态 `open`）。

@@ -374,6 +374,12 @@ Ok (@($j.findings | Where-Object { $_.check -eq "orphan" }).Count -ge 1 -and @($
 $jd = ((& $py -X utf8 $lint lint --vault $v --json) -join "`n") | ConvertFrom-Json
 $sd = @($jd.findings | Where-Object { $_.check -eq "source-drift" })
 Ok ($sd.Count -eq 1 -and $sd[0].file -match "drift" -and $sd[0].msg -match "newsrc" -and $sd[0].msg -match "2020-01-01" -and $sd[0].msg -match "2021-01-01") "source page updated after the citing page gets one source-drift warning"
+[IO.File]::WriteAllText((Join-Path $lit "chk.md"), "---`ntype: literature`nsources: [https://doi.org/10.1/c]`nverification: verified`nupdated: $(Get-Date -Format yyyy-MM-dd)`nchecked: 2020-01-01`n---`nx`n", $enc)
+[IO.File]::WriteAllText((Join-Path $lit "chk2.md"), "---`ntype: literature`nsources: [https://doi.org/10.1/d]`nverification: verified`nupdated: 2020-01-01`nchecked: $(Get-Date -Format yyyy-MM-dd)`n---`nx`n", $enc)
+$jc = ((& $py -X utf8 $lint lint --vault $v --json) -join "`n") | ConvertFrom-Json
+$fc = @($jc.findings | Where-Object { $_.check -eq "freshness" -and $_.file -match "chk" })
+Ok ($fc.Count -eq 1 -and $fc[0].file -match "chk\.md" -and $fc[0].msg -match "not checked") "freshness counts from the checked date when a page has one"
+Remove-Item -LiteralPath (Join-Path $lit "chk.md"), (Join-Path $lit "chk2.md") -Force
 Remove-Item -LiteralPath (Join-Path $lit "drift.md"), (Join-Path $lit "newsrc.md") -Force
 Ok (@($j.findings | Where-Object { $_.check -eq "orphan" -and $_.file -match "good|other" }).Count -eq 0) "pages linked from index/notes are not orphans"
 Ok (@($j.findings | Where-Object { $_.file -match "nofm" -and $_.check -eq "frontmatter" -and $_.level -eq "warning" }).Count -eq 0) "no follow-on warnings after frontmatter error"
