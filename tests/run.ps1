@@ -92,6 +92,10 @@ Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $sk
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
 Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -match "(?m)^model:" }).Count -eq 0) "model split is a default rule in the template; agent files do not pin a model"
+$pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
+Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
+$nms = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\assets\nature.mplstyle"), $enc)
+Ok ($nms -match "Microsoft YaHei" -and $nms -match "pdf.fonttype: 42" -and ([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\SKILL.md"), $enc)) -match "经济学论文配图（默认 Nature 风格）") "Nature figure style is the default for paper figures, with CJK fallback and embedded fonts"
 $rl = Join-Path $pkg "tests\repo_lint.py"
 & $py -X utf8 $rl $pkg *> $null; $rlTree = $LASTEXITCODE
 & $py -X utf8 $rl --selftest *> $null; $rlSelf = $LASTEXITCODE

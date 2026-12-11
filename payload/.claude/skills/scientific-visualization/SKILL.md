@@ -14,6 +14,41 @@ task_type: outcome-gradable
 
 Scientific visualization transforms data into clear, accurate figures for publication. Create journal-ready plots with multi-panel layouts, error bars, significance markers, and colorblind-safe palettes. Export as PDF/EPS/TIFF using matplotlib, seaborn, and plotly for manuscripts.
 
+## 经济学论文配图（默认 Nature 风格）
+
+经济学、管理学、社会学论文的配图默认用 Nature 风格：`plt.style.use(".claude/skills/scientific-visualization/assets/nature.mplstyle")`。目标期刊另有要求时从期刊。
+
+- **尺寸与字号**：单栏宽 89 mm、双栏宽 183 mm（`figsize=(89/25.4, h)`）；成图字号 5–7 pt，坐标轴标签 8 pt，子图标号用加粗小写 a、b、c（8 pt），放在子图左上角外侧。
+- **字体**：英文与数字用 Arial，中文自动回落到微软雅黑（样式文件已设置，matplotlib ≥ 3.6）；macOS、Linux 把样式里的 Microsoft YaHei 换成 PingFang SC 或 Noto Sans CJK SC。导出 PDF 时字体嵌入为可编辑的 TrueType（`pdf.fonttype: 42`）。
+- **克制**：图内不写标题（标题和说明放图注）；去掉上、右边框和网格；线宽 0.5–1.2 pt；零线和参考线用浅灰虚线（`color="0.6", lw=0.5, ls="--"`）。
+- **颜色**：一张图只突出一个对象，核心估计用主色（样式默认蓝色 `C0`），对照或参考用灰色；多组用 Okabe-Ito 色盲友好配色，黑白打印也要能分辨（配合空心标记或线型）。
+- **置信区间**：连续的动态效应用浅色带（`fill_between(..., alpha=0.18, lw=0)`）；离散的系数用误差线（端帽 1.5 pt）。图注写明置信水平。
+- **常见图型**：
+  - 事件研究图：标出基期（系数归零、空心点）和处理时点（`axvline(-0.5, ls=":")`），横轴为相对年份。
+  - 系数图、分组图：类别放纵轴、估计放横轴，零线竖直；比较组间要另做差值检验。
+  - 调节效应图：横轴为调节变量，画边际效应及其置信带，标出效应显著的区间。
+  - 分箱散点图：散点加拟合线，只作描述。
+- **导出**：投稿用矢量 PDF；插入 Word 用 300–600 dpi 的 PNG。作图数据与正文数字同源（`results import` 登记）。
+
+示例（事件研究图 + 分组系数图，双栏）：
+
+```python
+import numpy as np, matplotlib.pyplot as plt
+plt.style.use(".claude/skills/scientific-visualization/assets/nature.mplstyle")
+fig, (a, b) = plt.subplots(1, 2, figsize=(183/25.4, 2.4))
+a.axhline(0, color="0.6", lw=0.5, ls="--"); a.axvline(-0.5, color="0.6", lw=0.5, ls=":")
+a.fill_between(k, est - 1.96*se, est + 1.96*se, color="C0", alpha=0.18, lw=0)
+a.plot(k, est, "o-", color="C0", mfc="white")
+a.set_xlabel("相对政策实施的年份"); a.set_ylabel("实际税负（百分点）")
+b.axvline(0, color="0.6", lw=0.5, ls="--")
+b.errorbar(coef, y, xerr=1.96*coef_se, fmt="o", color="C0", mfc="white", elinewidth=0.8)
+b.set_yticks(y, labels); b.set_xlabel("估计系数（95% 置信区间）")
+b.spines["left"].set_visible(False); b.tick_params(axis="y", length=0)
+for ax, tag in zip((a, b), "ab"):
+    ax.text(-0.12, 1.02, tag, transform=ax.transAxes, fontsize=8, fontweight="bold", va="bottom")
+fig.savefig("figure1.pdf"); fig.savefig("figure1.png", dpi=600)
+```
+
 ## When to Use This Skill
 
 This skill should be used when:
