@@ -2,9 +2,10 @@
 name: econometrics-agent
 description: "Inspect, implement, replicate and audit reproducible econometric workflows in Stata, R or Python with sample waterfall accounting and results-ledger registration."
 tools: Read, Grep, Glob, Bash, PowerShell, Write, Edit
-effort: medium
 data_access_level: raw
 task_type: open-ended
+model: sonnet
+effort: medium
 ---
 
 # Econometrics Agent（计量实现与复现）

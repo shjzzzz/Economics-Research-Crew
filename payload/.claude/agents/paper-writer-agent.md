@@ -3,9 +3,10 @@ name: paper-writer-agent
 description: "Write or revise one bounded section or refinement round of an economics, management or sociology paper in an isolated context, adapting results, tables and figures to the target journal's conventions, grounded in the given outline or manuscript, verified citations and real results."
 tools: Read, Write, Edit, Grep, Glob
 disallowedTools: Bash, PowerShell
-effort: high
 data_access_level: verified_only
 task_type: open-ended
+model: sonnet
+effort: medium
 ---
 
 # Paper Writer Agent（执笔）
