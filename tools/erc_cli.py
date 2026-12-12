@@ -4,7 +4,7 @@
 Supports macOS, Windows 11 and Linux using Python standard library only.
 Auto-detects OS (adapting hook commands to `python3` on macOS/Linux and `py -3` (fallback `python`) on Windows)
 and installed AI CLIs (`claude`, `agy`, `codex`). --update replaces unedited ERC files in place
-(old copies go to _erc-backups/<stamp>/) and never leaves .new/.bak files beside them.
+(overwritten in place, no backup copies) and never leaves .new/.bak files beside them.
 
 Usage:
   python3 tools/erc_cli.py install --vault PATH [--platform auto|claude|agy|codex|all]
@@ -15,7 +15,6 @@ Usage:
   python3 tools/erc_cli.py check-upstreams [--repo NAME] [--out FILE] [--json] [--mock JSON]
 """
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -25,7 +24,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG_ROOT = os.path.dirname(HERE)
@@ -42,12 +40,11 @@ SKILLS = MANIFEST["skills"]
 META_REQUIRED = MANIFEST["meta_required"]
 RESEARCH_DIRS = MANIFEST["research_dirs"]
 REQUIRED_DIRS = MANIFEST["required_dirs"]
-BACKUP_FILES = MANIFEST["backup_files"]
 CLAUDE_REQUIRED = MANIFEST["claude_required"]
 AGENTS_REQUIRED = MANIFEST["agents_required"]
 HOOKS_CLAUDE = MANIFEST["hooks_claude"]
 HOOKS_AGY = MANIFEST["hooks_agy"]
-STATE_FILE = "_erc-backups/installed.json"
+STATE_FILE = ".erc-installed.json"
 USER_OWNED = MANIFEST["user_owned"]
 LOCAL_HEAD = "## 本地补充（升级时自动保留）"
 MAP_RE = re.compile(r"<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->|<!-- ERC:DOMAIN:BEGIN.*?<!-- ERC:DOMAIN:END -->", re.S)  # vault-owned blocks
@@ -81,7 +78,7 @@ def resolve_python_cmd(os_label, explicit=None):
 
 
 def load_state(vault):
-    """Fingerprints of what the installer last wrote (_erc-backups/installed.json)."""
+    """Fingerprints of what the installer last wrote (.erc-installed.json)."""
     p = os.path.join(vault, *STATE_FILE.split("/"))
     try:
         with open(p, encoding="utf-8-sig") as fh:
@@ -102,8 +99,8 @@ def save_state(vault, st):
 def copy_payload(src_dir, dst_dir, ctx):
     """Copy new files. With --update, a file that differs from the release is:
     user-owned ledger -> left alone; program file (.claude/.agents) or unedited since the last
-    install -> replaced in place, old copy moved to the backup folder; edited spec/template ->
-    kept, new version put in <backup>/incoming/. Nothing is left beside the original."""
+    install -> replaced in place (no backup copy); edited spec/template -> kept and listed.
+    Nothing is left beside the original."""
     if not os.path.isdir(src_dir):
         return
     vault, st = ctx["vault"], ctx["state"]["files"]
@@ -124,21 +121,11 @@ def copy_payload(src_dir, dst_dir, ctx):
                     pass  # researcher's ledger: never touched by upgrades
                 elif rel.startswith((".claude/", ".agents/")) or st.get(rel) == cur:
                     if not ctx["dry_run"]:
-                        bk = os.path.join(ctx["backup_dir"], *rel.split("/"))
-                        os.makedirs(os.path.dirname(bk), exist_ok=True)
-                        shutil.move(d, bk)
                         shutil.copyfile(s, d)
                     ctx["seen"][rel] = new
                     ctx["replaced"].append(rel)
-                elif ctx["state"].setdefault("offered", {}).get(rel) == new:
-                    ctx["offered_again"].append(rel)  # this release was already put in incoming/ once
                 else:
-                    if not ctx["dry_run"]:
-                        inc = os.path.join(ctx["backup_dir"], "incoming", *rel.split("/"))
-                        os.makedirs(os.path.dirname(inc), exist_ok=True)
-                        shutil.copyfile(s, inc)
-                    ctx["state"]["offered"][rel] = new
-                    ctx["incoming"].append(rel)
+                    ctx["incoming"].append(rel)  # 你改过，未覆盖
                 continue
             if not ctx["dry_run"]:
                 os.makedirs(os.path.dirname(d), exist_ok=True)
@@ -185,21 +172,9 @@ def cmd_install(a):
     print("系统：%s（hook python=%s）；平台：%s（--platform %s；本机检测到：%s）" % (
         os_label, py_cmd, ", ".join(platforms), a.platform, ", ".join(detected) or "无"))
 
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup_dir = os.path.join(vault, "_erc-backups", stamp)
-    if os.path.exists(backup_dir):
-        backup_dir = backup_dir + "-" + uuid.uuid4().hex[:6]
-    ctx = {"vault": vault, "update": a.update, "dry_run": a.dry_run, "backup_dir": backup_dir,
-           "state": load_state(vault), "seen": {}, "replaced": [], "incoming": [], "offered_again": []}
+    ctx = {"vault": vault, "update": a.update, "dry_run": a.dry_run, 
+           "state": load_state(vault), "seen": {}, "replaced": [], "incoming": []}
     notes = []
-
-    # 1. Backup critical existing files
-    for rel in BACKUP_FILES:
-        src = os.path.join(vault, *rel.split("/"))
-        if os.path.isfile(src) and not a.dry_run:
-            dst = os.path.join(backup_dir, *rel.split("/"))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copyfile(src, dst)
 
     # 2. Core payload
     claude_dir = os.path.join(vault, ".claude")
@@ -220,12 +195,12 @@ def cmd_install(a):
                     agents_md = os.path.join(vault, "AGENTS.md")
                     res = bp.merge_agents_md(agents_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
                     if res == "updated":
-                        notes.append("AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）")
+                        notes.append("AGENTS.md 的 ERC 区块已更新（区块外内容不动）")
                 if "gemini" in platforms:
                     gemini_md = os.path.join(vault, "GEMINI.md")
                     res = bp.merge_agents_md(gemini_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
                     if res == "updated":
-                        notes.append("GEMINI.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）")
+                        notes.append("GEMINI.md 的 ERC 区块已更新（区块外内容不动）")
             if a.with_hooks and "agy" in platforms and not a.dry_run:
                 agy_hooks = os.path.join(vault, ".agents", "hooks.json")
                 os.makedirs(os.path.dirname(agy_hooks), exist_ok=True)
@@ -279,10 +254,10 @@ def cmd_install(a):
                 bp.wr(root_local, merged)
                 if keep_lines:
                     bp.wr(root_claude, "\n".join(keep_lines) + "\n")
-                    notes.append("ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 只留下 %d 行你自己的内容（原文件见备份）" % len(keep_lines))
+                    notes.append("ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 只留下 %d 行你自己的内容" % len(keep_lines))
                 else:
                     os.remove(root_claude)
-                    notes.append("ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 没有你自己的内容，已移入备份（可用 /init 另建）")
+                    notes.append("ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 没有你自己的内容，已删除（可用 /init 另建）")
             else:
                 body = tpl_body if import_line in tpl_body else (tpl_body + "\n\n" + import_line)
                 bp.wr(root_local, body + "\n")
@@ -301,7 +276,7 @@ def cmd_install(a):
                     if merged != cur:
                         cur = merged
                         bp.wr(root_local, cur)
-                        notes.append("CLAUDE.local.md 已换成新模板，%d 行本地内容保留在“%s”一节（旧版见备份）%s" % (
+                        notes.append("CLAUDE.local.md 已换成新模板，%d 行本地内容保留在“%s”一节%s" % (
                         kept, LOCAL_HEAD[3:], "" if base or not kept else "；首次合并没有旧模板基线，请检查该节是否混入旧模板的行"))
                 ctx["state"]["claude_base"] = tpl_body
             if import_line not in cur:
@@ -326,15 +301,12 @@ def cmd_install(a):
     for n in notes:
         print(n)
     if ctx["replaced"]:
-        print("已就地更新 %d 个文件，旧版移入 %s" % (len(ctx["replaced"]), backup_dir))
+        print("已就地更新 %d 个文件（未留备份）" % len(ctx["replaced"]))
     if ctx["incoming"]:
-        print("以下文件你改过，未覆盖；新版放在 %s，比对后自行采用：" % os.path.join(backup_dir, "incoming"))
+        print("以下文件你改过，未覆盖；新版见 ERC 仓库 payload，比对后自行采用：")
         for p in ctx["incoming"]:
             print("  " + p)
-    if ctx["offered_again"]:
-        print("另有 %d 个你改过的文件，新版与之前放进 incoming/ 的相同，这次不再重复放入。" % len(ctx["offered_again"]))
-    print("完成。%s" % ("（dry-run，未写入文件）" if a.dry_run else
-                        ("备份：" + backup_dir if os.path.isdir(backup_dir) else "无需备份")))
+    print("完成。%s" % ("（dry-run，未写入文件）" if a.dry_run else ""))
     return 0
 
 

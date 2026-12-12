@@ -47,7 +47,7 @@ updated: 2026-12-08
 评审用编号问题（`F/M/m`）与五维分，复评对照原清单。`Meta/decisions.md` 记研究者的关键决定；`Meta/run-ledger.jsonl` 用于起草 AI 使用披露。
 
 ## 5. 文件更新与中间文件
-- **就地更新**，不另存 `_v2`、`_final2`；旧稿进 `paper/versions/`，其他旧文件进 `_erc-backups/<日期>/`。
+- **就地更新**，不另存 `_v2`、`_final2`；旧稿进 `paper/versions/`。
 - **中间文件**写到 `_erc-tmp/<任务>/`，任务结束删除。
-- **升级**：`-Update` 只换没改过的 ERC 文件；研究者改过的保留，新版放 `_erc-backups/<时间>/incoming/`；`CLAUDE.local.md` 中自加的行保留在“本地补充”。
+- **升级**：`-Update` 只换没改过的 ERC 文件；研究者改过的保留并在控制台列出；安装器不生成备份目录；`CLAUDE.local.md` 中自加的行保留在“本地补充”。
 - `wiki_lint.py lint` 对残留的 `.new`/`.bak`/临时文件报 `leftover`；清理前先征得同意。

@@ -20,9 +20,9 @@ function Get-Sha([string]$Path) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try { $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite); try { return [BitConverter]::ToString($sha.ComputeHash($fs)).Replace("-","") } finally { $fs.Dispose() } } finally { $sha.Dispose() }
 }
-$script:Seen = @{}; $script:Replaced = @(); $script:Incoming = @(); $script:OfferedAgain = @(); $script:Notes = @()
+$script:Seen = @{}; $script:Replaced = @(); $script:Incoming = @(); $script:Notes = @()
 # 复制新文件。-Update 时与新版不同的文件：用户账本（manifest.user_owned）不动；程序文件（.claude/.agents）
-# 或上次安装后未改过的文件 -> 就地替换，旧版移入备份目录；改过的规范/模板 -> 保留，新版放 <备份>\incoming\。
+# 或上次安装后未改过的文件 -> 就地覆盖，不留备份；改过的规范/模板 -> 保留，只列出清单，新版见 ERC 仓库 payload。
 # 原文件旁不留 .new/.bak。与 tools/erc_cli.py 的 copy_payload 同逻辑。
 function Copy-NoOverwrite([string]$Source, [string]$Destination) {
     if (-not (Test-Path $Source)) { return }
@@ -40,23 +40,10 @@ function Copy-NoOverwrite([string]$Source, [string]$Destination) {
             } elseif (@($manifest.user_owned | Where-Object { $vrel -eq $_ -or ($_.EndsWith('/') -and $vrel.StartsWith($_)) }).Count -gt 0) {
                 # 研究者的账本：升级从不改动
             } elseif ($vrel.StartsWith('.claude/') -or $vrel.StartsWith('.agents/') -or $script:State.files[$vrel] -eq $cur) {
-                $bk = Join-Path $backupDir $vrel.Replace('/', '\')
-                if ($PSCmdlet.ShouldProcess($dest, "更新（旧版移入 $bk）")) {
-                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bk) | Out-Null
-                    Move-Item -LiteralPath $dest -Destination $bk
-                    Copy-Item -LiteralPath $f.FullName -Destination $dest
-                }
+                if ($PSCmdlet.ShouldProcess($dest, "更新（就地覆盖，不留备份）")) { Copy-Item -LiteralPath $f.FullName -Destination $dest -Force }
                 $script:Seen[$vrel] = $new; $script:Replaced += $vrel
-            } elseif ($script:State.offered[$vrel] -eq $new) {
-                $script:OfferedAgain += $vrel  # 这一版已经放进过 incoming/
             } else {
-                $inc = Join-Path $backupDir ("incoming\" + $vrel.Replace('/', '\'))
-                if ($PSCmdlet.ShouldProcess($inc, "放入新版供比对")) {
-                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $inc) | Out-Null
-                    Copy-Item -LiteralPath $f.FullName -Destination $inc
-                }
-                $script:State.offered[$vrel] = $new
-                $script:Incoming += $vrel
+                $script:Incoming += $vrel  # 你改过，未覆盖；新版见 ERC 仓库 payload
             }
             continue
         }
@@ -135,28 +122,13 @@ $doAgents = ($platforms -contains "agy") -or ($platforms -contains "codex") -or 
 Write-Host ("平台：{0}（-Platform {1}；本机检测到：{2}）" -f ($platforms -join ", "), $Platform, $(if ($detected) { $detected -join ", " } else { "无" })) -ForegroundColor Cyan
 if ($doAgents -and -not $hasPython) { throw "为 agy/Codex 生成文件需要 python 在 PATH 中。" }
 
-# 1. 备份
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$backupDir = Join-Path $VaultPath "_erc-backups\$stamp"
-if (Test-Path $backupDir) { $backupDir = "${backupDir}-" + [guid]::NewGuid().ToString("N").Substring(0,6) }
-foreach ($rel in @($manifest.backup_files | ForEach-Object { $_ -replace '/', '\' })) {
-    $src = Join-Path $VaultPath $rel
-    if (Test-Path $src -PathType Leaf) {
-        $dst = Join-Path $backupDir $rel
-        if ($PSCmdlet.ShouldProcess($src, "备份到 $dst")) {
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-            Copy-Item -LiteralPath $src -Destination $dst
-        }
-    }
-}
 # 安装指纹：记录 ERC 上次写入的每个文件的哈希，用来判断“未改过、可直接更新”
-$stateFile = Join-Path $VaultPath "_erc-backups\installed.json"
-$script:State = @{ files = @{}; offered = @{}; claude_base = $null }
+$stateFile = Join-Path $VaultPath ".erc-installed.json"
+$script:State = @{ files = @{}; claude_base = $null }
 if (Test-Path $stateFile) {
     try {
         $sj = [IO.File]::ReadAllText($stateFile, [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
         if ($sj.files) { foreach ($p in $sj.files.PSObject.Properties) { $script:State.files[$p.Name] = [string]$p.Value } }
-        if ($sj.offered) { foreach ($p in $sj.offered.PSObject.Properties) { $script:State.offered[$p.Name] = [string]$p.Value } }
         if ($sj.claude_base) { $script:State.claude_base = [string]$sj.claude_base }
     } catch { Write-Host "  忽略无法读取的 $stateFile" -ForegroundColor Yellow }
 }
@@ -218,8 +190,8 @@ if ($doAgents) {
                 if ($Update) { $mergeArgs += "--update" }
                 $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
                 if ($LASTEXITCODE -ne 0) { throw "AGENTS.md 合并失败。" }
-                if ($r -eq "updated") { $script:Notes += "AGENTS.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）" }
-                if ($r -eq "stale") { Write-Host "  AGENTS.md 中的区块不是最新版；用 -Update 更新（旧版自动备份）。" -ForegroundColor Yellow }
+                if ($r -eq "updated") { $script:Notes += "AGENTS.md 的 ERC 区块已更新（区块外内容不动）" }
+                if ($r -eq "stale") { Write-Host "  AGENTS.md 中的区块不是最新版；用 -Update 更新。" -ForegroundColor Yellow }
             }
         }
         if ($platforms -contains "gemini") {
@@ -229,8 +201,8 @@ if ($doAgents) {
                 if ($Update) { $mergeArgs += "--update" }
                 $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
                 if ($LASTEXITCODE -ne 0) { throw "GEMINI.md 合并失败。" }
-                if ($r -eq "updated") { $script:Notes += "GEMINI.md 的 ERC 区块已更新（区块外内容不动；旧版见备份）" }
-                if ($r -eq "stale") { Write-Host "  GEMINI.md 中的区块不是最新版；用 -Update 更新（旧版自动备份）。" -ForegroundColor Yellow }
+                if ($r -eq "updated") { $script:Notes += "GEMINI.md 的 ERC 区块已更新（区块外内容不动）" }
+                if ($r -eq "stale") { Write-Host "  GEMINI.md 中的区块不是最新版；用 -Update 更新。" -ForegroundColor Yellow }
             }
         }
         if ($WithHooks -and ($platforms -contains "agy")) {
@@ -258,7 +230,7 @@ if ($WithExtras) {
     Write-Host "已安装扩展 Skills（见 Meta\extras\INDEX.md；CNKI 需自行开启 Chrome DevTools MCP，安装器不会代你配置）。" -ForegroundColor Cyan
 }
 
-# 3c. 可选：hooks（修改 settings.json，需 -WithHooks；已在步骤 1 备份）
+# 3c. 可选：hooks（修改 settings.json，需 -WithHooks；只合并本插件的条目，其余保留）
 if ($WithHooks -and $doClaude) {
     if (-not $hasPython) { throw "-WithHooks 需要 python 在 PATH 中。" }
     $merge = Join-Path $packageRoot "tools\merge_hooks.py"
@@ -294,10 +266,10 @@ if (-not $doClaude) {
             [IO.File]::WriteAllText($rootLocal, $merged, $enc)
             if ($keepLines.Count -gt 0) {
                 [IO.File]::WriteAllText($rootClaude, (($keepLines -join "`n") + "`n"), $enc)
-                $script:Notes += ('ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 只留下 {0} 行你自己的内容（原文件见备份）' -f $keepLines.Count)
+                $script:Notes += ('ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 只留下 {0} 行你自己的内容' -f $keepLines.Count)
             } else {
                 Remove-Item -LiteralPath $rootClaude -Force
-                $script:Notes += 'ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 没有你自己的内容，已移入备份（可用 /init 另建）'
+                $script:Notes += 'ERC 规则已迁到 CLAUDE.local.md；原 CLAUDE.md 没有你自己的内容，已删除（可用 /init 另建）'
             }
         } else {
             $body = $tplBody
@@ -309,7 +281,7 @@ if (-not $doClaude) {
     }
 } else {
     $existing = [IO.File]::ReadAllText($rootLocal, $enc)
-    # -Update：模板有新版且与现有 CLAUDE.local.md 不同 -> 就地换成新模板，本地新增的行保留到“本地补充”一节（旧版已在步骤 1 备份）
+    # -Update：模板有新版且与现有 CLAUDE.local.md 不同 -> 就地换成新模板，本地新增的行保留到“本地补充”一节
     if ($Update -and (Test-Path $tpl)) {
         # 未显式给项目名时沿用现有标题里的名字
         $nm = $ProjectName
@@ -323,7 +295,7 @@ if (-not $doClaude) {
             if ($merged -cne $existing.Replace("`r`n","`n")) {
                 if ($PSCmdlet.ShouldProcess($rootLocal, "换成新模板并保留本地补充")) { [IO.File]::WriteAllText($rootLocal, $merged, $enc); $existing = $merged }
                 $warn = if (-not $base -and $kept -gt 0) { "；首次合并没有旧模板基线，请检查该节是否混入旧模板的行" } else { "" }
-                $script:Notes += ('CLAUDE.local.md 已换成新模板，{0} 行本地内容保留在“{1}”一节（旧版见备份）{2}' -f $kept, $localHead.Substring(3), $warn)
+                $script:Notes += ('CLAUDE.local.md 已换成新模板，{0} 行本地内容保留在“{1}”一节{2}' -f $kept, $localHead.Substring(3), $warn)
             }
         }
         $script:State.claude_base = $tplBody
@@ -351,13 +323,10 @@ foreach ($k in $script:Seen.Keys) { $script:State.files[$k] = $script:Seen[$k] }
 if ($PSCmdlet.ShouldProcess($stateFile, "记录安装指纹")) {
     $files = [ordered]@{}; foreach ($k in ($script:State.files.Keys | Sort-Object)) { $files[$k] = $script:State.files[$k] }
     $st = [ordered]@{ files = $files }; if ($script:State.claude_base) { $st.claude_base = $script:State.claude_base }
-    if ($script:State.offered.Count -gt 0) { $off = [ordered]@{}; foreach ($k in ($script:State.offered.Keys | Sort-Object)) { $off[$k] = $script:State.offered[$k] }; $st.offered = $off }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stateFile) | Out-Null
     [IO.File]::WriteAllText($stateFile, ($st | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 }
 $script:Notes | ForEach-Object { Write-Host $_ -ForegroundColor Cyan }
-if ($script:Replaced.Count -gt 0) { Write-Host "已就地更新 $($script:Replaced.Count) 个文件，旧版移入 $backupDir" -ForegroundColor Cyan }
-if ($script:Incoming.Count -gt 0) { Write-Host "以下文件你改过，未覆盖；新版放在 $backupDir\incoming，比对后自行采用：" -ForegroundColor Cyan; $script:Incoming | ForEach-Object { Write-Host "  $_" } }
-if ($script:OfferedAgain.Count -gt 0) { Write-Host "另有 $($script:OfferedAgain.Count) 个你改过的文件，新版与之前放进 incoming/ 的相同，这次不再重复放入。" -ForegroundColor Cyan }
-$backupNote = if (Test-Path $backupDir) { "备份：$backupDir" } else { "无需备份（没有已存在的 CLAUDE.md/CLAUDE.local.md/.mcp.json/settings.json/AGENTS.md/hooks.json）" }
-Write-Host "完成。$backupNote 。请运行 Test-EconomicsResearchCrew.ps1。" -ForegroundColor Green
+if ($script:Replaced.Count -gt 0) { Write-Host "已就地更新 $($script:Replaced.Count) 个文件（未留备份）" -ForegroundColor Cyan }
+if ($script:Incoming.Count -gt 0) { Write-Host "以下文件你改过，未覆盖；新版见 ERC 仓库 payload，比对后自行采用：" -ForegroundColor Cyan; $script:Incoming | ForEach-Object { Write-Host "  $_" } }
+Write-Host "完成。请运行 Test-EconomicsResearchCrew.ps1。" -ForegroundColor Green

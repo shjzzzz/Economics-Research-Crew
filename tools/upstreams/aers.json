@@ -17,7 +17,7 @@
       "note": "From the p-hacking detection idea: every specification run is logged (paper_tools.py spec log/summary), results link to it with --spec, academic-review audits tried vs reported; S5 gate check specs_logged.",
       "tests": [
         "results register --spec links a number to its specification",
-        "spec summary raises the selective-reporting signal",
+        "spec summary raises no selective-reporting signal",
         "specs_logged blocks while the spec ledger is empty"
       ]
     },
