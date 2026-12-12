@@ -64,6 +64,3 @@ task_type: open-ended
 ## 4. 产出与知识回流
 - 输出：检索记录、争论簇文献矩阵、研究缺口分类表（表 A/B/C，§3a）、未核实清单；写入项目目录或经研究者确认后按 `Templates/literature-note.md`（含 `cite_key` 与 `locator`）沉淀至 `03-Literature/`，更新 `Meta/index.md`、`Meta/log.md` 并刷新双地图。
 - 下游交接：缺口与竞争机制交给 S3；`Meta/citation-map.json` 交给 S8/S10。
-
-## 5. 硬性禁止
-严禁编造作者/标题/年份/DOI；严禁把摘要当作全文实证细节（防 L3 错配）；严禁在没有定位锚点的情况下把文献写进强主张支撑。

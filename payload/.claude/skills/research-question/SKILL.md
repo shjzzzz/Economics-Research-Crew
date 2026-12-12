@@ -32,6 +32,3 @@ task_type: open-ended
 ## 4. 产出与知识回流
 - 仅在研究者批准定题后，用 `Templates/research-project.md` 写入 `01-Research-Projects/<项目名>/PROJECT.md`（S1 产物；研究者已给出的假说按 `H1：…` 每条一行编号，后续阶段按编号衔接），更新 `Meta/index.md` 与 `Meta/log.md`。
 - 下游交接：把锁定后的 6 要素与待查文献缺口交给 S2 `/literature-review`。
-
-## 5. 硬性禁止
-未经有记录的文献检索不得宣称“首次/填补空白”；探索阶段不得替研究者拍板研究问题；不得在未获确认前写入项目文件。
