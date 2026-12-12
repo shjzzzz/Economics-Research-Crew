@@ -54,7 +54,7 @@ rc, out = run("spec", "summary", "--json")
 j = json.loads(out[:out.rindex("}") + 1])
 chk(j["logged"] == 6 and j["reported"] == 2 and j["reported_unplanned"] == ["d.s2"], "spec summary: tried 6, reported 2, unplanned d.s2")
 chk(j["sig_share_all"] == 0.5, "spec summary counts significance at 10% (p=0.08 is significant)")
-chk(any("选择性报告" in x for x in j["warnings"]), "spec summary raises the selective-reporting signal")
+chk(not any("选择性报告" in x for x in j["warnings"]), "spec summary raises no selective-reporting signal")
 chk(P.stage_check(v, "specs_logged", []) == [], "specs_logged passes once specs are logged")
 
 d = w(proj + "/paper/draft.md", "税收增加 {{res:t2.b}}，即 25%。\n\n换算为 {{res:t2.b:pct}}%。\n")

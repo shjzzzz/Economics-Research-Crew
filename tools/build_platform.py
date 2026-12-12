@@ -17,7 +17,6 @@ Usage:
   build_platform.py sync-vault <vault> [--check]   regenerate AGENTS.md block from the vault's CLAUDE.local.md (fallback CLAUDE.md)
   build_platform.py merge-agy-hooks <vault_hooks.json> <snippet.json>
 """
-import datetime
 import json
 import os
 import re
@@ -314,12 +313,8 @@ def sync_vault(vault, check):
         if check:
             print("out-of-sync")
             sys.exit(1)
-        bak = None
-        if cur:  # previous version goes to the backup folder, never beside the file
-            bak = os.path.join(vault, "_erc-backups", "sync-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"), os.path.basename(target))
-            copy(target, bak)
         wr(target, new)
-        statuses.append("synced (previous %s saved to %s)" % (os.path.basename(target), bak) if bak else "created")
+        statuses.append("synced" if cur else "created")
     print("in-sync" if all(s == "in-sync" for s in statuses) else "; ".join(s for s in statuses if s != "in-sync"))
 
 

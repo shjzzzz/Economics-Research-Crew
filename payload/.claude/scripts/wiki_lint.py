@@ -646,7 +646,7 @@ def lint(vault, strict=False, against=None):
 
     for rel in leftovers(vault):
         add("warning", rel, "leftover", "old version or intermediate file left in place: move old versions to "
-            "paper/versions/ or _erc-backups/, keep intermediates in _erc-tmp/ and delete them when the task ends")
+            "paper/versions/, keep intermediates in _erc-tmp/ and delete them when the task ends")
 
     if against:
         findings.extend(check_against_ref(vault, against, read_cached))

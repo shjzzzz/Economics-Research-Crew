@@ -129,7 +129,7 @@ cd Economics-Research-Crew
 Set-ExecutionPolicy -Scope Process Bypass
 .\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -WhatIf                   # 预演（零写入）
 .\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -Platform all -WithHooks  # 全平台 + hooks（项目名默认取目录名，可加 -ProjectName "名称"）
-.\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -Update                   # 升级：未改过的就地更新（旧版入 _erc-backups），改过的新版放 incoming/
+.\Install-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault" -Update                   # 升级：未改过的就地更新（不留备份），改过的保留并列出清单
 .\Sync-AgentsMd.ps1 -VaultPath "D:\MyVault"                                           # 同步 CLAUDE.local.md -> AGENTS.md
 .\Test-EconomicsResearchCrew.ps1 -VaultPath "D:\MyVault"                              # 结构校验
 ```
@@ -146,7 +146,7 @@ chmod +x install.sh
 ./install.sh check-upstreams                                                # 检测全部 6 个上游更新
 ```
 
-> 所有安装器只新增不覆盖，改动前自动备份 `CLAUDE.md`、`CLAUDE.local.md`、`.mcp.json`、`.claude/settings.json`、`AGENTS.md`、`.agents/hooks.json` 至 `_erc-backups/<时间戳>/`。详细操作手册见 [docs/USAGE.md](docs/USAGE.md)。
+> 所有安装器只新增不覆盖，不生成备份目录，`-Update` 就地覆盖未改过的文件，需要回退请用 git。详细操作手册见 [docs/USAGE.md](docs/USAGE.md)。
 
 ---
 
