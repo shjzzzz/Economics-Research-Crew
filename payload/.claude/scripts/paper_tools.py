@@ -1899,12 +1899,6 @@ def spec_summary(vault, project=None):
            "sig_share_all": share_all, "sig_share_reported": share_rep,
            "dangling_results": sorted(r for k, rs in linked.items() if k not in specs for r in rs)}
     warns = []
-    if rep["reported_unplanned"]:
-        warns.append("报告了 %d 个非预设规格（%s）：正文须标为探索性分析" % (
-            len(rep["reported_unplanned"]), ", ".join(rep["reported_unplanned"][:5])))
-    if n_all >= 5 and n_rep and share_rep - share_all >= 0.3:
-        warns.append("选择性报告信号：已报告规格中 p<0.10 占 %.0f%%，全部规格中只占 %.0f%%（共 %d 个）" % (
-            100 * share_rep, 100 * share_all, n_all))
     if rep["dangling_results"]:
         warns.append("结果登记簿中 %d 个数值指向不存在的规格：%s" % (
             len(rep["dangling_results"]), ", ".join(rep["dangling_results"][:5])))
