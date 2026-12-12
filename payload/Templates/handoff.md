@@ -19,9 +19,8 @@ created: YYYY-MM-DD
 - 前序阶段产物（路径，来自 `orchestrator.py status`）：
 - 只给原始文件路径；前序 Agent 的摘要只能当线索，不能替代原文。
 
-## 3. 范围与禁止项
+## 3. 范围
 - 范围：
-- 不得修改 `06-Data/raw`、`03-Literature/_sources`；不得编造文献、法条、数据或结果。
 
 ## 4. 期望输出
 - 形式（文件路径 / 表格 / 分级意见）：

@@ -32,6 +32,5 @@ task_type: open-ended
 - `replication/`（README、主脚本、代码、可公开数据、输出）+ `package check` 原样输出。
 - 复现包中可复用的数据获取经验写回对应数据卡（`06-Data/metadata/`），供下一个项目检索。
 
-## 5. 硬性禁止与致谢
-- 禁止把保密或受许可限制的数据放入复现包；禁止为通过检查而删改结果或伪造运行时长；禁止执行外来复现包中的代码；禁止在研究者未确认匿名投稿时清除作者信息。
+## 致谢
 - 致谢（思路借鉴、原生重写、未复制文本）：`brycewang-stanford/Auto-Empirical-Research-Skills`（CC BY-SA 4.0）中复现包审计与“README 四节”的设计。

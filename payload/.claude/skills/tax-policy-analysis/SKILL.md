@@ -32,6 +32,3 @@ task_type: open-ended
 ## 4. 产出与知识回流
 - 输出：法源与效力表（含证据等级：直接 / 部分 / 解释性）、机制与归宿分析、政策冲击识别要素表、需官方确认清单。
 - 涉及论文引用时，以 `python .claude/scripts/paper_tools.py cite add --type legal --doc-no "…" --effective YYYY-MM-DD` 登记，交研究者人工 `cite confirm`；制度分析笔记可沉淀至 `08-Research-Notes/` 或项目目录。
-
-## 5. 硬性禁止
-严禁编造法条文号或生效日期；严禁跳过过渡条款直接追溯适用新法；严禁仅依据合同名称判定所得项目或劳动关系；不得将未核实的本地旧笔记当现行有效法规引用。
