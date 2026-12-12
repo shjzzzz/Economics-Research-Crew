@@ -456,6 +456,29 @@ def _updated_date(fm, key="updated"):
         return None
 
 
+def _domain_drift(vault, read_cached, add):
+    """Meta/domains/*.md: warn when a covered data/script file is missing or newer than 'checked'."""
+    for p in sorted((vault / "Meta" / "domains").glob("*.md")):
+        fm = parse_frontmatter(read_cached(p))[0] or {}
+        covers = fm.get("covers") or []
+        if isinstance(covers, str):
+            covers = [covers]
+        covers = [c for c in covers if c and c != "[]"]
+        if not covers:
+            continue
+        rel, checked = p.relative_to(vault).as_posix(), _updated_date(fm, "checked")
+        if not checked:
+            add("warning", rel, "domain-drift", "has 'covers' but no 'checked: YYYY-MM-DD'")
+            continue
+        for c in covers:
+            t = vault / c
+            files = [f for f in t.rglob("*") if f.is_file()] if t.is_dir() else [t] if t.is_file() else []
+            if not files:
+                add("warning", rel, "domain-drift", "covered path not found: %s" % c)
+            elif datetime.date.fromtimestamp(max(f.stat().st_mtime for f in files)) > checked:
+                add("warning", rel, "domain-drift", "%s changed after checked %s; re-check this file" % (c, checked))
+
+
 def lint(vault, strict=False, against=None):
     findings = []
 
@@ -471,6 +494,7 @@ def lint(vault, strict=False, against=None):
             text_cache[p] = t
         return t
 
+    _domain_drift(vault, read_cached, add)
     scope_pages = sorted(md_files(vault, SCOPE))
     all_pages = list(md_files(vault))
     non_sub_pages = [p for p in all_pages if not _is_project_subartifact(p.relative_to(vault))]

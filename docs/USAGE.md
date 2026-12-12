@@ -33,7 +33,7 @@ claude
 | `/tax-policy-analysis <政策>` | S3：中国税法适用、冲突处理、征管归宿与政策冲击抽取 | 法源与效力表（含证据等级）、归宿渠道、政策冲击识别要素表 |
 | `/causal-inference-audit <设计>` | S4：DID/IV/RDD/聚束/SCM 识别审查（不跑回归） | 六项必答核查、现代诊断清单、威胁—检验—证伪矩阵、冻结 `analysis-plan.md` 与因果措辞上限 |
 | `/econometric-analysis <任务>` | S5：数据审计、计量实现、论文复现与代码审计 | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、机读 CSV 并入簿 `results-ledger.json` |
-| `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 7 类 AI 失效核查 |
+| `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 6 类 AI 失效核查 |
 | `/paper-outline <项目>` | S8：把冻结研究产物转为可校验论文架构 | `paper/outline.md`（主张清单、6 步引言蓝图、文献布局、图表叙事计划） |
 | `/paper-draft <项目>` | S10：成稿（登记模式或在已有稿上直接改） | `paper/draft.md`（只用 `[@key]`、`{{res:id}}`、`<!-- claim -->`）与主张对照表 |
 | `/paper-refine <项目>` | S11：清单复核多轮精修（≤3 轮）与外部期刊 R&R 返修 | `paper/versions/`、`reviews.json`、`worklog-vN.md`、`rebuttal-matrix.md` |
@@ -81,7 +81,7 @@ claude
 3. **S3 机制与制度**：`/theory-modeling` 推竞争性假说与简化式映射；`/tax-policy-analysis` 核验法源并抽取政策冲击要素。
 4. **S4 识别与冻结计划**：`/causal-inference-audit` 产出威胁—检验—证伪矩阵与因果措辞上限 → 冻结 `analysis-plan.md`（切勿跳过）。
 5. **S5 实证执行与入簿**：`/econometric-analysis` 按计划跑脚本、记样本瀑布与经济量级 → `analysis-log.md` 并 `paper_tools.py results import` 入簿。
-6. **S6–S7 独立审查与裁决**：`/academic-review` 输出 `F1/M1/m1` + 5 维分 + 7 类失效核查 → 研究者决定接受/退回/停止。
+6. **S6–S7 独立审查与裁决**：`/academic-review` 输出 `F1/M1/m1` + 5 维分 + 6 类失效核查 → 研究者决定接受/退回/停止。
 7. **S8–S12 论文写作与知识回流**：`/paper-outline`（C1）→ `paper_tools.py cite from-note/add`（C2）→ `/paper-draft`（C3）→ `/paper-refine`（C4）→ 可选 `/paper-polish` → S12 终检、`paper/ai-disclosure.md`（C5）并将综合结论回流至 `08-Research-Notes/` 刷新双地图。
 
 ## 6. 知识库维护（可积累的 Wiki）
