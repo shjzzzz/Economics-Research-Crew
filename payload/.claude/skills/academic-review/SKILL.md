@@ -1,6 +1,6 @@
 ---
 name: academic-review
-description: "Conduct a skeptical, independent peer review of an economics manuscript, proposal or empirical strategy with numbered issues (F1/M1/m1), 5-dimension scores, Frame-Lock Check, Concession Threshold and 7-Mode AI Failure Gate. Use for 审稿、匿名审稿、挑刺、审查研究设计、审查论文、投稿前自查."
+description: "Conduct a skeptical, independent peer review of an economics manuscript, proposal or empirical strategy with numbered issues (F1/M1/m1), 5-dimension scores, Frame-Lock Check, Concession Threshold and 6-Mode AI Failure Gate. Use for 审稿、匿名审稿、挑刺、审查研究设计、审查论文、投稿前自查."
 argument-hint: "[manuscript, proposal or design]"
 data_access_level: verified_only
 task_type: open-ended
@@ -17,7 +17,7 @@ task_type: open-ended
 3. **核验报告**：`paper_tools.py review verify --review <报告> --manuscript <稿件>`，剔除误读与虚构文献，再原样呈现；有异议另列，不改报告。
 4. **研究者裁决**：存在 Fatal 时建议退回，不直接接受；Major 改后复审。
 
-写作层面参照 `Meta/style-guide.md` §IV.10D；7 类 AI 失效见 `Meta/research-standards.md` 第 5 节。
+写作层面参照 `Meta/style-guide.md` §IV.10D；6 类 AI 失效见 `Meta/research-standards.md` 第 5 节。
 
 ## 3. 底线
 意见要落到具体段落、表或代码；不编造引述和文献；不因客气让步；不要求各节重复写局限。

@@ -1463,6 +1463,14 @@ Ok ((SC17 @{cwd=$v17; source="startup"}) -match '声明注入的经验标记17')
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\environment.md"), "# Env`npassword: hunter2abc`n", $enc)
 $lintMem = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Ok ($lintMem -match 'memory-secret') "wiki_lint flags credentials written into Meta/memory"
+$dom = Join-Path $v17 "Meta\domains\tax-enterprise-data.md"
+[IO.File]::WriteAllText((Join-Path $v17 "domain-data.csv"), "a", $enc)
+[IO.File]::WriteAllText($dom, "---`ntype: domain-guide`nchecked: 2000-01-01`ncovers: [domain-data.csv]`n---`n# d`n", $enc)
+$lintDom = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+Ok ($lintDom -match 'domain-drift' -and $lintDom -match 'changed after checked') "wiki_lint flags a domain file older than the data it covers"
+[IO.File]::WriteAllText($dom, "---`ntype: domain-guide`nchecked: 2999-01-01`ncovers: [domain-data.csv]`n---`n# d`n", $enc)
+$lintDom2 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+Ok ($lintDom2 -notmatch 'domain-drift') "wiki_lint is quiet once the domain file is re-checked"
 # subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)
