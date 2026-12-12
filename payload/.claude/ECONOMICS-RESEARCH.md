@@ -54,3 +54,19 @@ S1 问题与 estimand → S2 文献争论与缺口 → S3 竞争机制与制度�
 - Tier 1 frontmatter：`type`（`literature|theory|method|synthesis|query|research-project|dataset|analysis-plan|analysis-log`）、`sources`、`updated`、`verification`（`verified|unverified`）；文献卡加 `cite_key`。
 - 两步摄入（`/ingest-source`）：先分析并等批准 → 写入并交叉链接 → 更新 `Meta/index.md`、`Meta/source-registry.md`（SHA256）与 `Meta/log.md`；矛盾记入 `Meta/review-queue.md`。
 - 确定性检查与地图：先 `python .claude/scripts/wiki_lint.py lint --vault .`，再 `map`。S12 后经研究者同意，把关键发现沉淀到 `08-Research-Notes/`（`type: synthesis`）。
+
+## 执行方式
+
+1. 对照完成标准来检查成品，不要反复检查你已经核实过的工作。
+2. 对成品只审一遍，不要对每一次工具调用都去审查。
+3. 不要把你的推理过程写出来。
+4. 从目标、目标背后的原因和完成标准出发；除非顺序本身重要，否则不要照固定的步骤顺序去执行。
+5. 使用 shell、SQL 这类通用工具；只有当某个专用工具是用来守住一道边界时，才保留它。
+6. 只有在确实值得时才把任务委派给子代理，不要把委派当成必须做的事。
+7. 围绕真实的 token 上限来规划，不要在工作还没完成时就提前收手。
+8. 用已耗时对照上限来掌握工作节奏。
+9. 不要因为看到 IMPORTANT、MUST 或“要格外小心”这类字眼，就额外增加检查。
+
+## 段落写作
+
+- **以段落为单位写稿、润色与统稿**：逐段明确论点及其在本节论证中的作用；段落之间要有起承转合：承接上段、展开本段、在需要处转折或递进、收束并引出下段。
