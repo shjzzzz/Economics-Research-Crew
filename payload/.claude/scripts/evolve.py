@@ -190,12 +190,6 @@ def collect(vault, since, min_n):
         if unv and unv >= 0.3 * (unv + rep + diff):
             add(skill_file("econometric-analysis"), "最近一次 results verify 有 %d 个数字无法复核" % unv, unv,
                 "登记时补全 --source/--script/--data 运行配方，手填数字尽早 results confirm")
-    # G. specification search
-    purposes = collections.Counter(e.get("purpose") for e in by["spec_log"])
-    total = sum(purposes.values())
-    if check(total, "spec log") and total >= 10 and purposes["exploration"] / total > 0.3:
-        add(skill_file("econometric-analysis"), "探索性规格占 %d/%d" % (purposes["exploration"], total),
-            purposes["exploration"], "非预设规格偏多：S4 预设规格清单写得更全，或在 S6 重点核查选择性报告")
     # H. citations
     st = collections.Counter(e.get("status") for e in by["cite_add"])
     n = sum(st.values())

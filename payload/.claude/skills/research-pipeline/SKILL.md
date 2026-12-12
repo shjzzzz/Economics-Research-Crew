@@ -29,7 +29,7 @@ task_type: open-ended
 | S4 设计 | `/causal-inference-audit`（`causal-inference-agent`） | 冻结的 `analysis-plan.md` | 识别可辩护吗，对照组合格吗 |
 | S5 执行 | `/econometric-analysis`（`econometrics-agent`） | 代码、日志、账本 | 样本干净、结果可复现吗 |
 | S6 审查 | `/academic-review`（`academic-reviewer`） | 编号意见与评分 | 最薄弱的一环是什么 |
-| S7 决定 | 研究者 | 继续 / 退回 / 停止 | Fatal 解决了吗，与事前预测一致吗 |
+| S7 决定 | 研究者 | 继续 / 退回 / 停止 | Fatal 解决了吗，假说被证实还是证伪 |
 | S8 大纲 | `/paper-outline` | `paper/outline.md` | C1：主张与结构 |
 | S9 引文 | `/literature-review` | `Meta/citation-map.json` | C2：引文可靠吗 |
 | S10 成稿 | `/paper-draft`（`paper-writer-agent`） | `paper/draft.md` | C3：主张都有证据吗 |

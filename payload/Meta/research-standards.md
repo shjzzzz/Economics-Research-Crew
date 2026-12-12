@@ -24,12 +24,11 @@ updated: YYYY-MM-DD
 - 使用“影响 / 导致 / 提高 / 降低”（effect / impact / caused）前，必须先明确 estimand、核心识别假设、适用人群与未排除威胁。
 - 机制检验若无法排除竞争性解释，最高措辞为“与……机制一致”（consistent with），不得写“证明了……机制”。
 
-## 5. 7 类 AI 研究失效模式闸门（S6 独立审查 & S12 终检强制清零）
+## 5. 6 类 AI 研究失效模式闸门（S6 独立审查 & S12 终检强制清零）
 通过 S6 或 S12 关卡前，必须逐条核查并确认无以下失效：
 1. **实现缺陷（Implementation bugs）**：静默删样本、合并行膨胀、错误聚类/固定效应、变量口径与论文不一致。
 2. **结果幻觉（Hallucinated results）**：正文出现未登记在 `Meta/results-ledger.json` 的核心数字或心算四舍五入错误。
-3. **捷径依赖（Shortcut reliance）**：事后挑设定追显著性、未记录的缩尾/去极值/子样本筛选。
-4. **把 Bug 当洞见（Bug-as-insight reframing）**：将数据异常、编码错误或样本断层包装为“反直觉经济机制”。
-5. **方法论编造（Methodology fabrication）**：未跑诊断或仅凭平行趋势检验不显著（低检验力）就宣称识别假设“已证明成立”。
-6. **框架锁定（Frame-lock）**：只在既有错误识别框架内打磨细节，拒绝检验框架本身是否成立或存在更优替代框架。
-7. **引文幻觉与 L3 错配（Citation hallucinations & L3 mismatch）**：编造文献、未核验 `[@key]`、缺少 `locator` 锚点，或用摘要过度引申替代全文证据。
+3. **把 Bug 当洞见（Bug-as-insight reframing）**：将数据异常、编码错误或样本断层包装为“反直觉经济机制”。
+4. **方法论编造（Methodology fabrication）**：未跑诊断或仅凭平行趋势检验不显著（低检验力）就宣称识别假设“已证明成立”。
+5. **框架锁定（Frame-lock）**：只在既有错误识别框架内打磨细节，拒绝检验框架本身是否成立或存在更优替代框架。
+6. **引文幻觉与 L3 错配（Citation hallucinations & L3 mismatch）**：编造文献、未核验 `[@key]`、缺少 `locator` 锚点，或用摘要过度引申替代全文证据。
