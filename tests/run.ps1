@@ -796,6 +796,7 @@ function PL([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Consol
     try { $o = ((& $py -X utf8 $pt --vault $lv @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
 Ok ((PL @("layout","check")) -match "错误 0 条，提醒 0 条" -and (PL @("layout","check")) -match "rc=0$") "layout check: scripts, data, tables and figures in their fixed folders pass"
 LW "01-Research-Projects\p1\data\clean.do"; LW "01-Research-Projects\p1\paper\all.dta"; LW "07-Code\stata\p1\old.do"; LW "01-Research-Projects\p1\data\annual_report.pdf"
+New-Item -ItemType Directory -Force (Join-Path $lv "01-Research-Projects\p1\paper\versions") | Out-Null; LW "01-Research-Projects\p1\paper\versions\old_draft_v2.do"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\paper\fig2.png"), (PngBytes 300)); LW "01-Research-Projects\p1\paper\fig2.pdf"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\output\figures\fig3_v3.png"), (PngBytes 72))
 $lo = PL @("layout","check")
@@ -805,6 +806,7 @@ Ok ($lo -match "07-Code/stata/p1/old.do：旧布局") "layout check: a script in
 Ok ($lo -match "p1/paper/fig2.png：图应放在" -and $lo -match "p1/paper/fig2.pdf：图应放在") "layout check: figures outside <project>/output/figures/ are errors"
 Ok ($lo -match "fig3_v3.png：文件名带版本后缀") "layout check: version-suffixed file name is an error"
 Ok ($lo -notmatch "annual_report.pdf") "layout check: a PDF document (not a figure) is not treated as a figure"
+Ok ($lo -notmatch "old_draft_v2") "layout check: backups under paper/versions/ are not checked"
 Ok ($lo -match "fig3_v3：缺矢量版") "layout check: figure without its PDF twin is a warning"
 Ok ($lo -match "fig3_v3.png：分辨率 72 dpi，低于 300 dpi") "layout check: PNG under 300 dpi (pHYs) is a warning"
 New-Item -ItemType Directory -Force (Join-Path $lv "07-Code\python\p2") | Out-Null; LW "07-Code\python\p2\run_v2.py"
@@ -1090,6 +1092,8 @@ $stdN = "***、**、*分别表示1%、5%、10%的显著性水平。"; $nxtN = "*
 $o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:15 表注显著性说明只在首次出现时写一次" -and $o -notmatch "fm\.md:9 表注" -and $o -match "rc=1") "format check: a repeated significance legend is an error, the first one is not"
 [IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：${nxtN}`n`n${tb}注：括号内为聚类稳健标准误。`n", $enc)
 Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check: a first legend with （下同） and later notes without it are clean"
+[IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：（1）资料来源：某数据库，2010—2020年。（2）括号内为聚类到企业层面的稳健标准误。（3）${nxtN}`n", $enc)
+Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check: an itemized note （1）资料来源…（3）legend is clean"
 [IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：${stdN}`n`n${tb}注：括号内为聚类稳健标准误。`n", $enc)
 $o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:9 首个表注显著性说明没有" -and $o -match "错误 0，警告 1") "format check: a first legend without （下同） before another table note is a warning"
 [IO.File]::WriteAllText($fmD, "# 题`n## 一、引言`n政策使税负提高，在1%水平上显著。`n`n## 五、实证`n表 2 第(1)列的系数在1%水平上显著。`n`n## 六、机制`n机制变量在5%水平上显著。`n", $enc)

@@ -1893,7 +1893,7 @@ def spec_summary(vault, project=None):
 
     def sig_share(rows):
         ps = [s["p"] for s in rows if isinstance(s.get("p"), (int, float))]
-        return (round(sum(p < 0.10 for p in ps) / len(ps), 3), len(ps)) if ps else (None, 0)
+        return (round(sum(p < 0.05 for p in ps) / len(ps), 3), len(ps)) if ps else (None, 0)
     share_all, n_all = sig_share(specs.values())
     share_rep, n_rep = sig_share(reported)
     rep = {"logged": len(specs), "reported": len(reported), "unreported": len(specs) - len(reported),
@@ -1915,7 +1915,7 @@ def cmd_spec_summary(a):
         return
     print("规格账本：共试 %d 个，报告 %d 个，未报告 %d 个；按用途 %s" % (
         rep["logged"], rep["reported"], rep["unreported"], rep["by_purpose"] or "{}"))
-    print("p<0.10 占比：全部 %s，已报告 %s" % (rep["sig_share_all"], rep["sig_share_reported"]))
+    print("p<0.05 占比：全部 %s，已报告 %s" % (rep["sig_share_all"], rep["sig_share_reported"]))
     print_findings([], warns)
 
 
@@ -3203,7 +3203,7 @@ LAYOUT_DATA = {".dta", ".parquet", ".feather", ".sav", ".rds", ".rdata", ".sas7b
 LAYOUT_FIG = {".png", ".pdf", ".svg", ".eps", ".tif", ".tiff", ".jpg", ".jpeg"}
 LAYOUT_TAB = {".csv", ".xlsx", ".xls", ".rtf"}
 LAYOUT_ROOTS = ("01-research-projects", "06-data", "07-code")
-LAYOUT_EXEMPT = ("replication", "_sources", "archive", "attachments")
+LAYOUT_EXEMPT = ("replication", "_sources", "archive", "attachments", "versions")  # versions/: timestamped backups by design
 VERSION_RE = re.compile(r"(?i)(?:[_\-\s.](?:v\d+(?:[._]\d+)*|final|copy|bak|backup|old|new)|备份|副本|最终版?|\(\d+\))$")  # suffix only: v9_panel names a design, not a file version
 
 
