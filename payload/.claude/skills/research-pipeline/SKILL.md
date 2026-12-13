@@ -25,7 +25,7 @@ task_type: open-ended
 |---|---|---|---|
 | S1 问题 | `/research-question` | `PROJECT.md` | 问题、estimand 与可行性清楚吗 |
 | S2 文献 | `/literature-review`（`literature-agent`） | 文献矩阵、缺口 | 缺口真实吗 |
-| S3 机制 | `/theory-modeling`（`theory-agent`）、`/tax-policy-analysis`（`tax-policy-agent`） | 假说、法源与冲击 | 假说推得出、分得开吗 |
+| S3 机制 | `/theory-modeling`（`theory-agent`）、`/policy-analysis`（`policy-analysis-agent`） | 假说、法源与冲击 | 假说推得出、分得开吗 |
 | S4 设计 | `/causal-inference-audit`（`causal-inference-agent`） | 冻结的 `analysis-plan.md` | 识别可辩护吗，对照组合格吗 |
 | S5 执行 | `/econometric-analysis`（`econometrics-agent`） | 代码、日志、账本 | 样本干净、结果可复现吗 |
 | S6 审查 | `/academic-review`（`academic-reviewer`） | 编号意见与评分 | 最薄弱的一环是什么 |

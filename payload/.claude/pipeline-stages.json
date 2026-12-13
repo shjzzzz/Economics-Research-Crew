@@ -26,10 +26,10 @@
     {
       "id": "S3",
       "name": "机制",
-      "owner": "/theory-modeling + /tax-policy-analysis",
+      "owner": "/theory-modeling + /policy-analysis",
       "agents": [
         "theory-agent",
-        "tax-policy-agent"
+        "policy-analysis-agent"
       ],
       "max_parallel": 2,
       "min_artifacts": 1,

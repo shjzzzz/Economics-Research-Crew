@@ -4,7 +4,7 @@ project_id: ""
 title: ""
 status: idea
 stage: S1
-field: [Tax Economics, Public Economics]
+field: []
 created: YYYY-MM-DD
 updated: YYYY-MM-DD
 ---

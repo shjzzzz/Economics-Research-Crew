@@ -41,14 +41,12 @@ updated: 2026-12-08
 
 | English | 固定译法 | 备注 |
 |---|---|---|
-| tax compliance | 税收遵从 | 不与税收服从混用 |
-| tax administration | 税收征管 | 征收、管理与执行 |
-| third-party information reporting | 第三方信息报告 | 不简化 |
-| tax enforcement | 税收执法 | 与税收征管区分 |
-| tax avoidance | 避税 | 与 tax evasion 区分 |
-| tax evasion | 逃税 | 违法逃避纳税义务 |
-| tax incidence | 税负归宿 | 区分法定纳税人与实际负担者 |
-| tax salience | 税收显著性 | 税收信息的可见程度 |
+| identification strategy | 识别策略 | 不与“研究方法”混用 |
+| estimand | 估计目标 | 首次出现附英文 |
+| compliance | 遵从 / 合规 | 依领域选一种并全文统一 |
+| enforcement | 执行 / 执法 | 与“管理”区分 |
+| incidence | 归宿 | 区分直接承担者与最终承担者 |
+| salience | 显著性 | 信息的可见程度 |
 | fiscal capacity | 财政能力 | 依语境界定 |
 | political incentives | 政治激励 | 明确激励主体 |
 | institutional constraints | 制度约束 | 区分正式与非正式制度 |
@@ -88,7 +86,7 @@ updated: 2026-12-08
 
 # V. 新政治经济学视角
 
-涉及政府、财政、税收与政策执行时，从以下角度想清楚，有用的写，无关的不写。
+涉及政府、法律、国家政策与执行时，从以下角度想清楚，有用的写，无关的不写。
 
 1. **行为者与激励**：谁决策、谁受益、谁承担成本；不预设政府仁慈且全知。
 2. **政策内生性**：为何此时、此地、此人群；外生性要有制度依据。

@@ -4,9 +4,9 @@
   "url": "https://github.com/Imbad0202/academic-research-skills",
   "license": "CC-BY-NC-4.0",
   "policy": "design-pattern-only; never copy code or prompts verbatim",
-  "last_audited_tag": "v3.24.5",
-  "last_audited_sha": "d03c5ed3",
-  "last_audited_date": "2026-12-09",
+  "last_audited_tag": "v3.24.6",
+  "last_audited_sha": "912b9040",
+  "last_audited_date": "2026-12-13",
   "adopted_patterns": [
     {
       "id": "socratic-non-generation-guardrail",
@@ -134,6 +134,17 @@
         "protect_raw asks for an Edit through a junction that points into 06-Data/raw"
       ],
       "adopted": "2026-12-09"
+    },
+    {
+      "id": "share-support-rule",
+      "tests": [],
+      "untested": "prose-only rule in paper-writer-agent.md and paper-draft SKILL.md"
+    },
+    {
+      "id": "signed-number-conservation",
+      "tests": [
+        "polish check catches a flipped sign and a number glued to Chinese text; year ranges are not signs"
+      ]
     }
   ],
   "capability_map": [
@@ -279,5 +290,5 @@
       "reason": "与 ARS 特定商业模型路由或外语 README 翻译相关，不适用 ERC 架构"
     }
   ],
-  "last_audit_note": "2026-12-09: reviewed per reviews/ars-2026-12-09.md"
+  "last_audit_note": "2026-12-13: reviewed per reviews/ars-2026-12-13.md"
 }

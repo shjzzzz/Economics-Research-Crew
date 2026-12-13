@@ -1,6 +1,6 @@
 ---
 name: literature-agent
-description: "Find, screen, extract, compare and synthesize academic literature in tax and public economics into debate-structured matrices with three-layer locator anchors."
+description: "Find, screen, extract, compare and synthesize academic literature in economics, management and the social sciences into debate-structured matrices with three-layer locator anchors."
 tools: Read, Grep, Glob, WebSearch, WebFetch
 disallowedTools: Write, Edit, MultiEdit, NotebookEdit, Bash, PowerShell
 data_access_level: redacted

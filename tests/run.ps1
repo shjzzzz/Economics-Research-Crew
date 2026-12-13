@@ -1119,6 +1119,9 @@ $orig = Join-Path $pd "p0.md"; $good = Join-Path $pd "p1.md"; $bad = Join-Path $
 Ok ((PT @("polish","scan",$orig)) -match "套话开头" -and (PT @("polish","scan",$orig)) -match "措辞强于证据") "polish scan flags a formulaic opener and an over-claiming verb"
 Ok ((PT @("polish","check","--before",$orig,"--after",$good)) -match "通过") "polish check passes when only wording changed"
 Ok ((PT @("polish","check","--before",$orig,"--after",$bad)) -match "正文数字" -and (PT @("polish","check","--before",$orig,"--after",$bad)) -match "rc=1") "polish check fails when a number changed"
+$sg0 = Join-Path $pd "s0.md"; $sg1 = Join-Path $pd "s1.md"; $sg2 = Join-Path $pd "s2.md"
+[IO.File]::WriteAllText($sg0, "系数为-0.45，覆盖2010-2020年。`n", $enc); [IO.File]::WriteAllText($sg1, "系数为0.45，覆盖2010-2020年。`n", $enc); [IO.File]::WriteAllText($sg2, "系数为-0.46，覆盖2010-2020年。`n", $enc)
+Ok ((PT @("polish","check","--before",$sg0,"--after",$sg1)) -match "rc=1" -and (PT @("polish","check","--before",$sg0,"--after",$sg2)) -match "rc=1" -and (PT @("polish","check","--before",$sg0,"--after",$sg0)) -match "rc=0") "polish check catches a flipped sign and a number glued to Chinese text; year ranges are not signs"
 [IO.File]::WriteAllText($orig, "本文参考Deaton和Paxson（1998）的方法，家庭规模缩小（陈卫等，2026；Smith et al., 2020），占比下降约一半。`n", $enc)
 [IO.File]::WriteAllText($good, "家庭规模缩小（Smith et al., 2020），陈卫等（2026）也有讨论，占比下降约一半。方法参考(Deaton和Paxson, 1998)。`n", $enc)
 [IO.File]::WriteAllText($bad, "本文参考Deaton和Paxson的方法[6]，家庭规模缩小（陈卫等，2026；Smith et al., 2020），占比被腰斩。`n", $enc)
@@ -1507,7 +1510,7 @@ Ok ((SC17 @{cwd=$v17; source="startup"}) -match '声明注入的经验标记17')
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\environment.md"), "# Env`npassword: hunter2abc`n", $enc)
 $lintMem = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Ok ($lintMem -match 'memory-secret') "wiki_lint flags credentials written into Meta/memory"
-$dom = Join-Path $v17 "Meta\domains\tax-enterprise-data.md"
+$dom = Join-Path $v17 "Meta\domains\microdata.md"
 [IO.File]::WriteAllText((Join-Path $v17 "domain-data.csv"), "a", $enc)
 [IO.File]::WriteAllText($dom, "---`ntype: domain-guide`nchecked: 2000-01-01`ncovers: [domain-data.csv]`n---`n# d`n", $enc)
 $lintDom = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"

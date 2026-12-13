@@ -2190,7 +2190,7 @@ HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 EVIDENCE_RE = re.compile(r"\d|\{\{res:|表\s*[\dA-Za-z]|图\s*[\dA-Za-z]|\bTable\b|\bFigure\b")
 CITE_EVIDENCE_RE = re.compile(r"\[[^\[\]]*@")
 SENT_SPLIT = re.compile(r"(?<=[。！？!?])|(?<=[.])\s+(?=[A-Z\[])")
-NUM_RE = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*%?")
+NUM_RE = re.compile(r"(?:(?<![0-9A-Za-z.)）\]])[-−－])?(?<![0-9A-Za-z.])\d+(?:[.,]\d+)*%?")  # a sign counts unless it joins digits or letters (2010-2020, A-1)
 HEADING_RE = re.compile(r"^#{1,6}\s+.*$", re.M)
 NEG_RE = re.compile(r"并非|没有|(?<!并)不(?![同仅断但过少足久妨管论])|未(?!来)|无(?!论)|(?<!并)非(?!常)"
                     r"|\b(?:not|no|never|neither|nor|without|cannot)\b|n't", re.I)
@@ -2297,7 +2297,7 @@ def polish_signature(text):
         "结果占位符": sorted(m.group(0) for m in PLACEHOLDER.finditer(body)),
         "主张标注": sorted(CLAIM_TAG_RE.findall(body)),
         "研究者问答标记": sorted(["问:" + q for q in Q_RE.findall(body)] + ["答:" + a for a in A_RE.findall(body)]),
-        "正文数字": sorted(NUM_RE.findall(prose)),
+        "正文数字": sorted(x.replace("−", "-").replace("－", "-") for x in NUM_RE.findall(prose)),
         "否定词": sorted(x.lower() for x in NEG_RE.findall(prose)),
         "限定语": len(HEDGE_RE.findall(prose)),
         "强断言": len(BOOST_RE.findall(prose)),

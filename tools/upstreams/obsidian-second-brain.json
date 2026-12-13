@@ -6,10 +6,10 @@
   "url": "https://github.com/eugeniughelbur/obsidian-second-brain",
   "license": "MIT",
   "policy": "design-pattern-only; autonomous rewriting, scheduled self-editing and keyed research integrations are excluded",
-  "last_audited_tag": "v0.21.0",
-  "last_audited_sha": "5df352de",
-  "last_audited_date": "2026-12-09",
-  "last_audit_note": "2026-12-09: reviewed per reviews/obsidian-second-brain-2026-12-09.md",
+  "last_audited_tag": "v0.22.0",
+  "last_audited_sha": "34277225",
+  "last_audited_date": "2026-12-13",
+  "last_audit_note": "2026-12-13: reviewed per reviews/obsidian-second-brain-2026-12-13.md",
   "adopted_patterns": [
     {
       "id": "freshness-policy",

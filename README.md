@@ -1,6 +1,6 @@
 # Economics Research Crew
 
-面向**税收经济学、公共经济学、计量经济学与因果推断**的 AI 科研协作与论文写作系统。它把研究者的一句话，经意图路由送进 S1–S12 的论证脊柱，一路走到终稿、复现包与投稿前审稿；每个阶段的产物都由确定性脚本做机械检查，再由研究者在关卡拍板。
+面向**经济学、管理学、财政学、社会学等实证社会科学**的通用 AI 科研协作与论文写作系统，不绑定具体研究主题。它把研究者的一句话，经意图路由送进 S1–S12 的论证脊柱，一路走到终稿、复现包与投稿前审稿；每个阶段的产物都由确定性脚本做机械检查，再由研究者在关卡拍板。
 
 支持 **Windows 11 与 macOS / Linux**，自适应 **Claude Code、Antigravity CLI（`agy`）与 Codex CLI**；零外部 Python 依赖，不覆盖既有配置，不自动运行任何回归。
 
@@ -48,7 +48,7 @@
 |---|---|---|---|---|
 | **S1 问题** | `/research-question` | — | `PROJECT.md`（问题、estimand、理想 vs 准实验、可行性） | 问题与 estimand 是否确定？ |
 | **S2 文献** | `/literature-review` | `literature-agent` | 2–4 个争论簇文献矩阵、精确缺口、未核实清单 | 缺口是否真实、文献是否遗漏？ |
-| **S3 机制与制度** | `/theory-modeling` + `/tax-policy-analysis` | `theory-agent`、`tax-policy-agent` | 竞争性假说与简化式映射；权威法源（含冲突适用）与政策冲击要素 | 假说能否推出？法源与冲击时点是否核实？ |
+| **S3 机制与制度** | `/theory-modeling` + `/policy-analysis` | `theory-agent`、`policy-analysis-agent` | 竞争性假说与简化式映射；权威法源（含冲突适用）与政策冲击要素 | 假说能否推出？法源与冲击时点是否核实？ |
 | **S4 识别设计** | `/causal-inference-audit` | `causal-inference-agent` | 威胁—检验—证伪矩阵、冻结 `analysis-plan.md`、因果措辞上限 | 识别假设是否可辩护？计划是否冻结？ |
 | **S5 实证执行** | `/econometric-analysis` | `econometrics-agent`（唯一 Bash/PowerShell） | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、结果入簿 `results-ledger.json`（机检 `specs_logged`） | 是否按计划执行、记录偏离并完成入簿？ |
 | **S6 独立审查** | `/academic-review` | `academic-reviewer`（只读隔离） | 编辑初审三问 + 规格账本核查 + 已读清单 + `F1/M1/m1` + 5 维分 + 分配归宿 + 框架锁定 + 6 类 AI 失效 | 独立审查意见是否完整汇报？ |

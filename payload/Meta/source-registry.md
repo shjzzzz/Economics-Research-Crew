@@ -2,9 +2,9 @@
 
 | ID | Source | Type | URL / location | Access date | SHA256 | Notes |
 |---|---|---|---|---|---|---|
-| SRC-001 | Pre-existing tax-law notes in this vault | Local Markdown | vault root | | | Verify validity of each instrument |
+| SRC-001 | Pre-existing notes in this vault | Local Markdown | vault root | | | Leads only; verify each document is still in force |
 | SRC-002 | National Laws and Regulations Database | Official legal | https://flk.npc.gov.cn/ | | | Check promulgation/effective dates |
-| SRC-003 | State Taxation Administration | Official | https://www.chinatax.gov.cn/ | | | Prefer original notices |
+| SRC-003 | State Council policy documents | Official | https://www.gov.cn/zhengce/ | | | Prefer original notices; add the ministry or regulator sites your topic needs |
 | SRC-004 | National Bureau of Statistics | Official statistics | https://www.stats.gov.cn/ | | | Record table, release date, definition |
 | SRC-005 | CNKI | Academic database | https://www.cnki.net/ | | | Verify metadata and full text |
 | SRC-006 | Google Scholar | Discovery index | https://scholar.google.com/ | | | Verify against primary source |

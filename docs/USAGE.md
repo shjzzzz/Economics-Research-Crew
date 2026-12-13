@@ -3,7 +3,7 @@
 本说明面向已把 Economics Research Crew 安装到研究库（下称 Vault，例如 `D:\MyVault`）的使用者。安装与升级命令见 [README](../README.md)。
 
 ## 1. 它是什么
-一组面向税收经济学、公共经济学、计量经济学与因果推断的 AI 研究协作框架：
+一组面向经济学、管理学、财政学、社会学等实证社会科学的通用 AI 研究与写作框架，不绑定具体研究主题：
 - **7 个专业 Subagent**（`.claude/agents/` / `.agents/agents/`）：各有职责、工具权限与 `data_access_level` 隔离。
 - **18 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 16 个 S1–S12 研究写作与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
 - **单源项目规则**（`CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
@@ -30,7 +30,7 @@ claude
 | `/research-question <主题>` | S1：主题收敛为可检验研究问题与 estimand（苏格拉底防越位） | ≤3 候选（仅获明确指令后）、理想 vs 准实验对比、可行性评估、`PROJECT.md` |
 | `/literature-review <范围>` | S2/S9：争论簇文献梳理与三层定位锚点引文登记 | 检索记录、2–4 簇文献矩阵、精确缺口、未核实清单、`citation-map.json` |
 | `/theory-modeling <机制>` | S3：形式化建模与竞争性机制推导 | 假设表、逐步推导、比较静态、竞争机制排他推论、简化式映射 |
-| `/tax-policy-analysis <政策>` | S3：中国税法适用、冲突处理、征管归宿与政策冲击抽取 | 法源与效力表（含证据等级）、归宿渠道、政策冲击识别要素表 |
+| `/policy-analysis <政策>` | S3：法律、法规与国家政策文件的效力与时点、规则冲突、受影响主体与政策冲击抽取 | 来源与效力表（含证据等级）、影响渠道、政策冲击识别要素表 |
 | `/causal-inference-audit <设计>` | S4：DID/IV/RDD/聚束/SCM 识别审查（不跑回归） | 六项必答核查、现代诊断清单、威胁—检验—证伪矩阵、冻结 `analysis-plan.md` 与因果措辞上限 |
 | `/econometric-analysis <任务>` | S5：数据审计、计量实现、论文复现与代码审计 | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、机读 CSV 并入簿 `results-ledger.json` |
 | `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 6 类 AI 失效核查 |
@@ -62,7 +62,7 @@ claude
 | 01 文献研究 | `/literature-review`、`literature-agent`、`/ingest-source` | 读、搜、联网（`redacted`） |
 | 02 理论建模 | `/theory-modeling`、`theory-agent` | 读、写、编辑（`verified_only`） |
 | 03 数据工程 & 04 计量 & 06 复现 | `/econometric-analysis`、`econometrics-agent`；识别由 `/causal-inference-audit`、`causal-inference-agent` 负责 | 仅 `econometrics-agent` 具备 Bash/PowerShell 执行权限（`raw`） |
-| 05 税收研究 | `/tax-policy-analysis`、`tax-policy-agent` | 读、搜、联网（`redacted`），内置中国税法冲突处理协议 |
+| 05 政策与制度 | `/policy-analysis`、`policy-analysis-agent` | 读、搜、联网（`redacted`），内置法律与政策文件冲突处理规则 |
 | 07 学术写作 | `/paper-outline`、`/paper-draft`、`/paper-refine`、`/paper-polish`、`paper-writer-agent` | 读、写、编辑（`verified_only`），严格受限于大纲/引文表/结果登记簿 |
 | 08 学术审稿 | `/academic-review`、`academic-reviewer`（独立上下文） | 只读、联网（`verified_only`），绝不改稿 |
 
@@ -78,7 +78,7 @@ claude
 全周期论证脊柱（S1–S12）：
 1. **S1 定题**：`/research-question` 锁定问题、estimand、理想 vs 准实验 → `PROJECT.md`。
 2. **S2 文献**：`/literature-review` 建 2–4 个争论簇矩阵与精确缺口 → `03-Literature/`。
-3. **S3 机制与制度**：`/theory-modeling` 推竞争性假说与简化式映射；`/tax-policy-analysis` 核验法源并抽取政策冲击要素。
+3. **S3 机制与制度**：`/theory-modeling` 推竞争性假说与简化式映射；`/policy-analysis` 核验法律与政策文件并抽取政策冲击要素。
 4. **S4 识别与冻结计划**：`/causal-inference-audit` 产出威胁—检验—证伪矩阵与因果措辞上限 → 冻结 `analysis-plan.md`（切勿跳过）。
 5. **S5 实证执行与入簿**：`/econometric-analysis` 按计划跑脚本、记样本瀑布与经济量级 → `analysis-log.md` 并 `paper_tools.py results import` 入簿。
 6. **S6–S7 独立审查与裁决**：`/academic-review` 输出 `F1/M1/m1` + 5 维分 + 6 类失效核查 → 研究者决定接受/退回/停止。
@@ -120,7 +120,7 @@ claude
 
 ## 9. 论文写作工具链（`paper_tools.py`）
 1. **大纲（S8）**：`/paper-outline` 生成含主张清单与 6 步引言蓝图的 `paper/outline.md`。
-2. **结果入簿（S5/S8）**：`paper_tools.py results import <csv> --prefix <proj.t2>` 或 `results register`；若为保密税务微数据/官方年鉴手工摘录而无法提供库内源文件，用 `--no-source-reason "…"` 做“诚实空值”披露（与 `--source` 互斥）。每跑一次估计（含不报告的）先 `spec log --id <proj.sN> --purpose baseline|robustness|… [--planned]`，登记结果时加 `--spec <proj.sN>`；`spec summary` 报告试了多少、报告多少、非预设被报告的规格与选择性报告信号（S5 关卡机检 `specs_logged`）。**结果可重复**：`results import` 时加 `--data <输入数据> --software "Stata 18 MP" --seed N` 记下运行配方；`results verify --prefix <proj.t2>` 重读输出文件并核对数据 SHA256，`--rerun` 先列出要运行的脚本，研究者同意后加 `--yes` 才真正重跑（`.do` 用 Stata，可设环境变量 `ERC_STATA`；`.R` 用 Rscript；`.py` 用 Python），结果分 `reproduced` / `within_tolerance` / `different` / `unverifiable`；手填数值须研究者 `results confirm --id … --note …`，保密数据无法重跑时由研究者 `results waive --id … --reason …`（S5 只提示，S12 机检 `results_reproduced` 阻断）。**跑完一轮后刷新**：整批重跑脚本前 `results refresh --mark`，跑完后 `results refresh`：变动的数值写回登记簿（旧值留在 history，复现与确认状态清空），新单元格自动登记，来源已消失的条目无人引用则删除、仍被稿件引用则标 `stale` 并列出位置（退出码 1）；本次未重新生成的表图移入 `_erc-trash/<时间>/`，登记的输出文件与稿件引用的图只报警不移动；`--dry-run` 只报告。对数因变量系数写 `{{res:id:pct}}`，渲染为 $(e^b-1)\times100$；`results check` 会提示把系数直接写成百分比的误写。
+2. **结果入簿（S5/S8）**：`paper_tools.py results import <csv> --prefix <proj.t2>` 或 `results register`；若为保密行政微观数据/官方年鉴手工摘录而无法提供库内源文件，用 `--no-source-reason "…"` 做“诚实空值”披露（与 `--source` 互斥）。每跑一次估计（含不报告的）先 `spec log --id <proj.sN> --purpose baseline|robustness|… [--planned]`，登记结果时加 `--spec <proj.sN>`；`spec summary` 报告试了多少、报告多少、非预设被报告的规格与选择性报告信号（S5 关卡机检 `specs_logged`）。**结果可重复**：`results import` 时加 `--data <输入数据> --software "Stata 18 MP" --seed N` 记下运行配方；`results verify --prefix <proj.t2>` 重读输出文件并核对数据 SHA256，`--rerun` 先列出要运行的脚本，研究者同意后加 `--yes` 才真正重跑（`.do` 用 Stata，可设环境变量 `ERC_STATA`；`.R` 用 Rscript；`.py` 用 Python），结果分 `reproduced` / `within_tolerance` / `different` / `unverifiable`；手填数值须研究者 `results confirm --id … --note …`，保密数据无法重跑时由研究者 `results waive --id … --reason …`（S5 只提示，S12 机检 `results_reproduced` 阻断）。**跑完一轮后刷新**：整批重跑脚本前 `results refresh --mark`，跑完后 `results refresh`：变动的数值写回登记簿（旧值留在 history，复现与确认状态清空），新单元格自动登记，来源已消失的条目无人引用则删除、仍被稿件引用则标 `stale` 并列出位置（退出码 1）；本次未重新生成的表图移入 `_erc-trash/<时间>/`，登记的输出文件与稿件引用的图只报警不移动；`--dry-run` 只报告。对数因变量系数写 `{{res:id:pct}}`，渲染为 $(e^b-1)\times100$；`results check` 会提示把系数直接写成百分比的误写。
 3. **引文管理（S9）**：
    - 从知识库文献卡直接桥接：`paper_tools.py cite from-note 03-Literature/<卡片>.md`；
    - 手动新增：`paper_tools.py cite add --key k --title "…" --year Y --locator "p.12, Table 2" --claim-scope "…" [--doi D | --type chinese | --type legal --doc-no … --effective …]`；
