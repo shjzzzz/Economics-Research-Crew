@@ -2849,22 +2849,27 @@ def cmd_sync(a):
             out += blocks[i1:i2]
             continue
         olds, news = list(range(i1, i2)), paras[j1:j2]
-        for k, i in enumerate(olds):
+        fixed = any(not editable[i] for i in olds)  # tables/math in the region: Word paragraphs cannot be placed safely
+        n = 0  # Word paragraphs are paired with editable blocks only, in order
+        for i in olds:
             if not editable[i]:
                 out.append(blocks[i])
-                continue
-            if k < len(news) and difflib.SequenceMatcher(None, keys_md[i], _sync_key(news[k])).ratio() >= 0.4:
-                nb, w = _sync_block(blocks[i], news[k], m)
+            elif n < len(news) and difflib.SequenceMatcher(None, keys_md[i], _sync_key(news[n])).ratio() >= 0.4:
+                nb, w = _sync_block(blocks[i], news[n], m)
                 out.append(nb)
                 warns += ["第 %d 段：%s" % (i + 1, x) for x in w]
                 changed += 1
-            elif k < len(news) or op == "delete":
+                n += 1
+            elif fixed:
+                out.append(blocks[i])
+                warns.append("第 %d 段在 Word 中找不到对应段落（多在表格或公式附近），保留原文未改：%s" % (i + 1, shown[i][:30]))
+            else:
                 changed += 1
                 warns.append("第 %d 段在 Word 中已删除，已同步删除：%s" % (i + 1, shown[i][:30]))
-        if any(not editable[i] for i in olds):
-            warns += ["Word 中有 %d 段对不上 markdown（多为公式或表格附近的段落），未同步；若是新增正文请回 markdown 补入：%s" % (len(news) - len(olds), p[:30]) for p in news[len(olds):][:1]]
+        if fixed:
+            warns += ["Word 中有 %d 段对不上 markdown（多为公式或表格附近的段落），未同步；若是新增正文请回 markdown 补入：%s" % (len(news) - n, p[:30]) for p in news[n:][:1]]
             continue
-        for p in news[len(olds):]:
+        for p in news[n:]:
             if any(_sync_key(p) == _sync_key(s) for s in shown):
                 continue
             out.append(p)

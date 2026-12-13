@@ -1053,6 +1053,18 @@ if (Get-Command pandoc -ErrorAction SilentlyContinue) {
     & $py -X utf8 -c $edit $syX $syY; $o = PT @("sync",$syY,$syA); $md = [IO.File]::ReadAllText($syA, $enc)
     Ok ($o0 -match "无需同步" -and $o -match "已同步 1 段" -and $md -match "\*\*摘要：\*\*新句。<!-- claim: C1 -->" -and $md -match "\| X \| 0\.5 \|" -and $md -match "# 一、引言" -and @(Get-ChildItem (Join-Path $dr "versions") -Filter "sync-*-before-sync.md").Count -ge 1) "sync: a prose edit made in Word flows back into the markdown source; labels, comments, headings and tables are kept, the old source is backed up"
     $script:optional++
+    $syZ = Join-Path $dr "sync-track.docx"
+    $trk = @'
+import sys,zipfile
+src='\u4e0d\u53d8'; new='\u5df2\u6539'
+rep=('</w:t></w:r><w:del w:id=@91@ w:author=@r@><w:r><w:delText>'+src+'</w:delText></w:r></w:del><w:ins w:id=@92@ w:author=@r@><w:r><w:t>'+new+'</w:t></w:r></w:ins><w:r><w:t>').replace('@',chr(39))
+zi=zipfile.ZipFile(sys.argv[1]); zo=zipfile.ZipFile(sys.argv[2],'w')
+for i in zi.infolist(): zo.writestr(i, zi.read(i).decode('utf-8').replace(src,rep).encode('utf-8') if i.filename=='word/document.xml' else zi.read(i))
+zo.close()
+'@
+    & $py -X utf8 -c $trk $syY $syZ; $o = PT @("sync",$syZ,$syA); $md = [IO.File]::ReadAllText($syA, $enc)
+    Ok ($o -match "rc=0" -and $md -match "第二段已改。" -and $md -notmatch "第二段不变") "sync: tracked changes in Word are synced as if accepted (deleted text dropped, inserted text kept)"
+    $script:optional++
 }
 $fmC = "import sys; sys.path.insert(0, sys.argv[1]); import paper_tools as p; print(len(p.stage_check(sys.argv[2], 'format_clean', [sys.argv[3]])))"
 Ok (((& $py -X utf8 -c $fmC (Split-Path $pt) $v12 $fmD) -join "") -eq "3") "stage check format_clean blocks on errors, not on warnings"
@@ -1509,6 +1521,12 @@ $near = Join-Path $v17 "06-Data\processed\demo"; New-Item -ItemType Directory -F
 $lintDom3 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Remove-Item -Recurse -Force $near
 Ok ($lintDom3 -match 'demo/DOMAIN\.md[\s\S]*domain-drift') "wiki_lint checks a DOMAIN.md kept beside the data it describes (covers its own folder by default)"
+$nearP = Join-Path $v17 "01-Research-Projects\pd"; New-Item -ItemType Directory -Force (Join-Path $nearP "paper") | Out-Null
+[IO.File]::WriteAllText((Join-Path $nearP "paper\draft.md"), "a", $enc)
+[IO.File]::WriteAllText((Join-Path $nearP "DOMAIN.md"), "---`ntype: domain-guide`nchecked: 2000-01-01`n---`n# d`n", $enc)
+$lintDom4 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+Remove-Item -Recurse -Force $nearP
+Ok ($lintDom4 -notmatch 'pd/DOMAIN\.md[^\n]*domain-drift') "a project DOMAIN.md does not flag drift when only paper drafts changed"
 # subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)

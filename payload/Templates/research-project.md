@@ -39,7 +39,7 @@ updated: YYYY-MM-DD
 ## 5. 实证执行与核心结果（S5）
 - 代码目录（`code/<lang>/`；数据 `data/`，结果 `output/`）：
 - 分析日志路径（`analysis-log.md`）：
-- 核心结果登记 ID（`Meta/results-ledger.json` 前缀）：
+- 核心结果登记 ID（项目 `results-ledger.json` 前缀）：
 
 ## 6. 独立审查、写作与结项回流（S6–S12）
 - S6 审查意见与 S7 裁决摘要：

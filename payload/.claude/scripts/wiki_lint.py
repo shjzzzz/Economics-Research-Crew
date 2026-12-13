@@ -476,9 +476,11 @@ def _domain_drift(vault, read_cached, add):
             continue
         for c in covers:
             t = vault / c
-            files = [f for f in t.rglob("*") if f.is_file() and f != p] if t.is_dir() else [t] if t.is_file() else []
+            files = [f for f in t.rglob("*") if f.is_file() and f != p
+                     and not (p.name == "DOMAIN.md" and {"paper", "versions"} & set(f.relative_to(t).parts[:-1]))] if t.is_dir() else [t] if t.is_file() else []
             if not files:
-                add("warning", rel, "domain-drift", "covered path not found: %s" % c)
+                if not t.is_dir():
+                    add("warning", rel, "domain-drift", "covered path not found: %s" % c)
             elif datetime.date.fromtimestamp(max(f.stat().st_mtime for f in files)) > checked:
                 add("warning", rel, "domain-drift", "%s changed after checked %s; re-check this file" % (c, checked))
 
