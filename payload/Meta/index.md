@@ -17,9 +17,9 @@ updated: YYYY-MM-DD
 | 根目录既有笔记 | Tier 0 | 既有文献库/知识库笔记，按目录检索 | **保持原位**，不进双链图 |
 | `02-Areas/` | Tier 1 | 领域学习页：常用数据、识别与方法、主要结论、争议 | 学习模式自动追加；领域问题先读这里 |
 | `00-Inbox/` | 暂存 | 待整理或待评估的临时材料 | 整理后分流或留存 |
-| `01-Research-Projects/<项目>/` | Tier 2 | `PROJECT.md`、`STATE.json`、`analysis-plan.md`、`paper/` | 仅 `PROJECT.md` 进下方知识路由 |
-| `06-Data/{processed,metadata}/` | Tier 2 | 清洗后的衍生数据与数据字典 | 衍生写入 |
-| `07-Code/{stata,python,R}/` | Tier 2 | 实证与绘图脚本 | 模块化可复现 |
+| `01-Research-Projects/<项目>/` | Tier 2 | `PROJECT.md`、`STATE.json`、`analysis-plan.md`、`paper/`、`code/`、`data/`、`output/` | 项目的文档、程序、导出数据与结果都在这里；仅 `PROJECT.md` 进下方知识路由 |
+| `06-Data/{processed/_shared,metadata}/` | Tier 2 | 多项目共用的清洗底库与数据字典 | 项目专属数据不放这里 |
+| `07-Code/{stata,python,R}/_shared/` | Tier 2 | 构建共用底库的通用脚本 | 项目脚本不放这里 |
 | `09-Writing/` & `10-Archive/` | Tier 3 | 独立文稿（简报/讲义）与结项归档 | 不放活跃项目过程稿 |
 | `Meta/` | 控制面 | 规范（`purpose`/`decisions`/`vault-map`）、账本（`index`/`log`/`source-registry`/`review-queue`/`constraints`/`aliases`）、地图（`folder-map`/`link-map`） | 机读 JSON/JSONL 由脚本独占 |
 

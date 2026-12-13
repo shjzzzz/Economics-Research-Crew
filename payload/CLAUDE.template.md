@@ -27,7 +27,7 @@
 |---|---|---|
 | Tier 0 原始只读 | `03-Literature/_sources`、`06-Data/raw`、根目录既有笔记 | **不可变**；保持原位、按目录检索、不自动视为已核实结论 |
 | Tier 1 复利知识 | `02-Areas`、`03-Literature`、`04-Theories`、`05-Methods`、`08-Research-Notes`、`MOC` | 领域学习页、文献卡（含 `cite_key`）、理论机制、识别方法、综合页与主题枢纽 |
-| Tier 2 项目执行 | `01-Research-Projects/<项目>/`、`06-Data/{processed,metadata}`、`07-Code/{python,R,stata}` | 仅 `PROJECT.md` 进图；共享底库 `_shared/`，样本、代码、账本按项目隔离 |
+| Tier 2 项目执行 | `01-Research-Projects/<项目>/`（含 `code/`、`data/`、`output/`、`paper/`）、共用的 `06-Data/processed/_shared`、`07-Code/<lang>/_shared` | 仅 `PROJECT.md` 进图；项目的文档、程序、导出数据与结果都归项目文件夹，只有多项目共用的数据和脚本放 `_shared/` |
 | Tier 3 交付归档 | `09-Writing`、`10-Archive` | `09-Writing` 仅放**非完整项目的独立文稿**（简报/讲义/评论）；`10-Archive` 结项归档 |
 | Meta 控制面 | `Meta/` | 静态规范、协作账本、术语别名表与脚本独占机读文件（清单见 `Meta/vault-map.md`） |
 

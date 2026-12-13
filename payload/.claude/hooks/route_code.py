@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: file new Stata / R / Python scripts under 07-Code/<lang>/<project>/ automatically.
+"""PreToolUse hook: file new Stata / R / Python scripts under 01-Research-Projects/<project>/code/<lang>/ automatically.
 
 Matcher: Write (Claude Code only; Edit/Bash writes are not intercepted).
 
 When a NEW file with a code extension is written anywhere that is not already
-07-Code/<lang>/<project>/..., the call is rewritten (updatedInput) to that path and the model is told
+01-Research-Projects/<project>/code/<lang>/... (or 07-Code/<lang>/_shared/ for cross-project code), the call is rewritten (updatedInput) to that path and the model is told
 the new location (additionalContext), so later Bash/PowerShell runs use the right path.
 
   language by extension : .do .ado -> stata | .R .Rmd -> R | .py .ipynb -> python
@@ -68,27 +68,33 @@ def pick_project(vault):
 
 
 def route(parts, lang, vault):
-    """Target path parts under the vault, or None to leave as is; raises LookupError when no project."""
+    """Target path parts under the vault, or None to leave as is; raises LookupError when no project.
+    Project code lives with the project; only cross-project code stays in 07-Code/<lang>/_shared/."""
     top = parts[0].lower()
+    langs = ("python", "r", "stata")
     if top == CODE.lower():
-        rest = parts[2:] if len(parts) > 1 and parts[1].lower() in ("python", "r", "stata") else parts[1:]
-        if len(rest) >= 2:
+        rest = parts[2:] if len(parts) > 1 and parts[1].lower() in langs else parts[1:]
+        if rest and rest[0].lower() == "_shared":
             return [CODE, lang] + rest
+        if len(rest) >= 2:
+            return [PROJECTS, rest[0], "code", lang] + rest[1:]
         project = pick_project(vault)
         if not project:
             raise LookupError
-        return [CODE, lang, project] + rest
+        return [PROJECTS, project, "code", lang] + rest
     if top == PROJECTS.lower() and len(parts) >= 3:
         if len(parts) > 3 and parts[2].lower() == "replication":
             return None
         rest = parts[2:]
         if rest[0].lower() in ("code", "scripts", "07-code") and len(rest) > 1:
             rest = rest[1:]
-        return [CODE, lang, parts[1]] + rest
+        if rest[0].lower() in langs and len(rest) > 1:
+            rest = rest[1:]
+        return [PROJECTS, parts[1], "code", lang] + rest
     project = pick_project(vault)
     if not project:
         raise LookupError
-    return [CODE, lang, project, parts[-1]]
+    return [PROJECTS, project, "code", lang, parts[-1]]
 
 
 def main():
@@ -114,8 +120,8 @@ def main():
         try:
             target = route(parts, lang, vault)
         except LookupError:
-            ask("%s 是 %s 脚本，应放在 %s/%s/<项目>/ 下，但无法判断属于哪个项目（没有唯一的进行中项目）。"
-                  "放行则按原路径写入；拒绝后可让 AI 写到 %s/%s/<项目>/%s。" % (rel, lang, CODE, lang, CODE, lang, parts[-1]))
+            ask("%s 是 %s 脚本，应放在 %s/<项目>/code/%s/ 下（多项目共用的放 %s/%s/_shared/），但无法判断属于哪个项目（没有唯一的进行中项目）。"
+                  "放行则按原路径写入；拒绝后可让 AI 写到 %s/<项目>/code/%s/%s。" % (rel, lang, PROJECTS, lang, CODE, lang, PROJECTS, lang, parts[-1]))
             return
         if target is None or target == parts:
             return

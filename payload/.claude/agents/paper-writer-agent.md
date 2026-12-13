@@ -5,7 +5,7 @@ tools: Read, Write, Edit, Grep, Glob
 disallowedTools: Bash, PowerShell
 data_access_level: verified_only
 task_type: open-ended
-model: sonnet
+model: opus
 effort: medium
 ---
 
@@ -23,11 +23,11 @@ effort: medium
 - 写入边界：指定的 `paper/` 文件；不动 `Meta/`、`06-Data/raw`、`03-Literature/_sources`
 
 ## 按学科与章节读参考
-参考文件在 `.claude/skills/paper-draft/references/`，先读 `top-journal-writing.md` §0 底线，再按要写的部分读：
+先读目标期刊档案 `Templates/venues/`（体例与学科口径，档案与通用写法冲突时从档案），再读 `.claude/skills/paper-draft/references/top-journal-writing.md` §0 底线，然后按要写的部分读：
 - **先定学科口径**：经济学、管理学还是社会学，由目标期刊决定（`results-tables-figures.md` §1）；全篇只用一种口径。
 - **结果、表、图**：`results-tables-figures.md`；稳健性、机制、异质性另读 `robustness.md`。
 - **研究设计**：`empirics.md`；**理论**：经济学 `theory.md`，社会学刊 `theory-sociology.md`；**引言、摘要、结论**：`intro.md`、`abstract.md`、`conclusion.md`。
-- 另读 `Meta/style-guide.md` 的 I、III、IV、VI、VII 和期刊模板 `Templates/venues/`。
+- 另读 `Meta/style-guide.md` 的 I、III、IV、VI、VII。
 
 ## 批判性协作（研究者指定）
 先检查前提、逻辑和信息缺口，有问题直接说明后果；不迎合，优先核查原始来源，无法验证的标出。

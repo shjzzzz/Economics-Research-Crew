@@ -41,9 +41,10 @@ moc: MOC
      - `STATE.json`：阶段机读状态（仅由 `orchestrator.py` 维护）。
      - `results-ledger.json`、`spec-ledger.json`：该项目独占的结果登记簿与规格账本（仅由 `paper_tools.py` 维护，与同主题其他项目物理隔离；老项目未迁移时自动只读回退 `Meta/`）。
      - `analysis-plan.md`、`analysis-log.md`：预设分析计划与执行日志。
+     - `code/{stata,python,R}/`：该项目脚本（`01_clean` 起编号）；`data/`：程序导出的项目分析样本与中间数据；`output/{tables,figures,logs}/`：结果表、图与运行日志。新建脚本由 `route_code` 自动归入这里。
      - `paper/`：该项目全部论文产物（`outline.md`、`draft.md`、`versions/`、`worklog-vN.md`、`reviews.json`、`polished.md`、`final.md`、`rebuttal-matrix.md`、`ai-disclosure.md`）。项目内部手稿与版本快照不进入全库双链图，避免多项目并行时的重名与孤立页噪音。
-   - `06-Data/processed/` + `06-Data/metadata/`：同主题跨项目共享的清洗底库放 `06-Data/processed/_shared/<数据集>/`（附数据卡，由结果账本记录 SHA256 防漂移）；项目专属分析样本放 `06-Data/processed/<project>/`。
-   - `07-Code/{python,R,stata}/`：模块化脚本，按 `<lang>/<project>/01_clean..05_mechanisms` 严格按项目隔离（构建共享底库的通用清洗脚本可放 `<lang>/_shared/`；装了 hooks 时，新建脚本由 `route_code` 自动归入项目目录）。
+   - `06-Data/processed/_shared/<数据集>/` + `06-Data/metadata/`：只放多项目共用的清洗底库（附数据卡，由结果账本记录 SHA256 防漂移）；项目专属数据放项目的 `data/`。
+   - `07-Code/{python,R,stata}/_shared/`：只放构建共用底库的通用脚本；项目脚本放项目的 `code/`。旧布局（`07-Code/<lang>/<project>/`、`06-Data/processed/<project>/`）仍能读，`layout check` 提示迁移，不自动移动。
 4. **Tier 3 独立交付与归档层（Outputs & Archive）**
    - `09-Writing/`：**仅放非完整研究项目的独立文稿**（政策简报、书评、教学讲义、审稿报告、投稿导出包），不与 `01-Research-Projects/<project>/paper/` 重叠。
    - `10-Archive/`：已结项项目归档。

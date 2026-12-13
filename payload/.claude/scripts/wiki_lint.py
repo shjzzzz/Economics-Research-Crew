@@ -457,13 +457,17 @@ def _updated_date(fm, key="updated"):
 
 
 def _domain_drift(vault, read_cached, add):
-    """Meta/domains/*.md: warn when a covered data/script file is missing or newer than 'checked'."""
-    for p in sorted((vault / "Meta" / "domains").glob("*.md")):
+    """Meta/domains/*.md and DOMAIN.md kept beside the data or project they describe: warn when a covered
+    data/script file is missing or newer than 'checked'. A DOMAIN.md without 'covers' covers its own folder."""
+    near = [p for p in vault.rglob("DOMAIN.md") if not any(s.startswith((".", "_erc")) for s in p.relative_to(vault).parts[:-1])]
+    for p in sorted((vault / "Meta" / "domains").glob("*.md")) + sorted(near):
         fm = parse_frontmatter(read_cached(p))[0] or {}
         covers = fm.get("covers") or []
         if isinstance(covers, str):
             covers = [covers]
         covers = [c for c in covers if c and c != "[]"]
+        if not covers and p.name == "DOMAIN.md":
+            covers = [p.parent.relative_to(vault).as_posix()]
         if not covers:
             continue
         rel, checked = p.relative_to(vault).as_posix(), _updated_date(fm, "checked")
@@ -472,7 +476,7 @@ def _domain_drift(vault, read_cached, add):
             continue
         for c in covers:
             t = vault / c
-            files = [f for f in t.rglob("*") if f.is_file()] if t.is_dir() else [t] if t.is_file() else []
+            files = [f for f in t.rglob("*") if f.is_file() and f != p] if t.is_dir() else [t] if t.is_file() else []
             if not files:
                 add("warning", rel, "domain-drift", "covered path not found: %s" % c)
             elif datetime.date.fromtimestamp(max(f.stat().st_mtime for f in files)) > checked:

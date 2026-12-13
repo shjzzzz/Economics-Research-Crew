@@ -53,7 +53,7 @@ cite keys that exist in a verified citation table, and every number must trace t
                                               registered output: changed numbers updated (old value kept in history),
                                               new cells added, vanished cells deleted or, if a draft cites them, flagged
                                               stale (exit 1); outdated table/figure files moved to _erc-trash/<time>/
-  layout check [--project NAME] [--json]     scripts outside 07-Code/<lang>/<project>/, data outside 06-Data, tables
+  layout check [--project NAME] [--json]     scripts outside <project>/code/<lang>/, data outside <project>/data or 06-Data, tables
                                               and figures outside <project>/output/{tables,figures}/, version-suffixed
                                               names (error, exit 1); figure missing its PDF/PNG twin, PNG under 300 dpi
                                               (warning); report only, never moves files
@@ -156,7 +156,10 @@ def read_text(path):
 
 
 def relpath(path, vault):
-    return os.path.relpath(path, vault).replace("\\", "/")
+    try:
+        return os.path.relpath(path, vault).replace("\\", "/")
+    except ValueError:  # another drive (Windows)
+        return os.path.abspath(path).replace("\\", "/")
 
 
 def in_vault(vault, path):
@@ -2551,6 +2554,338 @@ def cmd_format_check(a):
 
 
 # ------------------------------------------------------------------ replication package (S12)
+# ------------------------------------------------------------------ build / lint / diff (manuscript to docx)
+STARS_TAG = re.compile(r"\{\{stars:([A-Za-z0-9_.\-:]+)\}\}")
+BR_RE = re.compile(r"\s*<br\s*/?>\s*", re.I)
+NEG_DROP_RE = re.compile(r"(?:减少|下降|降低|下滑|缩减)(?:了|约|达|至)?\s*[-−－–]\s*\d")
+STRAIGHT_Q_RE = re.compile(r'(?<=[\u4e00-\u9fff，。；：、！？（）])"|"(?=[\u4e00-\u9fff，。；：、！？（）])')
+SNUM_RE = re.compile(r"(?:(?<![0-9A-Za-z.,])[-−－])?\d+(?:,\d{3})*(?:\.\d+)?")
+ABSTRACT_MAX = 450
+
+
+def stars_of(m, rid):
+    """Escaped markdown stars for the p value registered as rid.p (<0.01 ***, <0.05 **, <0.1 *); None if not registered."""
+    e = m["entries"].get(rid + ".p")
+    p = None if e is None else to_float(str(e["value"]).lstrip("<＜"))
+    return None if p is None else "\\*\\*\\*" if p < 0.01 else "\\*\\*" if p < 0.05 else "\\*" if p < 0.1 else ""
+
+
+def build_source(text, m):
+    """Pandoc-ready draft: {{stars:id}} and {{res:...}} filled from the ledger, front matter and comments dropped,
+    cells with <br> split into two rows, literal stars (table cells, significance legend) escaped so they are not read as emphasis."""
+    bad = []
+
+    def stars(mo):
+        s = stars_of(m, mo.group(1))
+        if s is None:
+            bad.append(mo.group(1) + ".p")
+        return s or ""
+    text, missing = render_text(STARS_TAG.sub(stars, text), m)
+    if bad or missing:
+        sys.exit("以下 id 不在结果登记簿中（{{stars:id}} 查 id.p），未导出：" + ", ".join(sorted(set(bad + missing))))
+    out = []
+    for ln in HTML_COMMENT.sub("", _strip_frontmatter(text.replace("\r\n", "\n"))).split("\n"):
+        if ln.lstrip().startswith("|") and BR_RE.search(ln):
+            cells = [BR_RE.split(c.strip()) for c in ln.strip().strip("|").split("|")]
+            out += ["| " + " | ".join(c[i] if i < len(c) else "" for c in cells) + " |" for i in range(max(map(len, cells)))]
+        else:
+            out.append(ln)
+    esc = lambda mo: mo.group(0).replace("*", "\\*")
+    return "\n".join(re.sub(r"(?<![\\*])\*{1,3}(?=、|分别表示)", esc, re.sub(r"(?<=\d)\*{1,3}(?=\s*(?:\||$))", esc, ln)) for ln in out)
+
+
+def typeset_script():
+    for d in (".claude", ".agents"):
+        p = os.path.join(os.path.expanduser("~"), d, "skills", "cn-econ-docx-typeset", "scripts", "md_to_cn_econ_docx.py")
+        if os.path.isfile(p):
+            return p
+
+
+def cmd_build(a):
+    import subprocess
+    import tempfile
+    vault = vault_of(a)
+    _, m = rmap(vault, project=getattr(a, "project", None), files=[a.draft])
+    src = build_source(read_text(a.draft), m)
+    out = os.path.abspath(a.output or os.path.join(str(vault), "_erc-tmp", os.path.splitext(os.path.basename(a.draft))[0] + ".docx"))
+    if not out.lower().endswith(".docx"):
+        sys.exit("输出必须是 .docx（不覆盖源稿）：" + out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    res = os.path.dirname(os.path.abspath(a.draft))
+    script = typeset_script()
+    with tempfile.TemporaryDirectory() as tmp:
+        md = os.path.join(tmp, "build.md")
+        with open(md, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(src)
+        cmd = ([sys.executable, script, md, "-o", out, "--resource-path", res, "--no-strict-check"] if script else
+               ["pandoc", md, "--from", "markdown+tex_math_dollars+footnotes+pipe_tables", "--resource-path", res, "-o", out])
+        if subprocess.run(cmd, cwd=res).returncode:
+            sys.exit("导出失败：" + " ".join(cmd[:2]))
+    print("已写入 %s（%s）" % (out, "cn-econ-docx-typeset" if script else "pandoc"))
+    errors, warns = lint_problems(vault, [out])
+    print_findings(errors, warns)
+    print("导出后检查：错误 %d，警告 %d。" % (len(errors), len(warns)))
+    sys.exit(1 if errors else 0)
+
+
+def manuscript(path):
+    """(paragraphs, table rows as lists of cell text) of a .md or .docx manuscript; md front matter, comments, code and \\* removed."""
+    paras, rows = [], []
+    if path.lower().endswith(".docx"):
+        import zipfile
+        import xml.etree.ElementTree as ET
+        w, mm = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}", "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+        txt = lambda e: "".join(t.text or "" for t in e.iter() if t.tag in (w + "t", mm + "t")).strip()
+        with zipfile.ZipFile(path) as z:
+            body = ET.fromstring(z.read("word/document.xml")).find(w + "body")
+        for el in [] if body is None else body:
+            if el.tag == w + "tbl":
+                rows += [[" ".join(txt(p) for p in tc.iter(w + "p")) for tc in tr.findall(w + "tc")] for tr in el.iter(w + "tr")]
+            elif el.tag == w + "p" and txt(el):
+                paras.append(txt(el))
+        return paras, rows
+    t = HTML_COMMENT.sub("", strip_code(_strip_frontmatter(read_text(path).replace("\r\n", "\n")))).replace("\\*", "*")
+    for ln in t.split("\n"):
+        s = ln.strip()
+        if s.startswith("|"):
+            if not re.fullmatch(r"[|:\-\s]+", s):
+                rows.append([BR_RE.sub(" ", c).strip() for c in s.strip("|").split("|")])
+        elif s:
+            s = re.sub(r"^#+\s*", "", s)
+            paras.append(s if NOTE_RE.match(s) else re.sub(r"\*\*([^*]+)\*\*", r"\1", s))
+    return paras, rows
+
+
+def quote_problems(s):
+    """(reason, position): straight quote beside Chinese text, ” with no “ before it, “ never closed."""
+    out, depth = [], []
+    for mo in STRAIGHT_Q_RE.finditer(s):
+        out.append(("直引号（转 Word 时会变成两个右引号）", mo.start()))
+    for i, ch in enumerate(s):
+        if ch == "“":
+            depth.append(i)
+        elif ch == "”":
+            if depth:
+                depth.pop()
+            else:
+                out.append(("”前没有“（方向错或引号被转成两个右引号）", i))
+    return out + [("“没有配对的”", i) for i in depth]
+
+
+def lint_problems(vault, files):
+    """(errors, warnings) for .md or .docx. Errors: lost stars in the legend, unpaired or wrongly directed quotes, double minus after
+    减少/下降/降低, ⟦ marks left in. Warnings: abstract over 450 characters, 标准误/置信区间 or stars in prose, boilerplate (ai-tells.json)."""
+    errors, warns = [], []
+    cfg, rules = load_tells(vault)
+    for f in files:
+        rel, docx = relpath(f, vault), f.lower().endswith(".docx")
+        paras, rows = manuscript(f)
+        cells = [c for r in rows for c in r]
+        lost = docx_lost_stars(f) if docx else [s for s in paras if "分别表示1%" in s and not re.search(r"\*{3}、\*{2}、\*分别表示1%", s)]
+        errors += ["%s：表注“%s”前的星号丢失（导出时被当成强调标记吞掉）" % (rel, s[:20]) for s in lost or []]
+        marks = 0
+        for s in paras + cells:
+            for why, i in quote_problems(s):
+                errors.append("%s：%s：…%s…" % (rel, why, s[max(0, i - 8):i + 12]))
+            for mo in NEG_DROP_RE.finditer(s):
+                errors.append("%s：双重负号：…%s…" % (rel, s[max(0, mo.start() - 4):mo.end() + 6]))
+            marks += s.count("⟦")
+        if marks:
+            errors.append("%s：残留 ⟦ 标记 %d 处" % (rel, marks))
+        for k, s in enumerate(paras):
+            mo = re.match(r"(?:摘要|内容提要)\s*[：:]?\s*", s)
+            if mo:
+                text = s[mo.end():] or (paras[k + 1] if k + 1 < len(paras) else "")
+                n = len(re.sub(r"\s", "", text))
+                if n > ABSTRACT_MAX:
+                    warns.append("%s：摘要 %d 字，超过 %d 字" % (rel, n, ABSTRACT_MAX))
+                break
+        body = []
+        for s in paras:
+            if re.fullmatch(r"参考文献|references?", s, re.I):
+                break
+            if not NOTE_RE.match(s):
+                body.append(s)
+        for s in body:
+            mo = re.search(r"(?:标准误|置信区间)(?:[^。；，]{0,6}?[\d(（\[]|(?:较宽|较窄|含零|包含|不含|覆盖))", s)
+            if mo:
+                warns.append("%s：正文出现“%s”（应只在表注或图注）：…%s…" % (rel, mo.group(0), s[max(0, mo.start() - 8):mo.end() + 8]))
+            if docx and PROSE_STAR_RE.search(s):
+                warns.append("%s：正文出现显著性星号：%s" % (rel, s[:30]))
+        by = {}
+        for _, cat, matched, _ in scan_text("\n\n".join(paras), cfg, rules):
+            if cat != "超长句":
+                by.setdefault(cat, []).append(matched)
+        warns += ["%s：套话 [%s] %d 处，如“%s”" % (rel, cat, len(v), "”“".join(v[:3])) for cat, v in sorted(by.items())]
+    return errors, warns
+
+
+def cmd_lint(a):
+    errors, warns = lint_problems(vault_of(a), a.files)
+    print_findings(errors, warns)
+    print("成稿检查：错误 %d，警告 %d。" % (len(errors), len(warns)))
+    sys.exit(1 if errors else 0)
+
+
+def norm_num(s):
+    return s.replace("−", "-").replace("－", "-").replace(",", "")
+
+
+def diff_problems(base, new):
+    """Findings between two manuscripts: table rows that differ, reference entries lost or added, numbers in the new prose that the
+    base never had (a sign flip or absolute value is named), fewer ⟦问 marks."""
+    bp, br = manuscript(base)
+    npar, nr = manuscript(new)
+    out = []
+
+    def refs(paras):
+        i = next((k for k, s in enumerate(paras) if re.fullmatch(r"参考文献|references?", s, re.I)), None)
+        found = []
+        for s in [] if i is None else paras[i + 1:]:
+            if s.startswith("附录"):
+                break
+            if re.search(r"(?:19|20)\d{2}", s):
+                found.append(re.sub(r"^\[\d+\]\s*|\s+|⟦[^⟧]*⟧", "", s))
+        return found
+    rowset = lambda rows: Counter(tuple(r) for r in rows if any(re.search(r"\d", c) for c in r))
+    gone, added = rowset(br) - rowset(nr), rowset(nr) - rowset(br)
+    out += ["表格行变了（基准稿有、新稿没有）：" + " | ".join(r)[:70] for r in gone]
+    out += ["表格行变了（新稿有、基准稿没有）：" + " | ".join(r)[:70] for r in added]
+    rb, rn = refs(bp), refs(npar)
+    out += ["参考文献少了：" + r[:60] for r in rb if r not in rn]
+    out += ["参考文献多了：" + r[:60] for r in rn if r not in rb]
+    seen = {norm_num(x) for s in bp + [c for r in br for c in r] for x in SNUM_RE.findall(s)}
+    prose = []
+    for s in npar:
+        if re.fullmatch(r"参考文献|references?", s, re.I):
+            break
+        prose.append(s)
+    for s in prose:
+        for mo in SNUM_RE.finditer(s):
+            x = norm_num(mo.group(0))
+            if x not in seen:
+                flip = x[1:] if x.startswith("-") else "-" + x
+                out.append("新增数字 %s%s：…%s…" % (x, "（基准稿有 %s，换号或取绝对值）" % flip if flip in seen else "", s[max(0, mo.start() - 8):mo.end() + 8]))
+    qb, qn = sum(s.count("⟦问") for s in bp + [c for r in br for c in r]), sum(s.count("⟦问") for s in npar + [c for r in nr for c in r])
+    if qn < qb:
+        out.append("⟦问 从 %d 处减到 %d 处：标记删除不等于已核实，逐条确认答案和出处" % (qb, qn))
+    return out
+
+
+def cmd_diff(a):
+    out = diff_problems(a.base, a.new)
+    for x in out:
+        print("差异  " + x)
+    print("比对：%d 处不一致。" % len(out))
+    sys.exit(1 if out else 0)
+
+# ------------------------------------------------------------------ sync (Word edits back into the markdown source)
+SYNC_SKIP = re.compile(r"^\s*(?:\||\$\$|```|!\[|<(?!!--)|[-*+]\s|\d+[.)]\s|>|\[\^)|\$|\[\^\w+\]")
+TOKEN_RE = re.compile(r"\{\{(?:res|stars):[^}]+\}\}")
+LABEL_RE = re.compile(r"^\*\*([^*]+?[：:])\*\*")
+
+
+def _sync_key(s):
+    return re.sub(r"\s+", "", s).translate(str.maketrans({'"': "", "“": "", "”": "", "\\": "", "'": "", "‘": "", "’": "", "*": ""}))
+
+
+def _sync_plain(block, m):
+    """Text a block shows in Word: placeholders rendered, comments, heading marks, bold and escapes dropped."""
+    t = STARS_TAG.sub(lambda mo: (stars_of(m, mo.group(1)) or "").replace("\\", "") if m else "", block)
+    if m:
+        t = render_text(t, m)[0]
+    t = HTML_COMMENT.sub("", t)
+    return re.sub(r"^#+\s*", "", t.replace("**", "").replace("\\*", "*")).strip()
+
+
+def _sync_block(old, new, m):
+    """Old markdown block rewritten with the Word text; placeholders whose rendered value is still there are put back."""
+    warns, pos = [], 0
+    head = re.match(r"^#+\s*", old)
+    label = LABEL_RE.match(old)
+    comments = "".join(re.findall(r"\s*<!--.*?-->", old, re.S))
+    out = new
+    for tok in TOKEN_RE.findall(old):
+        val = _sync_plain(tok, m) if m else ""
+        i = out.find(val, pos) if val else -1
+        if tok.startswith("{{stars:"):
+            if val and i == pos:
+                out = out[:i] + tok + out[i + len(val):]
+                pos = i + len(tok)
+            continue
+        if i < 0:
+            warns.append("占位符 %s（原值 %s）在 Word 中被改动或删除，已按 Word 文本写入，请核对出处" % (tok, val))
+            continue
+        out = out[:i] + tok + out[i + len(val):]
+        pos = i + len(tok)
+    if label and out.startswith(label.group(1)):
+        out = "**" + label.group(1) + "**" + out[len(label.group(1)):]
+    old_nums = {norm_num(x) for x in SNUM_RE.findall(_sync_plain(old, m))}
+    for x in SNUM_RE.findall(TOKEN_RE.sub("", out)):
+        if norm_num(x) not in old_nums:
+            warns.append("Word 中新增数字 %s：须来自结果登记或原始输出，请核对" % x)
+    return (head.group(0) if head else "") + out + comments, warns
+
+
+def cmd_sync(a):
+    """Word is the working copy: carry prose edits made in the .docx back into its markdown source."""
+    import difflib
+    vault = vault_of(a)
+    src = read_text(a.md).replace("\r\n", "\n")
+    fm = re.match(r"^---\n.*?\n---\n", src, re.S)
+    head, body = (fm.group(0), src[fm.end():]) if fm else ("", src)
+    head += re.match(r"\n*", body).group(0)
+    m = rmap(vault, project=getattr(a, "project", None), files=[a.md])[1] if TOKEN_RE.search(body) else None
+    blocks = [b for b in re.split(r"\n\s*\n", body.strip("\n"))]
+    editable = [not SYNC_SKIP.match(b) and "$" not in b and "[^" not in b for b in blocks]
+    shown = [_sync_plain(b, m) for b in blocks]
+    paras = manuscript(a.docx)[0]
+    keys_md = [_sync_key(s) if editable[i] else "\0%d" % i for i, s in enumerate(shown)]
+    keys_wd = [_sync_key(p) for p in paras]
+    out, changed, warns = [], 0, []
+    sm = difflib.SequenceMatcher(None, keys_md, keys_wd, autojunk=False)
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            out += blocks[i1:i2]
+            continue
+        olds, news = list(range(i1, i2)), paras[j1:j2]
+        for k, i in enumerate(olds):
+            if not editable[i]:
+                out.append(blocks[i])
+                continue
+            if k < len(news) and difflib.SequenceMatcher(None, keys_md[i], _sync_key(news[k])).ratio() >= 0.4:
+                nb, w = _sync_block(blocks[i], news[k], m)
+                out.append(nb)
+                warns += ["第 %d 段：%s" % (i + 1, x) for x in w]
+                changed += 1
+            elif k < len(news) or op == "delete":
+                changed += 1
+                warns.append("第 %d 段在 Word 中已删除，已同步删除：%s" % (i + 1, shown[i][:30]))
+        if any(not editable[i] for i in olds):
+            warns += ["Word 中有 %d 段对不上 markdown（多为公式或表格附近的段落），未同步；若是新增正文请回 markdown 补入：%s" % (len(news) - len(olds), p[:30]) for p in news[len(olds):][:1]]
+            continue
+        for p in news[len(olds):]:
+            if any(_sync_key(p) == _sync_key(s) for s in shown):
+                continue
+            out.append(p)
+            changed += 1
+            warns.append("Word 中新增段落，已插入：%s" % p[:30])
+    new_src = head + "\n\n".join(out) + "\n"
+    if new_src == src:
+        print("Word 与 markdown 一致，无需同步。")
+        return
+    bdir = os.path.join(os.path.dirname(os.path.abspath(a.md)), "versions")
+    os.makedirs(bdir, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(a.md))[0]
+    bak = os.path.join(bdir, "%s-%s-before-sync.md" % (stem, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
+    shutil.copyfile(a.md, bak)
+    with open(a.md, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(new_src)
+    for x in warns:
+        print("警告  " + x)
+    print("已同步 %d 段到 %s（原稿备份 %s）；表格、公式、脚注、图和列表不自动同步，Word 中改了这些须回 markdown 手改。" % (changed, a.md, bak))
+
+
 README_SECTIONS = (("数据可得性 / Data availability", r"数据可得|数据(来源与)?获取|data availability|data access"),
                    ("计算环境 / Computational requirements", r"计算环境|软件(与|及)?版本|computational requirements|software"),
                    ("运行说明 / Instructions", r"运行(说明|步骤|顺序)|instructions|how to run|replication steps"),
@@ -2639,17 +2974,18 @@ def package_problems(vault, pkg, fix=False, project=None):
                       for k in ("script",) if e.get(k) and not (e[k] + "/").startswith(pkg_rel + "/")})
     if outside and not pkg_rel.startswith(".."):
         warns.append("登记簿中 %d 个脚本不在复现包内（结果无法由复现包重现）：%s" % (len(outside), ", ".join(outside[:5])))
-    if proj:  # the package holds copies; 07-Code/<lang>/<project>/ is the single source
+    if proj:  # the package holds copies; <project>/code/<lang>/ (or the old 07-Code/<lang>/<project>/) is the single source
         src = {}
         for lang in ("python", "R", "stata"):
-            for root, _, fs in os.walk(os.path.join(vault, "07-Code", lang, proj)):
+            for root, _, fs in [w for d in (os.path.join(vault, "01-Research-Projects", proj, "code", lang),
+                                            os.path.join(vault, "07-Code", lang, proj)) for w in os.walk(d)]:
                 for f in fs:
                     src.setdefault(f.lower(), []).append(os.path.join(root, f))
         body = lambda q: open(q, "rb").read().replace(b"\r\n", b"\n")
         drift = [rel(p) for p in files if os.path.splitext(p)[1].lower() in CODE_EXT and os.path.basename(p).lower() in src
                  and all(body(q) != body(p) for q in src[os.path.basename(p).lower()])]
         if drift:
-            warns.append("%d 个脚本与 07-Code 同名脚本不一致（复现包是复制品：改代码只改 07-Code 再重新复制；只是改了相对路径可忽略）：%s"
+            warns.append("%d 个脚本与项目 code/ 下同名脚本不一致（复现包是复制品：改代码只改 code/ 再重新复制；只是改了相对路径可忽略）：%s"
                          % (len(drift), ", ".join(drift[:8])))
     return errors, warns, fixed
 
@@ -2914,15 +3250,25 @@ def layout_problems(vault, project=None):
                 continue
             if VERSION_RE.search(stem):
                 errors.append((rel, "文件名带版本后缀，改成固定文件名（旧版本由 results refresh 的 history 和 _erc-trash 管理）"))
+            in_proj = low[0] == "01-research-projects" and len(low) >= 3
             if ext in LAYOUT_LANG:
                 lang = LAYOUT_LANG[ext]
-                if low[0] != "07-code" or len(parts) < 3 or parts[1] != lang:
-                    errors.append((rel, "脚本应放在 07-Code/%s/<项目>/" % (lang)))
+                if in_proj and len(parts) >= 4 and low[2] == "code" and parts[3] == lang:
+                    pass
+                elif low[0] == "07-code" and len(parts) >= 3 and parts[1] == lang:
+                    if low[2] != "_shared":
+                        warns.append((rel, "旧布局：项目脚本现放 01-Research-Projects/%s/code/%s/（只有多项目共用的留在 07-Code/%s/_shared/）" % (parts[2], lang, lang)))
+                else:
+                    errors.append((rel, "脚本应放在 01-Research-Projects/<项目>/code/%s/，多项目共用的放 07-Code/%s/_shared/" % (lang, lang)))
             elif ext in LAYOUT_DATA:
-                if low[0] != "06-data":
-                    errors.append((rel, "数据文件应放在 06-Data/processed/<项目>/"))
-                elif low[1:2] == ["processed"] and len(parts) < 3:
-                    warns.append((rel, "衍生数据应放在 06-Data/processed/<项目>/ 子目录"))
+                if in_proj and low[2] == "data":
+                    pass
+                elif low[0] != "06-data":
+                    errors.append((rel, "项目数据应放在 01-Research-Projects/<项目>/data/，多项目共用的放 06-Data/processed/_shared/"))
+                elif low[1:2] == ["processed"] and (len(parts) < 3 or low[2] != "_shared"):
+                    warns.append((rel, "旧布局：项目数据现放 01-Research-Projects/<项目>/data/，06-Data/processed/ 只放 _shared/ 共用数据"))
+            elif in_proj and low[2] == "data":
+                continue  # csv/xlsx in the project's data folder are data
             else:
                 is_fig = ext in LAYOUT_FIG
                 want = "figures" if is_fig else "tables"
@@ -3171,6 +3517,10 @@ def main(argv=None):
     p.add_argument("--scope", required=True); p.set_defaults(f=cmd_data_record)
     fm = top.add_parser("format").add_subparsers(dest="cmd", required=True)
     p = fm.add_parser("check"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_format_check)
+    p = top.add_parser("build"); p.add_argument("draft"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_build)
+    p = top.add_parser("lint"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_lint)
+    p = top.add_parser("diff"); p.add_argument("base"); p.add_argument("new"); p.set_defaults(f=cmd_diff)
+    p = top.add_parser("sync"); p.add_argument("docx"); p.add_argument("md"); p.set_defaults(f=cmd_sync)
     p = top.add_parser("questions"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_questions)
     p = top.add_parser("report"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_report)
     a = ap.parse_args(argv)

@@ -44,7 +44,7 @@ privacy_level: "public | restricted | confidential"
 |---|---|---|
 
 ## 7. 衍生清洗历史（写入 `06-Data/processed/`）
-- 对应脚本路径（`07-Code/...`）：
+- 对应脚本路径（项目 `code/...`，共用底库为 `07-Code/<lang>/_shared/...`）：
 
 ## 8. 隐私与外发限制
 - 是否含个人信息或受限数据（严禁外发至外部服务）：

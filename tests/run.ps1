@@ -91,7 +91,7 @@ $agentCount = (Get-ChildItem (Join-Path $v ".claude\agents") -Filter *.md).Count
 Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $skillCount)"
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
-Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0) "model split is a default rule in the template; agent files default to sonnet"
+Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { $_.BaseName -ne "paper-writer-agent" -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc) -match "(?m)^model:\s*opus") "model split is a default rule in the template; agent files default to sonnet, the writer to opus"
 $pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
 Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
 $nms = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\assets\nature.mplstyle"), $enc)
@@ -784,23 +784,24 @@ Ok ((Test-Path (Join-Path $rfDir "new.png")) -and (Test-Path $rfCsv) -and (Test-
 Ok ($o -match "r2.csv" -and $o -match "keep.png") "results refresh warns about the registered output and the draft-referenced file it left alone"
 # 12d. layout check: scripts, data, tables and figures in their fixed folders; academic plot styles
 $lv = Join-Path (Split-Path $v12) ("erc-layout-" + [guid]::NewGuid().ToString("N").Substring(0,8))
-foreach ($d in "Meta","01-Research-Projects\p1\output\figures","01-Research-Projects\p1\output\tables","01-Research-Projects\p1\data","01-Research-Projects\p1\paper","06-Data\processed\p1","07-Code\stata\p1") { New-Item -ItemType Directory -Force (Join-Path $lv $d) | Out-Null }
+foreach ($d in "Meta","01-Research-Projects\p1\output\figures","01-Research-Projects\p1\output\tables","01-Research-Projects\p1\data","01-Research-Projects\p1\paper","01-Research-Projects\p1\code\stata","06-Data\processed\_shared","07-Code\stata\p1") { New-Item -ItemType Directory -Force (Join-Path $lv $d) | Out-Null }
 function PngBytes([int]$Dpi) { $ppm = [int][math]::Round($Dpi / 0.0254); $b = New-Object Collections.Generic.List[byte]
     $b.AddRange([byte[]](0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A, 0,0,0,13, 0x49,0x48,0x44,0x52, 0,0,7,8, 0,0,4,176, 8,2,0,0,0, 0,0,0,0))
     $p = [BitConverter]::GetBytes([uint32]$ppm); [Array]::Reverse($p)
     $b.AddRange([byte[]](0,0,0,9, 0x70,0x48,0x59,0x73)); $b.AddRange($p); $b.AddRange($p); $b.AddRange([byte[]](1, 0,0,0,0)); return ,$b.ToArray() }
 function LW([string]$Rel, [string]$Text = "x") { [IO.File]::WriteAllText((Join-Path $lv $Rel), $Text, $enc) }
-LW "07-Code\stata\p1\01_clean.do"; LW "06-Data\processed\p1\panel.dta"; LW "01-Research-Projects\p1\output\tables\t1.csv" "row,coef`na,1`n"; LW "01-Research-Projects\p1\output\figures\fig1.pdf"
+LW "01-Research-Projects\p1\code\stata\01_clean.do"; LW "01-Research-Projects\p1\data\panel.dta"; LW "01-Research-Projects\p1\output\tables\t1.csv" "row,coef`na,1`n"; LW "01-Research-Projects\p1\output\figures\fig1.pdf"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\output\figures\fig1.png"), (PngBytes 300))
 function PL([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
     try { $o = ((& $py -X utf8 $pt --vault $lv @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
 Ok ((PL @("layout","check")) -match "错误 0 条，提醒 0 条" -and (PL @("layout","check")) -match "rc=0$") "layout check: scripts, data, tables and figures in their fixed folders pass"
-LW "01-Research-Projects\p1\data\clean.do"; LW "01-Research-Projects\p1\data\all.dta"; LW "01-Research-Projects\p1\data\annual_report.pdf"
+LW "01-Research-Projects\p1\data\clean.do"; LW "01-Research-Projects\p1\paper\all.dta"; LW "07-Code\stata\p1\old.do"; LW "01-Research-Projects\p1\data\annual_report.pdf"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\paper\fig2.png"), (PngBytes 300)); LW "01-Research-Projects\p1\paper\fig2.pdf"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\output\figures\fig3_v3.png"), (PngBytes 72))
 $lo = PL @("layout","check")
-Ok ($lo -match "p1/data/clean.do：脚本应放在 07-Code/stata/" -and $lo -match "rc=1") "layout check: script outside 07-Code/<lang>/<project>/ is an error (exit 1)"
-Ok ($lo -match "p1/data/all.dta：数据文件应放在 06-Data/processed/") "layout check: data file inside a project folder is an error"
+Ok ($lo -match "p1/data/clean.do：脚本应放在 01-Research-Projects/<项目>/code/stata/" -and $lo -match "rc=1") "layout check: script outside <project>/code/<lang>/ is an error (exit 1)"
+Ok ($lo -match "p1/paper/all.dta：项目数据应放在 01-Research-Projects/<项目>/data/") "layout check: project data outside <project>/data/ is an error"
+Ok ($lo -match "07-Code/stata/p1/old.do：旧布局") "layout check: a script in the old 07-Code/<lang>/<project>/ layout is a migration warning, not moved"
 Ok ($lo -match "p1/paper/fig2.png：图应放在" -and $lo -match "p1/paper/fig2.pdf：图应放在") "layout check: figures outside <project>/output/figures/ are errors"
 Ok ($lo -match "fig3_v3.png：文件名带版本后缀") "layout check: version-suffixed file name is an error"
 Ok ($lo -notmatch "annual_report.pdf") "layout check: a PDF document (not a figure) is not treated as a figure"
@@ -809,13 +810,13 @@ Ok ($lo -match "fig3_v3.png：分辨率 72 dpi，低于 300 dpi") "layout check:
 New-Item -ItemType Directory -Force (Join-Path $lv "07-Code\python\p2") | Out-Null; LW "07-Code\python\p2\run_v2.py"
 $lp = PL @("--project","p2","layout","check")
 Ok ($lp -match "run_v2.py" -and $lp -notmatch "clean.do") "layout check --project limits the report to one project"
-LW "06-Data\processed\p1\v9_panel.dta"; LW "06-Data\processed\p1\vendor_download.xlsx"; LW "07-Code\stata\p1\11a_build_v9_panel.do"
+LW "01-Research-Projects\p1\data\v9_panel.dta"; LW "06-Data\processed\_shared\vendor_download.xlsx"; LW "01-Research-Projects\p1\code\stata\11a_build_v9_panel.do"
 $ld = PL @("layout","check")
 Ok ($ld -notmatch "v9_panel" -and $ld -notmatch "vendor_download") "layout check: a design name inside a file name (v9_panel) and spreadsheets under 06-Data are not flagged"
 New-Item -ItemType Directory -Force (Join-Path $lv "01-Research-Projects\p1\replication\code") | Out-Null
-LW "07-Code\stata\p1\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\01_clean.do" "edited copy"
+LW "01-Research-Projects\p1\code\stata\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\01_clean.do" "edited copy"
 $pk = PL @("package","check",(Join-Path $lv "01-Research-Projects\p1\replication"))
-Ok ($pk -match "1 个脚本与 07-Code 同名脚本不一致" -and $pk -match "code/01_clean.do" -and $pk -notmatch "02_same") "package check flags replication scripts that drifted from 07-Code"
+Ok ($pk -match "1 个脚本与项目 code/ 下同名脚本不一致" -and $pk -match "code/01_clean.do" -and $pk -notmatch "02_same") "package check flags replication scripts that drifted from the project's code/"
 $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc; $co = ((& $py -X utf8 (Join-Path $payload ".claude\scripts\orchestrator.py") --vault $lv cleanup 2>&1) -join "`n"); [Console]::OutputEncoding = $prevEnc
 Ok ($co -match "放置问题" -and $co -match "p1/data/clean.do") "orchestrator cleanup also lists misplaced scripts and data (read-only)"
 $psd = Join-Path $payload "Templates\plot-style"
@@ -905,6 +906,9 @@ function VP([string]$File) { $ErrorActionPreference = "Continue"
 Ok ((VP $d2) -match "rc=2" -and (VP $d2) -match "nobody2000") "validate_paper warns on unknown citation key in a draft"
 Ok ((VP $d1) -match "rc=0") "validate_paper silent on a clean draft"
 Ok ((VP (Join-Path $v12 "Meta\note.md")) -match "rc=0") "validate_paper ignores non-paper files"
+$dNeg = Join-Path (Split-Path $d1) "neg.md"; [IO.File]::WriteAllText($dNeg, "支出减少-100元。", $enc)
+Ok ((VP $dNeg) -match "rc=2") "validate_paper flags a double minus right after the draft is written"
+Remove-Item $dNeg
 # stage definitions
 $cfg = [IO.File]::ReadAllText((Join-Path $v12 ".claude\pipeline-stages.json"), $enc) | ConvertFrom-Json
 Ok (($cfg.stages.id -join ",") -eq "S1,S2,S3,S4,S5,S6,S7,S8,S9,S10,S11,S12") "stages S1..S12 defined"
@@ -1023,6 +1027,33 @@ $o = PT @("format","check",$fmX)
 & $py -X utf8 -c $mkX $fmX "注：表中为描述统计；***、**、*分别表示1%、5%、10%的显著性水平（下同）。"
 $o2 = PT @("format","check",$fmX); [IO.File]::WriteAllText($fmX, "x", $enc); $o3 = PT @("format","check",$fmX)
 Ok ($o -match "星号丢失" -and $o -match "rc=1" -and $o2 -match "错误 0，" -and $o3 -match "读不出 docx 正文[\s\S]*rc=0") "format check on an exported docx: a legend whose stars were swallowed is an error; an unreadable docx only warns"
+# manuscript lint / diff / build
+$lnB = Join-Path $dr "lint-bad.md"; $lnG = Join-Path $dr "lint-good.md"
+[IO.File]::WriteAllText($lnB, "本文称为" + [char]34 + "保基本" + [char]34 + "，支出减少-100元。⟦问：出处⟧`n`n注：、、分别表示1%、5%、10%的显著性水平。`n", $enc)
+[IO.File]::WriteAllText($lnG, "本文称为" + [char]0x201C + "保基本" + [char]0x201D + "，支出减少100元，标准误聚类到城市。`n`n注：***、**、*分别表示1%、5%、10%的显著性水平。`n", $enc)
+$o = PT @("lint",$lnB); $o2 = PT @("lint",$lnG)
+Ok ($o -match "星号丢失" -and $o -match "直引号" -and $o -match "双重负号" -and $o -match "残留 ⟦" -and $o -match "rc=1" -and $o2 -match "错误 0，" -and $o2 -notmatch "标准误") "lint: lost legend stars, straight quotes, double minus and ⟦ marks are errors; a clean draft and a method mention of 标准误 pass"
+$dfA = Join-Path $dr "diff-a.md"; $dfB = Join-Path $dr "diff-b.md"
+[IO.File]::WriteAllText($dfA, "系数为0.12。⟦问：核对⟧`n`n| 变量 | 系数 |`n|---|---|`n| X | 0.12 |`n`n## 参考文献`n`n张三：《甲》，2019。`n`n李四：《乙》，2020。`n", $enc)
+[IO.File]::WriteAllText($dfB, "系数为-0.12。`n`n| 变量 | 系数 |`n|---|---|`n| X | 0.15 |`n`n## 参考文献`n`n张三：《甲》，2019。`n", $enc)
+$o = PT @("diff",$dfA,$dfB); $o2 = PT @("diff",$dfA,$dfA)
+Ok ($o -match "表格行变了" -and $o -match "参考文献少了" -and $o -match "换号或取绝对值" -and $o -match "标记删除不等于已核实" -and $o -match "rc=1" -and $o2 -match "比对：0 处[\s\S]*rc=0") "diff: changed table cell, dropped reference, sign flip and removed ⟦问 marks are reported; identical drafts pass"
+if (Get-Command pandoc -ErrorAction SilentlyContinue) {
+    $bdS = Join-Path $dr "build-src.md"; $bdX = Join-Path $dr "build-out.docx"
+    [IO.File]::WriteAllText($bdS, "---`ntitle: t`n---`n`n正文。<!-- claim: C1 -->`n`n| 变量 | (1) |`n|---|---|`n| X | 0.5***<br>(0.1) |`n`n注：***、**、*分别表示1%、5%、10%的显著性水平。`n", $enc)
+    $o = PT @("build",$bdS,"-o",$bdX)
+    $chk = "import sys,zipfile,re; t=re.sub('<[^>]+>','',zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode('utf-8')); print('ok' if '***\u3001**\u3001*\u5206\u522b\u8868\u793a' in t and '0.5***' in t and 'claim' not in t and '<br>' not in t else 'bad')"
+    $xml = if (Test-Path $bdX) { & $py -X utf8 -c $chk $bdX } else { "" }
+    Ok ($o -match "rc=0" -and ($xml -join "") -eq "ok") "build: one command to docx keeps legend and cell stars, drops comments, splits <br> cells, then lints"
+    $script:optional++
+    $syA = Join-Path $dr "sync.md"; $syX = Join-Path $dr "sync.docx"; $syY = Join-Path $dr "sync-edit.docx"
+    [IO.File]::WriteAllText($syA, "---`ntitle: t`n---`n`n# 一、引言`n`n**摘要：**旧句。<!-- claim: C1 -->`n`n| 变量 | (1) |`n|---|---|`n| X | 0.5 |`n`n第二段不变。`n", $enc)
+    $null = PT @("build",$syA,"-o",$syX); $o0 = PT @("sync",$syX,$syA)
+    $edit = "import sys,zipfile; zi=zipfile.ZipFile(sys.argv[1]); zo=zipfile.ZipFile(sys.argv[2],'w')`nfor i in zi.infolist(): zo.writestr(i, zi.read(i).decode('utf-8').replace('\u65e7\u53e5','\u65b0\u53e5').encode('utf-8') if i.filename=='word/document.xml' else zi.read(i))`nzo.close()"
+    & $py -X utf8 -c $edit $syX $syY; $o = PT @("sync",$syY,$syA); $md = [IO.File]::ReadAllText($syA, $enc)
+    Ok ($o0 -match "无需同步" -and $o -match "已同步 1 段" -and $md -match "\*\*摘要：\*\*新句。<!-- claim: C1 -->" -and $md -match "\| X \| 0\.5 \|" -and $md -match "# 一、引言" -and @(Get-ChildItem (Join-Path $dr "versions") -Filter "sync-*-before-sync.md").Count -ge 1) "sync: a prose edit made in Word flows back into the markdown source; labels, comments, headings and tables are kept, the old source is backed up"
+    $script:optional++
+}
 $fmC = "import sys; sys.path.insert(0, sys.argv[1]); import paper_tools as p; print(len(p.stage_check(sys.argv[2], 'format_clean', [sys.argv[3]])))"
 Ok (((& $py -X utf8 -c $fmC (Split-Path $pt) $v12 $fmD) -join "") -eq "3") "stage check format_clean blocks on errors, not on warnings"
 [IO.File]::WriteAllText($fmD, "系数为 0.12（在1%水平上显著）。甲[^1]乙[^3]——丙→丁：戊。`n`n[^1]: 注一`n`n[^1]: 注二`n", $enc)
@@ -1281,16 +1312,17 @@ Ok ((Hook "require_outline.py" $olIn) -eq 0) "require_outline allows the draft o
 Remove-Item -Force (Join-Path $olp "outline.md")
 $env:ERC_ALLOW_NO_OUTLINE = "1"; $olRc = Hook "require_outline.py" $olIn; Remove-Item Env:ERC_ALLOW_NO_OUTLINE
 Ok ($olRc -eq 0) "ERC_ALLOW_NO_OUTLINE=1 skips the outline check"
-# 16b. route_code: new .do/.R/.py files are filed under 07-Code/<lang>/<project>/ (updatedInput), or blocked if no project is known
+# 16b. route_code: new .do/.R/.py files are filed under 01-Research-Projects/<project>/code/<lang>/ (updatedInput), or blocked if no project is known
 function RouteCode([string]$Rel) {
     $ErrorActionPreference = "Continue"; $env:CLAUDE_PROJECT_DIR = $v16
     $j = @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=(Join-Path $v16 $Rel)}} | ConvertTo-Json -Depth 5 -Compress
     $o = $j | & $py -X utf8 (Join-Path $payload ".claude\hooks\route_code.py") 2>$null
     Remove-Item Env:CLAUDE_PROJECT_DIR; return "$(($o -join ' '))|rc=$(HookRc $o $LASTEXITCODE)" }
-Ok ((RouteCode "01-Research-Projects\p1\reg.do") -match "07-Code[\\/]+stata[\\/]+p1[\\/]+reg\.do.*rc=0") "route_code files a project .do under 07-Code/stata/<project>/"
-Ok ((RouteCode "01-Research-Projects\p1\code\a.R") -match "07-Code[\\/]+R[\\/]+p1[\\/]+a\.R") "route_code files a project .R under 07-Code/R/<project>/"
-Ok ((RouteCode "07-Code\python\p1\a.do") -match "07-Code[\\/]+stata[\\/]+p1[\\/]+a\.do") "route_code corrects a wrong language folder"
-Ok ((RouteCode "07-Code\python\p1\a.py") -eq "|rc=0") "route_code leaves a correct 07-Code path alone"
+Ok ((RouteCode "01-Research-Projects\p1\reg.do") -match "p1[\\/]+code[\\/]+stata[\\/]+reg\.do.*rc=0") "route_code files a project .do under <project>/code/stata/"
+Ok ((RouteCode "01-Research-Projects\p1\code\a.R") -match "p1[\\/]+code[\\/]+R[\\/]+a\.R") "route_code files a project .R under <project>/code/R/"
+Ok ((RouteCode "07-Code\python\p1\a.do") -match "01-Research-Projects[\\/]+p1[\\/]+code[\\/]+stata[\\/]+a\.do") "route_code moves an old 07-Code project path into the project and corrects the language folder"
+Ok ((RouteCode "01-Research-Projects\p1\code\python\a.py") -eq "|rc=0") "route_code leaves a correct project code path alone"
+Ok ((RouteCode "07-Code\python\_shared\a.py") -eq "|rc=0") "route_code leaves cross-project code in 07-Code/<lang>/_shared/ alone"
 Ok ((RouteCode "foo.py") -match "rc=ask") "route_code blocks a stray script when the project is ambiguous"
 Ok ((RouteCode ".claude\scripts\x.py") -eq "|rc=0") "route_code skips .claude/"
 Ok ((RouteCode "01-Research-Projects\p1\replication\m.do") -eq "|rc=0") "route_code skips <project>/replication/"
@@ -1471,6 +1503,12 @@ Ok ($lintDom -match 'domain-drift' -and $lintDom -match 'changed after checked')
 [IO.File]::WriteAllText($dom, "---`ntype: domain-guide`nchecked: 2999-01-01`ncovers: [domain-data.csv]`n---`n# d`n", $enc)
 $lintDom2 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Ok ($lintDom2 -notmatch 'domain-drift') "wiki_lint is quiet once the domain file is re-checked"
+$near = Join-Path $v17 "06-Data\processed\demo"; New-Item -ItemType Directory -Force $near | Out-Null
+[IO.File]::WriteAllText((Join-Path $near "data.csv"), "a", $enc)
+[IO.File]::WriteAllText((Join-Path $near "DOMAIN.md"), "---`ntype: domain-guide`nchecked: 2000-01-01`n---`n# d`n", $enc)
+$lintDom3 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+Remove-Item -Recurse -Force $near
+Ok ($lintDom3 -match 'demo/DOMAIN\.md[\s\S]*domain-drift') "wiki_lint checks a DOMAIN.md kept beside the data it describes (covers its own folder by default)"
 # subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)
@@ -1608,7 +1646,7 @@ $draftTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-dra
 $polTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-polish\SKILL.md"), $enc)
 $refTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-refine\SKILL.md"), $enc)
 Ok ($draftTxt -match "表图与正文数字同源" -and $polTxt -match "表图与正文一一对应" -and $refTxt -match "表图与正文数字同源") "draft/polish/refine bind table cells, figure data and prose to the same results id"
-Ok ($ingTxt -match "pandoc <文件> -t gfm" -and $ingTxt -match "officecli view" -and $refTxt -match "pandoc _erc-tmp/final\.rendered\.md" -and $refTxt -match "officecli validate") "Office files default to pandoc + officecli (ingest and Word export)"
+Ok ($ingTxt -match "pandoc <文件> -t gfm" -and $ingTxt -match "officecli view" -and $refTxt -match "paper_tools\.py build" -and $refTxt -match "officecli validate") "Office files default to pandoc + officecli (ingest); Word export goes through paper_tools build"
 $tplTxt = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
 $cpTxt = [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc)
 $vmTxt = [IO.File]::ReadAllText((Join-Path $payload "Meta\vault-map.md"), $enc)
