@@ -1528,6 +1528,7 @@ $lintDom4 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint 
 Remove-Item -Recurse -Force $nearP
 $cpTxt = [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc)
 Ok ($cpTxt -match "三种退出" -and $cpTxt -match "同一结果出现两次即停" -and ([IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-log.md"), $enc)) -match "走不通的路") "protocol: done_when first, evidence over self-report, success/budget/stall exits, dead ends logged"
+Ok ($cpTxt -match "合并规则" -and $cpTxt -match "提前开工" -and ([IO.File]::ReadAllText((Join-Path $payload "Templates\handoff.md"), $enc)) -match "done_when") "protocol: split only where failures differ, early-start test, join rule, frozen outputs, side effects after confirmation; handoff carries done_when"
 Ok ($lintDom4 -notmatch 'pd/DOMAIN\.md[^\n]*domain-drift') "a project DOMAIN.md does not flag drift when only paper drafts changed"
 # subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
