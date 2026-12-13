@@ -12,7 +12,7 @@ task_type: open-ended
 产出**按争论/机制/识别演进组织**的文献矩阵与精确缺口，而非逐篇罗列摘要；在 S9 阶段协同 `paper_tools.py cite` 完成带三层定位锚点（`locator`）的引文表建设。**绝不编造文献，绝不用摘要替代全文证据。**
 
 ## 2. 前置读取
-- 先读本地知识库：`Meta/purpose.md`、`Meta/index.md`、`Meta/link-map.md`（沿枢纽页与 `03-Literature/` 检索已有文献卡），再决定外部检索范围。
+- 先读本地知识库：`Meta/purpose.md`、`Meta/index.md`、`Meta/link-map.md`（沿枢纽页与 `03-Literature/` 检索已有文献卡；Obsidian 在运行时优先用 `obsidian-cli` 的 search 与反向链接），再决定外部检索范围。新写或补写文献卡按 `/ingest-source` 第二步，卡片语法用 `obsidian-markdown`。
 - 若处于论文 S9 阶段，先读 `paper/outline.md` 的第 4 节 `citation_hints` 与 `Meta/citation-map.json`（`python .claude/scripts/paper_tools.py cite list`）。
 
 ## 3. 核心流程与委派规则

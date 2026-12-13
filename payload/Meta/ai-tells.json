@@ -276,6 +276,20 @@
       "category": "机械句式",
       "regex": "\\b(?:is|are|was|were)(?:n't| not) (?:just |merely |simply )?[^.;,]{1,40}, (?:but|it's|it is|they're|they are)\\b",
       "hint": "State the point and its evidence; contrast only with a cited claim"
+    },
+    {
+      "id": "zh-template-phrases",
+      "lang": "zh",
+      "category": "套话开头",
+      "regex": "进一步而言|本文旨在|研究结果表明|由表\\s*\\d*\\s*可知|改革开放以来|鲜有研究|尚未(得到)?充分关注|填补了?[^，。]{0,6}空白",
+      "hint": "删去模板化表达：直接写发现、证据或文献的具体分歧"
+    },
+    {
+      "id": "zh-policy-cliche",
+      "lang": "zh",
+      "category": "意义空话",
+      "regex": "为政策制定提供(了)?(有益|重要)?(参考|借鉴|依据)|值得相关部门(高度)?重视|加强顶层设计|加大财政投入|完善法律法规|推动高质量发展",
+      "hint": "政策建议从本文机制推出：发现→制度错配→具体工具"
     }
   ]
 }

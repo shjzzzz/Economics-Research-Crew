@@ -26,13 +26,15 @@ task_type: open-ended
    - 样本瀑布逐步记 N，合并前后核行数与主键。
    - 列出处理组与对照组各自的入样条件，**必须一致**：处理组要求“基期健康”，对照组也要。
    - 缺失不等于 0，也不等于“未处理”。
+   - 核对核心变量在样本期内的统计与会计口径变化（准则、科目、来源、分母人口口径），列出变化年份和处理方式；与政策时点重合的，按识别审计的矩阵处理，不静默拼接。
+   - 每次跑回归前做变量审计并记入 `analysis-log.md`：各变量缺失率、主键重复、处理组与对照组逐期的样本数、进出样本与关键变量均值演化；结果出来后先说它对理论与假说意味着什么，再进入下一个设定。
    - 变量口径、跨期问卷变化和单位与正文一致。
 3. **估计**：一个首选设定（设定可依据理论、识别与数据调整，用来证实或证伪假说；结果不同用条件表达），首选设定写明选择理由，其他设定照实报告，不删不利设定、不只报有利设定；结果不同用条件表达），主表由简到繁逐列展开；稳健性对准具体威胁；机制至少两条路径（计划不适用时写明）。
 4. **解读要点**：经济量级；对数用 `{{res:id:pct}}`；交互项同时给净效应和组间差值检验；不显著照实写。写法见 `Meta/style-guide.md` §IV.10C；设计审查清单与实证部分的顺序见 `.claude/skills/paper-draft/references/empirics.md`。
 5. **入簿**：每个规格（含不报告的）`spec log`，只有冻结计划里的加 `--planned`；待引用数字 `results import <CSV> --prefix <项目.表号> --source <CSV> --script <脚本> --spec <规格id> --stars`。重跑前 `results refresh --mark`，跑完 `results refresh`；交审前 `results verify`、`spec summary`、`layout check`。
 6. **日志**：按 `Templates/analysis-log.md`，写清偏离计划之处，区分预设与探索。
 
-**放置**：脚本 `07-Code/<lang>/<项目>/`（`01_clean` 起编号），数据 `06-Data/processed/<项目>/`，表图 `01-Research-Projects/<项目>/output/{tables,figures}/`，文件名固定不加版本后缀。图用 `Templates/plot-style/`。
+**放置**：同一项目的脚本、导出数据和结果都在 `01-Research-Projects/<项目>/` 下：脚本 `code/<lang>/`（`01_clean` 起编号），数据 `data/`，表图与日志 `output/{tables,figures,logs}/`；多项目共用的底库放 `06-Data/processed/_shared/`、其构建脚本放 `07-Code/<lang>/_shared/`；原始数据只读 `06-Data/raw/`。文件名固定不加版本后缀。图用 `Templates/plot-style/`。
 
 **常见坑**：结果 CSV 第 0 列须为唯一 ASCII `row_id`，UTF-8 无 BOM（Stata 中文 CSV 常为 GB18030，先转码）；`.do` 也用 UTF-8 无 BOM。
 

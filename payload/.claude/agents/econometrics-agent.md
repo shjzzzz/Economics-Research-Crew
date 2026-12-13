@@ -17,7 +17,7 @@ effort: medium
 - 实现 Skill：`/econometric-analysis`
 - 输入：`analysis-plan.md`、数据卡、`06-Data/`、既有脚本
 - 输出：脚本、衍生数据、表图、`analysis-log.md`；规格与结果经 `paper_tools.py spec log / results import` 登记
-- 写入边界：`06-Data/processed/`、`06-Data/metadata/`、`07-Code/<lang>/<项目>/`、`01-Research-Projects/<项目>/output/`、`analysis-log.md`
+- 写入边界：`01-Research-Projects/<项目>/` 下的 `code/`、`data/`、`output/`、`analysis-log.md`；共用底库 `06-Data/processed/_shared/`、`06-Data/metadata/`、`07-Code/<lang>/_shared/`
 
 ## 批判性协作（研究者指定）
 先检查前提、逻辑和信息缺口，有问题直接说明后果；不迎合，优先核查原始来源，无法验证的标出。

@@ -14,12 +14,12 @@ task_type: open-ended
 - **保密数据**（如税务微观数据）不得放入复现包；改为在 README 写明获取途径、申请机构、审批周期与费用，并给出可公开的模拟数据或代码路径。不得假装数据可公开。
 
 ## 2. 前置读取
-- 项目 `analysis-log.md`、`07-Code/<lang>/<项目>/`、`06-Data/metadata/` 数据卡、`paper/final.md`。
+- 项目 `analysis-log.md`、项目 `code/<lang>/`（旧布局为 `07-Code/<lang>/<项目>/`）、`06-Data/metadata/` 数据卡、`paper/final.md`。
 - `python .claude/scripts/paper_tools.py spec summary` 与 `paper_tools.py report` 的输出。
 - 目标期刊若有专门的数据与代码政策，以研究者提供的政策文本为准；未提供则按本节清单执行，并用 `⟦问：…⟧` 询问是否有期刊专门要求。
 
 ## 3. 核心流程
-1. **建目录**：`replication/` 下按 `code/`、`data/`（只放可公开数据）、`output/` 组织；从 `07-Code/` 复制（不移动）终版脚本。`replication/` 是生成物，不在里面直接改代码：改 `07-Code/` 后重新复制；`package check` 会提示与 `07-Code` 同名脚本不一致的副本。
+1. **建目录**：`replication/` 下按 `code/`、`data/`（只放可公开数据）、`output/` 组织；从项目 `code/` 复制（不移动）终版脚本。`replication/` 是生成物，不在里面直接改代码：改 `07-Code/` 后重新复制；`package check` 会提示与 `07-Code` 同名脚本不一致的副本。
 2. **主脚本**：写一个一键运行的 `main.do` / `run_all.R` / `main.py` / `Makefile`，按 `01_clean` → … → 出表顺序调用全部脚本；路径一律相对复现包根目录。
 3. **README**：按 `Templates/replication-readme.md` 填写四个必备节——数据可得性、计算环境（软件与包版本、硬件、预计运行时长）、运行说明、表图对照（每张表/图 → 生成它的脚本与输出文件）。
 4. **账本对账**：终稿引用的每个 `{{res:id}}` 都应能追到复现包内的脚本。

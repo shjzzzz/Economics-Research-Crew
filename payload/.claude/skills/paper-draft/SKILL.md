@@ -34,4 +34,4 @@ task_type: open-ended
 - **理论模型**：理论节只取命题或假说之一，其关键推导放正文，逐步求导与完整证明放附录。
 
 ## 4. 收尾
-运行 `paper_tools.py` 的 `cite check`、`results check`、`claim check`、`format check`、`questions`（均在 `.claude/scripts/`）。改掉错误，提醒自行判断。向研究者说明主要主张与证据、未核文献和待答问题；C3 检查点由研究者决定。
+运行 `paper_tools.py` 的 `cite check`、`results check`、`claim check`、`format check`、`lint`、`questions`（导出 Word 用 `build`，改已有稿后用 `diff` 对基准稿）（均在 `.claude/scripts/`）。改掉错误，提醒自行判断。向研究者说明主要主张与证据、未核文献和待答问题；C3 检查点由研究者决定。

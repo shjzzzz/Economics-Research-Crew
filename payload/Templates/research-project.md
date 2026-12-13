@@ -37,7 +37,7 @@ updated: YYYY-MM-DD
 - 允许的因果措辞上限（来自 `/causal-inference-audit`）：
 
 ## 5. 实证执行与核心结果（S5）
-- 代码目录（`07-Code/<lang>/<project>/`）：
+- 代码目录（`code/<lang>/`；数据 `data/`，结果 `output/`）：
 - 分析日志路径（`analysis-log.md`）：
 - 核心结果登记 ID（`Meta/results-ledger.json` 前缀）：
 
