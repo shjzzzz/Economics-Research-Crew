@@ -86,6 +86,35 @@ def chain():
             bad.append(" ".join(x for x in (script, cmd, sub) if x))
     chk(cited and not bad, "%d CLI commands cited in skills/agents all exist: bad %s" % (len(cited), bad))
 
+    # Anthropic Context Engineering & Progressive Disclosure harness invariants
+    base_bytes = (os.path.getsize(os.path.join(PKG, "payload", "CLAUDE.template.md"))
+                  + os.path.getsize(os.path.join(CLAUDE, "ECONOMICS-RESEARCH.md")))
+    chk(base_bytes <= 14000, "always-loaded baseline (CLAUDE.template + ECONOMICS-RESEARCH) <= 14000 B (got %d)" % base_bytes)
+    vendored = {"thu-digitizer", "scientific-visualization"}
+    desc_bytes, bloated_skills = 0, []
+    for s in sorted(skills):
+        sp = os.path.join(CLAUDE, "skills", s, "SKILL.md")
+        raw_s = read(sp)
+        dm = re.search(r"^description:\s*(.+)$", raw_s, re.M)
+        desc_bytes += len((dm.group(1) if dm else "").encode("utf-8"))
+        sz = os.path.getsize(sp)
+        if s not in vendored and sz > 12000:
+            bloated_skills.append("%s(%dB)" % (s, sz))
+    chk(desc_bytes <= 8000, "Level-1 skill metadata total description bytes <= 8000 B (got %d)" % desc_bytes)
+    chk(not bloated_skills, "Level-2 native SKILL.md bodies <= 12000 B: bloated %s" % bloated_skills)
+    hcfg = json.loads(read(os.path.join(CLAUDE, "settings.hooks.json"))).get("hooks", {})
+    bad_hooks = []
+    for ev, entries in hcfg.items():
+        for entry in entries:
+            for h in entry.get("hooks", []):
+                m = re.search(r"\.claude/hooks/([A-Za-z0-9_]+\.py)", h.get("command", ""))
+                if not m or not os.path.isfile(os.path.join(CLAUDE, "hooks", m.group(1))):
+                    bad_hooks.append("%s:missing" % ev)
+                if not isinstance(h.get("timeout"), (int, float)) or h["timeout"] > 30:
+                    bad_hooks.append("%s:timeout" % ev)
+    chk("SessionStart" in hcfg and "PreCompact" in hcfg and not bad_hooks,
+        "Claude hooks wire SessionStart + PreCompact with valid scripts and timeout<=30s: bad %s" % bad_hooks)
+
 
 def grade(sc, text):
     """-> (status, failed_required, open_manual)."""

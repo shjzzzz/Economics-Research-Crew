@@ -1879,6 +1879,25 @@ New-Item -ItemType Directory -Force (Join-Path $v21 "01-Research-Projects\demo21
 $clOut = ((& $py -X utf8 $orc21 --vault $v21 cleanup --json) -join "`n") | ConvertFrom-Json
 $clPaths = @($clOut.items | ForEach-Object { $_.path })
 Ok (($clPaths -contains "_erc-tmp/") -and ($clPaths -contains "01-Research-Projects/demo21/paper/draft_v2.docx") -and ($clPaths -notcontains "01-Research-Projects/demo21/paper/protected_v2.md") -and (Test-Path (Join-Path $v21 "_erc-tmp\scratch.tmp"))) "orchestrator cleanup audits redundant files read-only and skips ledger-protected paths"
+# 6. Anthropic harness: PreCompact -> CHECKPOINT.md -> SessionStart(compact) & doctor [--fix]
+$sc21 = Join-Path $v21 ".claude\hooks\session_context.py"
+$null = ((@{hook_event_name="PreCompact"; trigger="auto"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null)
+$cpFile21 = Join-Path $v21 "01-Research-Projects\demo21\CHECKPOINT.md"
+$cpTxt21 = if (Test-Path $cpFile21) { [IO.File]::ReadAllText($cpFile21, $enc) } else { "" }
+$scComp21 = ((@{hook_event_name="SessionStart"; source="compact"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
+Ok ((Test-Path $cpFile21) -and $cpTxt21 -match "Session Checkpoint — demo21 \(S1" -and $scComp21 -match "CHECKPOINT\.md" -and $scComp21 -match "未满足退出条件") "PreCompact writes CHECKPOINT.md and SessionStart(compact) surfaces checkpoint + top exit gaps"
+# doctor detects stale dispatch + context bloat (>6000 chars) + exit gap, and --fix recovers stale dispatch
+$led21 = Join-Path $v21 "Meta\run-ledger.jsonl"
+$nowIso21 = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss+00:00")
+$staleLine = ('{"ts":"' + $nowIso21 + '","event":"start","agent":"literature-agent","agent_id":"a-stale","project":"demo21","stage":"S1"}') + "`n" + ('{"ts":"' + $nowIso21 + '","event":"stop","agent":"literature-agent","agent_id":"a-bloat","project":"demo21","stage":"S1","final_chars":9500}') + "`n"
+[IO.File]::AppendAllText($led21, $staleLine, $enc)
+$doc1 = ((& $py -X utf8 $orc21 --vault $v21 doctor --json) -join "`n") | ConvertFrom-Json
+$doc1Rc = $LASTEXITCODE
+$docKinds1 = @($doc1.issues | ForEach-Object { $_.kind })
+Ok ($doc1Rc -eq 1 -and ($docKinds1 -contains "stale_dispatch") -and ($docKinds1 -contains "context_bloat") -and ($docKinds1 -contains "stage_exit_gap")) "orchestrator doctor diagnoses stale dispatch, subagent context bloat and stage exit gaps"
+$doc2 = ((& $py -X utf8 $orc21 --vault $v21 doctor --fix --json) -join "`n") | ConvertFrom-Json
+$docKinds2 = @($doc2.issues | ForEach-Object { $_.kind })
+Ok (($doc2.fixed.Count -ge 1) -and ($docKinds2 -notcontains "stale_dispatch")) "orchestrator doctor --fix safely recovers stale dispatches without touching data or gates"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

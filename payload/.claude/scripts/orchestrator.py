@@ -762,6 +762,237 @@ def cmd_cleanup(a):
                 print("  " + line)
 
 
+def _trail_alerts(vault):
+    """Return concise active redline / cooldown alerts from Meta/trails.log (pure stdlib, fail-soft)."""
+    try:
+        import trails
+        sm = trails.smell_vault(vault)
+    except Exception:
+        return []
+    alerts = []
+    for tgt, info in sorted((sm.get("targets") or {}).items()):
+        state = info.get("state", "")
+        if state in ("hard_inhibit", "hard_inhibit_review", "cooldown", "precondition_gate"):
+            note = (info.get("last_note") or info.get("note") or "").strip()
+            alerts.append("%s [%s]%s" % (tgt, state, ("：" + note[:60]) if note else ""))
+    return alerts
+
+
+def build_checkpoint(vault, path, st, cfg=None):
+    """Build a compact, high-signal structured checkpoint dict for long-running session continuity."""
+    cfg = cfg or load_cfg()
+    sid = st.get("stage", "")
+    idx = stage_index(cfg, sid)
+    stage = cfg["stages"][idx] if idx >= 0 else {"id": sid, "name": "", "owner": "", "gate": ""}
+    rec = (st.get("stages") or {}).get(sid, {"artifacts": [], "attempts": {}})
+    problems = verify_stage(vault, cfg, st, sid) if idx >= 0 else []
+    gaps, _ = link_report(vault, path, st)
+    max_disp = cfg.get("max_stage_dispatches", 8)
+    cur_disp = stage_dispatch_count(vault, st["project"], sid)
+    fails = [e for e in ledger_read(vault) if e.get("event") == "fail"
+             and e.get("project") == st["project"] and e.get("stage") == sid]
+    recent_fails = ["%s: %s" % (e.get("agent", "?"), (e.get("reason") or "")[:80]) for e in fails[-3:]]
+    alerts = _trail_alerts(vault)[:5]
+    next_action = (
+        "修复当前阶段退出缺口后运行 `orchestrator.py verify`"
+        if problems else
+        "退出条件已满足：向研究者汇报并询问关卡「%s」，表态后运行 `orchestrator.py gate`" % stage.get("gate", "")
+    )
+    return {
+        "ts": now(),
+        "project": st["project"],
+        "status": st.get("status", "active"),
+        "stage": sid,
+        "stage_name": stage.get("name", ""),
+        "owner": stage.get("owner", ""),
+        "gate_state": st.get("gate_state", "auto"),
+        "blockers": list(st.get("blockers") or []),
+        "dispatches": "%d/%d" % (cur_disp, max_disp),
+        "artifacts": list(rec.get("artifacts") or []),
+        "problems": list(problems),
+        "link_gaps": len(gaps),
+        "recent_fails": recent_fails,
+        "trail_alerts": alerts,
+        "next_action": next_action,
+    }
+
+
+def render_checkpoint_md(cp):
+    """Render a compact (<=2 KB) human+agent readable CHECKPOINT.md."""
+    lines = [
+        "---",
+        "type: checkpoint",
+        "project: %s" % cp["project"],
+        "stage: %s" % cp["stage"],
+        "updated: %s" % cp["ts"],
+        "---",
+        "",
+        "# Session Checkpoint — %s (%s %s)" % (cp["project"], cp["stage"], cp["stage_name"]),
+        "",
+        "- **状态**：%s | **负责**：%s | **派发步数**：%s | **闸门**：%s" % (
+            cp["status"], cp["owner"], cp["dispatches"], cp["gate_state"]),
+        "- **下一步**：%s" % cp["next_action"],
+    ]
+    if cp["blockers"]:
+        lines.append("- **阻塞项**：" + "；".join(str(b) for b in cp["blockers"]))
+    if cp["artifacts"]:
+        lines.append("- **本阶段已登记产物**：" + "、".join("`%s`" % a for a in cp["artifacts"][:8]))
+    else:
+        lines.append("- **本阶段已登记产物**：无")
+    if cp["problems"]:
+        lines.append("")
+        lines.append("## 退出条件缺口（%d）" % len(cp["problems"]))
+        for p in cp["problems"][:8]:
+            lines.append("- %s" % p)
+    if cp["link_gaps"]:
+        lines.append("")
+        lines.append("- **跨阶段衔接缺口**：%d 处（运行 `orchestrator.py links` 查看）" % cp["link_gaps"])
+    if cp["recent_fails"]:
+        lines.append("")
+        lines.append("## 近期失败记录")
+        for f in cp["recent_fails"]:
+            lines.append("- %s" % f)
+    if cp["trail_alerts"]:
+        lines.append("")
+        lines.append("## 活跃红线/冷却（Meta/trails.log）")
+        for t in cp["trail_alerts"]:
+            lines.append("- %s" % t)
+    return "\n".join(lines) + "\n"
+
+
+def write_checkpoint(vault, path, st, reason="manual", cfg=None):
+    """Write 01-Research-Projects/<project>/CHECKPOINT.md and log compact_checkpoint in run-ledger.jsonl."""
+    cp = build_checkpoint(vault, path, st, cfg=cfg)
+    cp_path = os.path.join(os.path.dirname(path), "CHECKPOINT.md")
+    with open(cp_path, "wb") as fh:
+        fh.write(render_checkpoint_md(cp).encode("utf-8"))
+    rel = os.path.relpath(cp_path, vault).replace("\\", "/")
+    ledger_append(vault, "compact_checkpoint", project=st["project"], stage=st.get("stage"),
+                  reason=reason, problems=len(cp["problems"]), path=rel)
+    return rel, cp
+
+
+def cmd_checkpoint(a):
+    vault, path, st = project_ctx(a, readonly=not a.write)
+    if a.write:
+        rel, cp = write_checkpoint(vault, path, st, reason=a.reason or "manual")
+        if a.json:
+            print(json.dumps({"path": rel, "checkpoint": cp}, ensure_ascii=False, indent=2))
+        else:
+            print("已写入 %s（%s %s，退出缺口 %d 项）。" % (rel, cp["stage"], cp["stage_name"], len(cp["problems"])))
+        return
+    cp = build_checkpoint(vault, path, st)
+    if a.json:
+        print(json.dumps(cp, ensure_ascii=False, indent=2))
+    else:
+        print(render_checkpoint_md(cp), end="")
+
+
+def _repair_hint(problem):
+    """Map a verify_stage problem message to a concrete, actionable repair command."""
+    if "尚无登记产物" in problem or "产物缺失" in problem:
+        return "完成或补齐文件后运行：python .claude/scripts/orchestrator.py artifact <文件路径>"
+    if "specs_logged" in problem or "规格" in problem:
+        return "登记估计规格：python .claude/scripts/paper_tools.py spec log --id <proj>.s1 ..."
+    if "citations" in problem or "引文" in problem:
+        return "核查引文表：python .claude/scripts/paper_tools.py cite check"
+    if "results" in problem or "结果" in problem:
+        return "核查结果登记簿：python .claude/scripts/paper_tools.py results check"
+    if "claims" in problem or "主张" in problem:
+        return "核查大纲主张覆盖：python .claude/scripts/paper_tools.py claim check"
+    if "package" in problem or "复现包" in problem:
+        return "审计复现包：python .claude/scripts/paper_tools.py package check"
+    if "问：" in problem or "questions" in problem:
+        return "查看未决问题：python .claude/scripts/paper_tools.py questions"
+    return "运行 python .claude/scripts/orchestrator.py next 查看阶段指引"
+
+
+SUBAGENT_BLOAT_CHARS = 6000
+
+
+def diagnose_project(vault, path, st, fix=False):
+    """Consolidated read-only diagnostics (or safe stale-dispatch recovery with fix=True)."""
+    cfg = load_cfg()
+    sid = st.get("stage", "")
+    issues = []
+    fixed = []
+
+    stale = running_dispatches(vault, cfg)
+    if stale:
+        if fix:
+            ledger_append(vault, "recover", abandoned=len(stale), via="doctor")
+            fixed.append("已将 %d 个残留运行中派出标记为 abandoned" % len(stale))
+        else:
+            issues.append({
+                "kind": "stale_dispatch",
+                "detail": "发现 %d 个残留运行中/待启动派出（%s）" % (len(stale), ", ".join(str(v[1]) for _, v in stale)),
+                "fix": "python .claude/scripts/orchestrator.py recover（或 orchestrator.py doctor --fix）",
+            })
+
+    for prob in verify_stage(vault, cfg, st, sid):
+        issues.append({"kind": "stage_exit_gap", "detail": prob, "fix": _repair_hint(prob)})
+
+    gaps, _ = link_report(vault, path, st)
+    if gaps:
+        issues.append({
+            "kind": "link_gap",
+            "detail": "跨阶段衔接存在 %d 处缺口（如：%s）" % (len(gaps), gaps[0]),
+            "fix": "python .claude/scripts/orchestrator.py links",
+        })
+
+    for alert in _trail_alerts(vault):
+        issues.append({
+            "kind": "trail_alert",
+            "detail": "活跃轨迹约束：%s" % alert,
+            "fix": "python .claude/scripts/orchestrator.py smell",
+        })
+
+    rows = [e for e in ledger_read(vault) if e.get("project") == st["project"]]
+    stage_fails = [e for e in rows if e.get("event") == "fail" and e.get("stage") == sid]
+    if stage_fails:
+        last = stage_fails[-1]
+        issues.append({
+            "kind": "recent_fail",
+            "detail": "阶段 %s 累计失败 %d 次；最近一次 %s：%s" % (
+                sid, len(stage_fails), last.get("agent", "?"), (last.get("reason") or "")[:80]),
+            "fix": "重试时将失败原因附入交接单；若已达上限请向研究者汇报后运行 orchestrator.py gate --decision revise",
+        })
+
+    bloated = [e for e in rows if e.get("event") == "stop" and int(e.get("final_chars") or 0) > SUBAGENT_BLOAT_CHARS]
+    if bloated:
+        worst = max(bloated, key=lambda e: int(e.get("final_chars") or 0))
+        issues.append({
+            "kind": "context_bloat",
+            "detail": "检测到 %d 次子代理回传超过 %d 字符（最高 %s 回传 %d 字符），可能引发主会话上下文膨胀" % (
+                len(bloated), SUBAGENT_BLOAT_CHARS, worst.get("agent", "?"), int(worst.get("final_chars") or 0)),
+            "fix": "按 Templates/handoff.md 要求：长内容落盘到项目文件，子代理仅回传路径 + ≤300 字结构化摘要",
+        })
+
+    return {
+        "project": st["project"],
+        "stage": sid,
+        "healthy": len(issues) == 0,
+        "fixed": fixed,
+        "issues": issues,
+    }
+
+
+def cmd_doctor(a):
+    vault, path, st = project_ctx(a, readonly=not a.fix)
+    report = diagnose_project(vault, path, st, fix=a.fix)
+    if a.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        sys.exit(0 if report["healthy"] else 1)
+    print("ERC Doctor — 项目：%s  阶段：%s  状态：%s" % (
+        report["project"], report["stage"], "健康" if report["healthy"] else "发现 %d 项待处理" % len(report["issues"])))
+    for fx in report["fixed"]:
+        print("  [已修复] %s" % fx)
+    for it in report["issues"]:
+        print("  - [%s] %s" % (it["kind"], it["detail"]))
+        print("    修复：%s" % it["fix"])
+    sys.exit(0 if report["healthy"] else 1)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -796,6 +1027,10 @@ def main(argv=None):
     p.set_defaults(f=cmd_intake)
     p = sub.add_parser("cleanup"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_cleanup)
+    p = sub.add_parser("checkpoint"); p.add_argument("--write", action="store_true"); p.add_argument("--reason", default="manual"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_checkpoint)
+    p = sub.add_parser("doctor"); p.add_argument("--fix", action="store_true"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_doctor)
     a = ap.parse_args(argv)
     a.f(a)
 

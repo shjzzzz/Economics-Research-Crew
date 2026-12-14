@@ -15,8 +15,9 @@ task_type: open-ended
 
 ## 2. 开始与恢复
 - **新项目**：先给一页计划并等研究者同意，再按 `Templates/research-project.md` 建 `PROJECT.md`，`ORC init 01-Research-Projects/<项目名>`。
-- **恢复**：`ORC status`、`ORC next`，读 `PROJECT.md`、`Meta/decisions.md`、`Meta/constraints.md` 与近期 `Meta/log.md`，从断点继续。
+- **恢复**：`ORC status`、`ORC next`（卡壳或长会话续跑先跑 `ORC doctor` 一键诊断残留派发/缺口/红线），读 `CHECKPOINT.md`（如有）、`PROJECT.md`、`Meta/decisions.md`、`Meta/constraints.md` 与近期 `Meta/log.md`，从断点继续。
 - **已有稿件或结果**：直接从对应阶段开始，不补走前面的流程。
+- **长会话压缩/交接前**：运行 `ORC checkpoint --write` 落盘快照（`PreCompact` hook 也会自动执行），避免上下文压缩丢失阶段状态。
 
 默认顺序是实证先行：活大纲 → 数据与描述 → 实证 → 理论与假说 → 文献脉络 → 主体（稳健性、至少两条机制）→ 结论 → 最后写引言和摘要。写前简短复述目标；用 `kb_search.py` 引用库内卡片；改稿自动备份。
 

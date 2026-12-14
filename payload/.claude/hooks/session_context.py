@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""SessionStart hook: inject concise project stage & purpose state into Claude Code.
+"""SessionStart & PreCompact hook: persist checkpoint before compaction and inject concise state after.
 
-Fires on session startup, resume, clear and post-compaction (SessionStart). Pure Python
-standard library, zero LLM calls, zero child processes; silent when no active project
-exists and Meta/purpose.md is already filled. Fails open (exit 0) on any error.
+- PreCompact: when an active project exists, writes a compact progress snapshot to
+  `01-Research-Projects/<project>/CHECKPOINT.md` and appends a `compact_checkpoint` event to
+  `Meta/run-ledger.jsonl` so long-running sessions survive context compaction cleanly.
+- SessionStart: injects concise project stage, top exit gaps (on compact), checkpoint pointer,
+  unfilled purpose warning, and L0 Meta/memory lines.
+Pure Python standard library, zero LLM calls, zero child processes. Fails open (exit 0) on any error.
 """
 import json
 import os
@@ -64,10 +67,15 @@ def main():
         vault = orc.find_vault(data.get("cwd"))
         if not vault:
             return
-        lines = []
         ap = orc.active_project(vault)
+        if data.get("hook_event_name") == "PreCompact":
+            if ap:
+                p_path, st = ap
+                orc.write_checkpoint(vault, p_path, st, reason=data.get("trigger") or "pre_compact")
+            return
+        lines = []
         if ap:
-            _, st = ap
+            p_path, st = ap
             cfg = orc.load_cfg()
             sid = st.get("stage", "")
             idx = orc.stage_index(cfg, sid)
@@ -76,11 +84,17 @@ def main():
                 problems = orc.verify_stage(vault, cfg, st, sid)
                 src = data.get("source") or "startup"
                 tag = "ERC 压缩后状态恢复" if src == "compact" else "ERC 活跃研究状态"
+                cp_file = os.path.join(os.path.dirname(p_path), "CHECKPOINT.md")
+                cp_hint = ("；快照：`%s`" % os.path.relpath(cp_file, vault).replace("\\", "/")) if os.path.isfile(cp_file) else ""
                 lines.append(
-                    "[%s] 项目：%s；当前阶段：%s %s（负责：%s）；退出条件缺口：%d 项；"
+                    "[%s] 项目：%s；当前阶段：%s %s（负责：%s）；退出条件缺口：%d 项%s；"
                     "恢复上下文请先运行 `python .claude/scripts/orchestrator.py next` 并读取 `Meta/decisions.md`。"
-                    % (tag, st.get("project", ""), sid, stage["name"], stage["owner"], len(problems))
+                    % (tag, st.get("project", ""), sid, stage["name"], stage["owner"], len(problems), cp_hint)
                 )
+                if src == "compact" and problems:
+                    lines.append("  未满足退出条件（前 %d 项）：%s" % (
+                        min(3, len(problems)), "；".join(str(p) for p in problems[:3])
+                    ))
         purpose = os.path.join(vault, "Meta", "purpose.md")
         if os.path.isfile(purpose):
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
