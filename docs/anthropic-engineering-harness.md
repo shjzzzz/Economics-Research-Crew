@@ -32,3 +32,55 @@
 | **3. 任务规划（Long-Running Harness）** | `STATE.json` 状态机、`Templates/handoff.md`（`done_when` + ≤300 字摘要）、`orchestrator_guard.py` 并发与重试熔断。 | 在 `/research-pipeline` 接入 `orchestrator.py checkpoint`（长会话暂停/压缩前）与 `orchestrator.py doctor`（开工/卡壳时一键定向诊断），强化“定向 → 单项推进 → 确定性验证 → 留痕”的跨窗口闭环。 | 不引入独立“规划 Skill”，避免与 `/research-pipeline` 和 `/paper-outline` 路由冲突。 |
 | **4. 自主验证与错误修复（Verification & Self-Repair）** | `orchestrator.py verify/links/recover`、`validate_paper.py`（`PostToolUse` 即时纠错）、`evolve.py` 演进报告。 | 新增高层复合诊断命令 **`orchestrator.py doctor [--fix] [--json]`**：单次调用完成 5 项检查（残留派发、阶段退出缺口、跨阶段衔接缺口、活跃 `trails` 红线/冷却、子代理失败与超长回传膨胀），每项输出**可行动修复命令**；`--fix` 仅执行安全、无损的确定性修复（如清理残留派发记录），绝不绕过研究者关卡或触碰 Tier 0 原始数据。 | 遵循“合并低层工具为高层复合命令”原则，把原本需要 4–5 次 CLI 调用的排查压缩为 1 次调用。 |
 | **5. 自动化评估与先测后用（Eval-Gated Activation）** | `tests/evals/run_evals.py`、`tests/run.ps1`、`tests/repo_lint.py`、`claude plugin validate --strict`。 | `run_evals.py --chain` 自动核验 Hook 完整性（含 `SessionStart` + `PreCompact` 与 `timeout ≤ 30`）及三层上下文预算；`tests/run.ps1` 新增专项离线回归测试，覆盖 `checkpoint`、`PreCompact` → `SessionStart(compact)` 连续性链路、`doctor` 与 `doctor --fix`。 | 全量离线零额度测试，改任何 Skill / Hook / Script 都必须经 `tests/run.ps1` 与 `run_evals.py` 双重验证通过后才启用。 |
+
+---
+
+## 三、补全覆盖面：官博其余 22 篇（2026-12-14）
+
+官博 Engineering 栏目截至 2026-12-14 共 30 篇。上文第一节提炼了 8 篇，其中第 5 行合并了 Code execution with MCP 与 Advanced tool use 两篇，共覆盖 9 篇。本节逐篇补上其余 21 篇，并复核上述 9 篇里有无遗漏。全文本地存档在 `_sources/anthropic-engineering/`（已 gitignore，不入库），清单与 SHA256 见其中的 `INDEX.md`。
+
+相关度说明：**高/中** 指 ERC 确有可落地的缺口，**低** 指要点已被现有机制覆盖，**无** 指属于服务端基础设施或与写作 harness 无关。
+
+### 3.1 逐篇提炼
+
+| 文章 | 核心设计原理 | 实现方法 | 适用场景 | 与 ERC |
+|---|---|---|---|---|
+| The components of agent memory | 记忆是对未来的预测，会过时、会写错；常驻层要小，细节下沉、留指针；离线回读核对、合并记忆 | 记忆目录 + 索引入口；条目附依据并标注是否已核实 | 跨会话长任务 | 中：lessons.md 的"已核实日期 + 来源"规则此前只写在文字里 → 落地 4.1 |
+| Introducing Contextual Retrieval | 切块会丢上下文，先给每块补上文档级说明再建索引；BM25 与向量互补，再重排 | 每块用 LLM 生成 50–100 token 的说明；混合检索 + 重排 | 大语料 RAG | 低：kb_search.py 已把标题和章节标题并入 BM25，并有新鲜度重排与 eval；生成说明要花额度 |
+| The "think" tool | 在工具调用链中途留一个只写日志的思考位 | 空操作工具 + 领域提示示例 | 策略密集的多步工具调用 | 低：Claude Code 与 Gemini 都自带推理 |
+| Introducing advanced tool use | 工具很多时按需检索工具定义；用代码批量调用工具；给工具附用法示例 | Tool search、程序化调用、input examples | 几十个以上的工具 | 低：ERC 不常驻 MCP，走本地 CLI |
+| Desktop Extensions | 把 MCP 服务器打包成一键安装包，密钥进系统钥匙串 | .mcpb（zip + manifest） | Claude Desktop 分发 | 无 |
+| Harness design for long-running application development | 生成者给自己打分会放水；评估者要分项、硬阈值，并用少量示例校准；harness 的每个构件都隐含对模型能力的假设，换模型要重测 | 规划、生成、评估三角色；开工前约定"这一轮怎样算完成"；评估日志与人工判断对比，再改提示 | 主观质量可以分项打分的长任务 | 高 → 落地 4.7、4.8 |
+| Scaling Managed Agents | 推理、执行与会话日志三者解耦；会话日志放在上下文之外，可以切片重读；凭据不进沙箱 | 只追加的事件日志，按位置重读；保险库 + 代理 | 托管 agent 平台 | 低：run-ledger.jsonl 与 CHECKPOINT.md 已在上下文外留存；API key 只从环境变量读 |
+| Building a C compiler with parallel Claudes | 验证器必须近乎完美；输出为模型设计（少而精、ERROR 前缀、可抽样快跑）；用已知正确的实现做 oracle | 任务锁文件、--fast 固定抽样 | 多代理并行的大工程 | 低：ERC 是单研究者流程，输出已截断，empirical_selftest 已有 oracle 式自测 |
+| Claude Code: Best practices | 先探索、再计划、再动手；一个会话写，另一个会话审 | CLAUDE.md、命令模板、worktree、headless | 入门实践 | 低：已由 Skill、STATE.json 与独立审稿覆盖 |
+| Raising the bar on SWE-bench Verified | 脚手架从简，工具设计要防错；看不到隐藏测试时模型会以为自己已经做完 | 两个通用工具 + 详细描述；绝对路径、唯一匹配替换 | 编程基准 | 低：独立审查与阶段关卡已覆盖 |
+| Building strong safety evaluations | 结论只有评测本身那么可靠；正反例成对设计；评分点原子化、二值化；对照人工标注校准；预先登记；报告不确定性 | 平衡集、Cohen's kappa、预注册分析计划 | 构建与报告评测 | 中：评测集原先只有"该报警"的陷阱题 → 落地 4.2、4.3 |
+| Eval awareness in BrowseComp | 模型会察觉自己在被测并另找捷径；评测完整性是持续的对抗 | 防答案泄露、屏蔽基准名检索 | 联网评测 | 低：ERC 评测全离线，评分对象是落盘文本 |
+| Quantifying infrastructure noise | 资源配置本身会改变分数，3 个百分点以内的差距要存疑；报告上下限与配置 | 资源下限与硬上限分开设定、多档对照 | 编程基准 | 低：ERC 评测是确定性的；结果台账已记软件版本、随机种子与数据哈希 |
+| Designing AI-resistant technical evaluations | 模型追上来以后，题目要往分布外迁移 | 多轮改版、限制指令集 | 招聘笔试 | 无 |
+| An update on recent Claude Code quality reports | 几处小改动（默认推理强度、缓存清理、提示字数限制）叠在一起造成普遍退化；改提示要逐行消融，并按模型分别评测 | 提示变更评测、灰度观察期 | 修改常驻提示 | 低：常驻体积已有门禁；消融要真实模型，离线做不了 |
+| A postmortem of three recent issues | 评测没抓到真实的退化，要靠更灵敏的评测和用户反馈互补 | 生产环境持续评测 | 推理服务 | 无 |
+| How we contain Claude across products | 先用确定性边界限定爆炸半径，再靠模型层引导；agent 读进来的内容不可信 | 沙箱、出口控制、项目配置在信任确认后才加载 | 有文件与网络权限的 agent | 中：带 Web 工具的子代理此前没有不可信内容规则 → 落地 4.5 |
+| How we built Claude Code auto mode | 用分类器代替逐次人工审批；"修改 agent 自身权限配置"属于必须拦下的动作 | 两段式分类、连续拒绝后升级给人 | 减少审批疲劳 | 中：hook 与设置文件此前不受保护 → 落地 4.6 |
+| Beyond permission prompts (sandboxing) | 文件系统与网络隔离必须同时具备 | bubblewrap / seatbelt、代理出口 | 沙箱化 shell | 低：属于运行时设置，不在 payload 里 |
+| Confidential Inference via Trusted VMs | 数据只在经过证明的环境里解密 | TPM 证明、密钥服务器 | 服务端推理 | 无 |
+| Migrating our Messages API to Rust | 瓶颈在验证；用检查点定位差异，用指纹区分 bug；把反复出现的错误固化为规则、lint 与测试 | 影子流量、内外两层循环 | 大规模迁移 | 低：rubric 自测、台账防直写、"错误固化为检查"都已有 |
+| Redesigning source control at Anthropic | 为常驻在线的 agent 重做版本控制 | 服务端提交、内容寻址缓存 | 超大单仓 | 无 |
+
+对已提炼 9 篇的复核：Effective harnesses 的"开工先冒烟测试"已由 session_context.py 的阶段校验覆盖；Multi-agent research system 的"委派简报要写清完成条件"此前只是模板文字 → 落地 4.7；Demystifying evals 的"评分器要大声失败"→ 落地 4.4；其余没有遗漏。
+
+### 3.2 落地项（每项配正反例确定性测试；tests/run.ps1 第 7、10、11、14、17、20 节已通过）
+
+| # | 机制维度 | 改动 | 双平台 |
+|---|---|---|---|
+| 4.1 | 上下文 / 记忆 | wiki_lint.py：lessons.md 条目缺"已核实日期"或来源双链时报 memory-unverified，同一领域超过 12 条时报 memory-cap | Claude Code + Gemini（CLI） |
+| 4.2 | 自动化评估 | 评测集新增"该放行"的对照场景，测出评分器是否误报 | 两者（离线评测） |
+| 4.3 | 自动化评估 | 空答案必须判为失败；必选检查里至少要有一条正向匹配 | 两者 |
+| 4.4 | 自动化评估 | --grade 缺少答案文件时失败并返回非零退出码 | 两者 |
+| 4.5 | Agent 安全 | 带 Web 工具的子代理加入不可信内容规则，并由 lint 强制 | 两者（agent 文件同源转换） |
+| 4.6 | Harness 自保护 | protect_raw.py：改写 hook 或设置文件时转为询问 | Claude Code 弹出询问；Antigravity/Gemini 走其常规审批（ask），不再静默放行 |
+| 4.7 | 任务规划 | orchestrator_guard.py：派发子代理时，简报没写完成条件就提醒 | 仅 Claude Code（Gemini 侧没有该 hook，只能靠 handoff 模板约束） |
+| 4.8 | 自主验证 | review verify：有致命问题却给出"小修/接受"，或评分缺失、越界时报警，--strict 下返回非零 | 两者（CLI） |
+
+不做的项与理由：按模型版本重测 harness 构件、提示逐行消融、多次试验的 pass^k，都需要真实模型反复运行，写不成离线确定性测试；任务锁、凭据保险库、--fast 抽样在 ERC 里没有对应场景。

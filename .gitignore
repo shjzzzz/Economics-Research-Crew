@@ -3,6 +3,7 @@ __pycache__/
 tasks/
 .archify/
 _erc-backups/
+_sources/
 payload-extras/*
 !payload-extras/README.md
 !payload-extras/skills/

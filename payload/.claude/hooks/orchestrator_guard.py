@@ -34,6 +34,7 @@ PROTECTED_FILE = re.compile(r"(?:^|/)(?:STATE\.json|run-ledger\.jsonl|citation-m
 ZNOTE_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+zotero-note\b.*--yes\b")
 CONFIRM_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+confirm\b")
 RESULT_HUMAN_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"results\s+(?:confirm|waive)\b")
+DONE_WHEN = re.compile(r"done_when|完成条件|完成标准|验收标准", re.I)
 RERUN_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"results\s+verify\b(?=.*--rerun\b)(?=.*--yes\b)")
 
 
@@ -111,6 +112,11 @@ def main():
         remind = None
         if ai > ci:  # the researcher may skip stages: remind, do not block
             msg = "提醒（可跳过）：%s 属于阶段 %s，项目当前在 %s %s，前序关卡尚未通过。" % (agent, cfg["stages"][ai]["id"], sid, stage["name"])
+            remind = {"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}
+        if not DONE_WHEN.search(ti.get("prompt") or ""):  # Templates/handoff.md: a brief without done_when is not sent
+            msg = "提醒：派给 %s 的简报没有写完成条件 (done_when / 完成标准)，子代理无从判断何时算完成；见 Templates/handoff.md。" % agent
+            if remind:
+                msg = remind["systemMessage"] + "\n" + msg
             remind = {"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}
         budget = orc.retry_budget(cfg)
         n = proj["stages"][sid]["attempts"].get(agent, 0)

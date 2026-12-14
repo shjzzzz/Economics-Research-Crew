@@ -3154,6 +3154,28 @@ def _parse_suggested_refs(review_text):
     return refs
 
 
+REVIEW_SCORE_KEYS = ("ident", "contrib", "inst", "consist", "write")
+
+
+def _review_consistency(rtext):
+    """Reviewer-report problems a lenient evaluator talks itself into: a Fatal issue with a soft verdict, missing or out-of-range scores."""
+    out = []
+    fatal = re.findall(r"(?m)^[\s>*#\-]*(?:意见\s*)?\**(F\d+)\b", rtext)
+    verdict = re.findall(r"(?m)(?:^\s*recommendation:\s*[\"']?|建议[^\n（(]{0,6}[：:]\s*)(拒绝|大修|小修|接受)", rtext)
+    if fatal and any(v in ("小修", "接受") for v in verdict):
+        out.append("存在 Fatal 问题（%s），结论却是 %s；Fatal 存在时应建议退回或大修" % (",".join(sorted(set(fatal))), "/".join(sorted(set(verdict)))))
+    m = re.search(r"(?m)^\s*scores:\s*(\{[^}\n]*\}|\n(?:[ \t]+\w+:.*\n?)+)", rtext)
+    if not m:
+        out.append("缺少 scores 评分块")
+    else:
+        got = dict(re.findall(r"(\w+):\s*(-?\d+(?:\.\d+)?)", m.group(1)))
+        miss = [k for k in REVIEW_SCORE_KEYS if k not in got]
+        bad = [k for k in REVIEW_SCORE_KEYS if k in got and not 1 <= float(got[k]) <= 10]
+        if miss or bad:
+            out.append("评分键缺失 %s 或越界（须 1–10）%s" % (miss, bad))
+    return out
+
+
 def cmd_review_verify(a):
     """Advisory audit of a reviewer report: verify quoted manuscript passages (NFC) & suggested references."""
     if not os.path.isfile(a.review):
@@ -3180,8 +3202,9 @@ def cmd_review_verify(a):
         refs_checked.append({"title": title, "year": e.get("year"), "doi": e.get("doi"),
                              "status": st, "note": e.get("note_verify", "")})
     bad_refs = [r for r in refs_checked if r["status"] in ("mismatch", "unverified")]
+    incons = _review_consistency(rtext)
     res = {"quotes_total": len(quotes), "quotes_verified": len(verified_q), "unverified_quotes": unverified_q,
-           "suggested_refs": refs_checked}
+           "suggested_refs": refs_checked, "consistency": incons}
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
     else:
@@ -3190,9 +3213,11 @@ def cmd_review_verify(a):
         for r in refs_checked:
             tag = "通过" if r["status"] == "verified" else ("人工" if r["status"] == "manual" else "警告")
             print("%s  推荐文献 [%s] %s%s" % (tag, r["status"], r["title"][:60], ("（%s）" % r["note"]) if r["note"] else ""))
+        for c in incons:
+            print("警告  INCONSISTENT（审稿结论与问题分级或评分不自洽）：%s" % c)
         print("审稿复核：引述 %d/%d 匹配，未匹配 %d；推荐文献 %d 条（待核/不符 %d）。" % (
             len(verified_q), len(quotes), len(unverified_q), len(refs_checked), len(bad_refs)))
-    sys.exit(1 if (a.strict and (unverified_q or bad_refs)) else 0)
+    sys.exit(1 if (a.strict and (unverified_q or bad_refs or incons)) else 0)
 
 
 # ------------------------------------------------------------------ cli

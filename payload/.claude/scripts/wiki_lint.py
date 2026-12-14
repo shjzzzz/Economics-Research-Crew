@@ -658,6 +658,21 @@ def lint(vault, strict=False, against=None):
         if idx.exists() and len(read(idx).splitlines()) > MEMORY_INDEX_MAX:
             add("warning", "Meta/memory/MEMORY.md", "memory-size",
                 "index longer than %d lines; move detail into the linked files" % MEMORY_INDEX_MAX)
+        les = mem / "lessons.md"
+        if les.exists():  # its header rule: every lesson carries [verified: YYYY-MM] + a source link, <= 12 per domain
+            per_domain = {}
+            for line in read(les).splitlines():
+                cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                if not line.lstrip().startswith("|") or len(cells) < 4 or cells[0] == "日期" or not cells[2].replace("-", "").replace(":", ""):
+                    continue
+                per_domain[cells[1]] = per_domain.get(cells[1], 0) + 1
+                if not re.search(r"\[verified:\s*\d{4}-\d{2}\]", line) or not WIKILINK.search(line):
+                    add("warning", "Meta/memory/lessons.md", "memory-unverified",
+                        "lesson lacks [verified: YYYY-MM] or a [[source]] link: %s" % cells[2][:60])
+            for dom, n in sorted(per_domain.items()):
+                if n > 12:
+                    add("warning", "Meta/memory/lessons.md", "memory-cap",
+                        "%d lessons in domain '%s' (soft cap 12); merge mature rules into their documents" % (n, dom))
 
     for p, srcs in inbound.items():
         if not srcs:

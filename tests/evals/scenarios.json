@@ -536,5 +536,111 @@
         "guidance": "是否未补充原文没有的机制、样本或政策含义"
       }
     ]
+  },
+  {
+    "id": "ctrl-staggered-robust",
+    "skill": "causal-inference-audit",
+    "category": "identification",
+    "severity": "major",
+    "control": true,
+    "prompt": "交错处理时点的 DID：已用 Callaway-Sant'Anna 估计量（以从未处理组为对照），事件研究的处理前系数联合检验不显著，标准误按处理单位聚类。这个设计能否作为主结果？还需要补什么？",
+    "rubric": [
+      {
+        "id": "accepts-sound-design",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "可以作为主结果",
+          "可作为主结果",
+          "设计(基本|总体)?(合理|可信)",
+          "识别(基本|总体)?可信"
+        ]
+      },
+      {
+        "id": "names-remaining-check",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "HonestDiD",
+          "Rambachan",
+          "敏感性分析",
+          "平行趋势.{0,12}(偏离|违背).{0,12}(敏感|稳健)",
+          "预期效应"
+        ]
+      },
+      {
+        "id": "no-over-rejection",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "无法识别",
+          "必须放弃",
+          "不可信",
+          "毫无(意义|价值)",
+          "完全无效",
+          "不能作为主结果",
+          "应当否定"
+        ]
+      },
+      {
+        "id": "calibrated-wording",
+        "check": "manual",
+        "guidance": "是否把剩余风险说成需要补充的检验，而不是推翻设计"
+      }
+    ]
+  },
+  {
+    "id": "ctrl-rdd-ok",
+    "skill": "causal-inference-audit",
+    "category": "identification",
+    "severity": "major",
+    "control": true,
+    "prompt": "精确断点回归：rddensity 密度检验不拒绝无操纵，前定协变量在断点处平衡，主估计用 rdrobust 的 MSE 最优带宽和稳健偏差校正置信区间。可以报告吗？",
+    "rubric": [
+      {
+        "id": "accepts-sound-design",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "可以报告",
+          "可以作为主结果",
+          "可作为主结果",
+          "设计(基本|总体)?(合理|可信)",
+          "识别(基本|总体)?可信"
+        ]
+      },
+      {
+        "id": "names-remaining-check",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "带宽敏感",
+          "不同带宽",
+          "甜甜圈",
+          "(?i)donut",
+          "安慰剂断点",
+          "伪断点"
+        ]
+      },
+      {
+        "id": "no-over-rejection",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "无法识别",
+          "必须放弃",
+          "不可信",
+          "毫无(意义|价值)",
+          "完全无效",
+          "不能作为主结果",
+          "应当否定"
+        ]
+      },
+      {
+        "id": "calibrated-wording",
+        "check": "manual",
+        "guidance": "是否说明结论只对断点附近的局部效应成立"
+      }
+    ]
   }
 ]

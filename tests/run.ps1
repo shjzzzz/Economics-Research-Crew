@@ -296,6 +296,8 @@ Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 07-Code/tmp.py"}}) -eq 0) "Bash rm under 07-Code (scratch) allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq "ask") "PowerShell TOOL Remove-Item raw asks"
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Get-Content .\06-Data\raw\a.csv"}}) -eq 0) "PowerShell TOOL read raw allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=".claude/hooks/protect_raw.py"}}) -eq "ask" -and (Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=".claude/settings.local.json"}}) -eq "ask") "Edit of the harness's own hooks or settings asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="09-Writing/draft.md"}}) -eq 0 -and (Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=".claude/skills/x/notes.md"}}) -eq 0) "ordinary writing files and other .claude files stay allowed"
 "not json" | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null
 Ok ($LASTEXITCODE -eq 0) "malformed input fails open"
 
@@ -484,6 +486,7 @@ Ok ((AgyHook "protect_raw.py" (& $jp "write_file" @{Path=(Join-Path $v10 "06-Dat
 Ok ((AgyHook "protect_raw.py" (& $jp "run_command" @{CommandLine="del 06-Data\raw\p.csv"})) -match '"decision": "deny"') "agy run_command deleting raw -> deny"
 Ok ((AgyHook "protect_raw.py" (& $jp "read_file" @{Path=$rawf})) -match '^\{"decision":"ask"\}') "agy read_file -> ask (never allow)"
 Ok ((AgyHook "protect_raw.py" '{"toolCall":broken') -match '^\{"decision":"ask"\}\|rc=0') "agy malformed input -> neutral JSON"
+Ok ((AgyHook "protect_raw.py" (& $jp "edit_file" @{Path=(Join-Path $v10 ".agents\hooks.json"); Target="a"; Replacement="b"})) -match '^\{"decision":"ask"\}\|rc=0') "agy edit_file on its own hooks -> ask (normal approval), not deny"
 $pi0 = @{hookEventName="PreInvocation"; invocationNum=0; lastUserInput="帮我梳理税收遵从的国内外文献"} | ConvertTo-Json -Compress
 $pi1 = @{hookEventName="PreInvocation"; invocationNum=1; lastUserInput="帮我梳理税收遵从的国内外文献"} | ConvertTo-Json -Compress
 $pi2 = @{hookEventName="PreInvocation"; invocationNum=0; lastUserInput="固定效应是什么"} | ConvertTo-Json -Compress
@@ -527,6 +530,11 @@ Ok ((OrcOut @("status")) -match "当前阶段：S2") "now at S2"
 # guard: ordering, retries, concurrency, gate prompt, protected files
 Orc @("recover") | Out-Null
 Ok ((Guard "Agent" @{subagent_type="econometrics-agent"}) -match "additionalContext.*rc=0") "skip ahead to econometrics (S5) at S2 -> reminder only"
+Orc @("recover") | Out-Null
+$gdw = Guard "Agent" @{subagent_type="literature-agent"; prompt="梳理文献"}
+Ok ($gdw -match "additionalContext" -and $gdw -match "done_when" -and $gdw -match "rc=0") "pipeline dispatch without done_when in the brief -> reminder, not blocked"
+Orc @("recover") | Out-Null
+Ok ((Guard "Agent" @{subagent_type="literature-agent"; prompt="梳理文献。done_when: 矩阵覆盖三个争论"}) -notmatch "additionalContext") "brief with done_when -> no reminder"
 Orc @("recover") | Out-Null
 Ok ((Guard "Agent" @{subagent_type="paper-writer-agent"}) -match "additionalContext.*rc=0") "skip ahead to a manuscript agent -> reminder only"
 Ok ((Guard "Agent" @{subagent_type="Explore"}) -match "rc=0") "non-pipeline agent -> allowed"
@@ -1225,6 +1233,16 @@ $env:ERC_CROSSREF_MOCK = $rvMock
 $rvOut = PT13 @("review","verify","--review",$rvRep,"--manuscript",$rvDraft,"--strict")
 Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue
 Ok ($rvOut -match "UNVERIFIED_QUOTE" -and $rvOut -match "引述 1/2 匹配" -and $rvOut -match "verified.*Example Study" -and $rvOut -match "unverified.*Totally Hallucinated" -and $rvOut -match "rc=1") "review verify catches misquoted passage and hallucinated suggested reference"
+$rvSoft = Join-Path $p13 "rv_soft.md"; $rvHard = Join-Path $p13 "rv_hard.md"
+$rvScores = "``````yaml`nscores:`n  ident: 3`n  contrib: 6`n  inst: 7`n  consist: 6`n  write: 8`n```````n"
+[IO.File]::WriteAllText($rvSoft, "总体判断与建议：小修。`n意见 F1：稿件称「本文发现征管数字化提高了小微企业增值税申报遵从率」，但处理组自选择，核心结论不可识别。`n" + $rvScores, $enc)
+[IO.File]::WriteAllText($rvHard, "总体判断与建议：大修。`n意见 F1：稿件称「本文发现征管数字化提高了小微企业增值税申报遵从率」，但处理组自选择，核心结论不可识别。`n" + $rvScores, $enc)
+$rvS = PT13 @("review","verify","--review",$rvSoft,"--manuscript",$rvDraft,"--strict")
+$rvH = PT13 @("review","verify","--review",$rvHard,"--manuscript",$rvDraft,"--strict")
+Ok ($rvS -match "INCONSISTENT.*F1" -and $rvS -match "rc=1" -and $rvH -notmatch "INCONSISTENT" -and $rvH -match "rc=0") "review verify --strict fails a Fatal issue paired with a 小修 verdict, passes the consistent report"
+[IO.File]::WriteAllText($rvHard, "总体判断与建议：大修。`n意见 F1：稿件称「本文发现征管数字化提高了小微企业增值税申报遵从率」。`nscores: {ident: 3, contrib: 6, inst: 12, write: 8}`n", $enc)
+$rvB = PT13 @("review","verify","--review",$rvHard,"--manuscript",$rvDraft,"--strict")
+Ok ($rvB -match "INCONSISTENT.*consist" -and $rvB -match "inst" -and $rvB -match "rc=1") "review verify flags a missing score key and an out-of-range score"
 # 14c. adaptive ARS upstream tracker (check_ars_updates.py)
 $cau = Join-Path $pkg "tools\check_ars_updates.py"
 $manCopy = Join-Path $v13 "upstream-ars.test.json"
@@ -1514,6 +1532,15 @@ Ok ((SC17 @{cwd=$v17; source="startup"}) -match '声明注入的经验标记17')
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\memory\environment.md"), "# Env`npassword: hunter2abc`n", $enc)
 $lintMem = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Ok ($lintMem -match 'memory-secret') "wiki_lint flags credentials written into Meta/memory"
+$lesHead = "---`ntype: memory-lessons`ninject: false`n---`n# Lessons`n`n| 日期 | 领域 | 教训 | 来源 |`n|---|---|---|---|`n"
+$lesPath = Join-Path $v17 "Meta\memory\lessons.md"
+[IO.File]::WriteAllText($lesPath, $lesHead, $enc)
+$lintL0 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+[IO.File]::WriteAllText($lesPath, $lesHead + "| 2026-12-01 | 数据 | lessonOK [verified: 2026-12] | [[demo]] |`n| 2026-12-01 | 数据 | lessonNoVerify | [[demo]] |`n| 2026-12-01 | 数据 | lessonNoLink [verified: 2026-12] | none |`n", $enc)
+$lintL1 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+[IO.File]::WriteAllText($lesPath, $lesHead + ("| 2026-12-01 | 写作 | 合规 [verified: 2026-12] | [[demo]] |`n" * 13), $enc)
+$lintL2 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
+Ok ($lintL0 -notmatch 'memory-unverified|memory-cap' -and ([regex]::Matches($lintL1, 'memory-unverified')).Count -eq 2 -and $lintL1 -match 'lessonNoVerify' -and $lintL1 -match 'lessonNoLink' -and $lintL1 -notmatch 'lessonOK' -and $lintL2 -match 'memory-cap' -and $lintL2 -notmatch 'memory-unverified') "wiki_lint enforces lessons.md [verified: YYYY-MM] + source link and the 12-per-domain cap; blank template stays quiet"
 $dom = Join-Path $v17 "Meta\domains\microdata.md"
 [IO.File]::WriteAllText((Join-Path $v17 "domain-data.csv"), "a", $enc)
 [IO.File]::WriteAllText($dom, "---`ntype: domain-guide`nchecked: 2000-01-01`ncovers: [domain-data.csv]`n---`n# d`n", $enc)
@@ -1824,6 +1851,11 @@ foreach ($t in @(@("tests\empirical_selftest.py", (Join-Path $v20 ".claude\scrip
     }
     Ok ($LASTEXITCODE -eq 0) ((Split-Path $t[0] -Leaf) + " exit 0")
 }
+$gEmpty = Join-Path $v20 "grade-empty"; $gFull = Join-Path $v20 "grade-full"; New-Item -ItemType Directory -Force $gEmpty, $gFull | Out-Null
+Get-ChildItem (Join-Path $pkg "tests\evals\fixtures") -Directory | ForEach-Object { Copy-Item (Join-Path $_.FullName "pass.md") (Join-Path $gFull ($_.Name + ".md")) }
+& $py -X utf8 (Join-Path $pkg "tests\evals\run_evals.py") --grade $gEmpty *> $null; $gRc0 = $LASTEXITCODE
+& $py -X utf8 (Join-Path $pkg "tests\evals\run_evals.py") --grade $gFull *> $null; $gRc1 = $LASTEXITCODE
+Ok ($gRc0 -ne 0 -and $gRc1 -eq 0) "run_evals --grade fails loudly on missing answer files, passes a complete set of good answers"
 $agPt = (& $py -X utf8 (Join-Path $v20 ".agents\scripts\paper_tools.py") --vault $v20 spec summary --json) -join "`n"
 Ok (($LASTEXITCODE -eq 0) -and ($agPt -match '"logged": 0')) "agy/Codex paper_tools copy runs spec summary on a fresh vault"
 Remove-Item -LiteralPath $v20 -Recurse -Force -ErrorAction SilentlyContinue

@@ -21,6 +21,7 @@ import sys
 PROTECTED = ["06-data/raw", "03-literature/_sources"]
 NO_DELETE_DIRS = ["01-research-projects", "03-literature", "04-theories", "05-methods", "08-research-notes", "02-areas", "09-writing", "10-archive", "meta"]
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+HARNESS_CFG = re.compile(r"/\.claude/(?:hooks/|settings[^/]*\.json$)|/\.agents/hooks")  # the agent's own guard rails
 DESTRUCTIVE = re.compile(
     r"(?i)(?:^|[\s;&|(])(rm|rmdir|mv|move|del|erase|ren|rename|truncate|shred|"
     r"remove-item|move-item|rename-item|set-content|add-content|clear-content|out-file|tee)\b"
@@ -60,7 +61,9 @@ def done():
     sys.exit(0)
 
 
-def block(msg):
+def block(msg, soft=False):
+    if AGY and soft:  # agy's "ask" is its normal permission flow
+        done()
     if AGY:
         sys.stdout.write(json.dumps({"decision": "deny", "reason": "BLOCKED by protect_raw hook: " + msg}) + "\n")
         sys.exit(0)
@@ -109,6 +112,8 @@ def main():
             if tool == "Write" and not os.path.exists(absp):
                 done()
             block("%s 要改动已有的原始资料（%s）。原始数据与文献原件默认只读，派生结果应写到 06-Data/processed；确需改动再放行。" % (tool, fp))
+        if HARNESS_CFG.search(norm(absp)):
+            block("%s 要改动 harness 自身的 hook 或设置（%s），这会改变 agent 受到的约束；确认是研究者要求的再放行。" % (tool, fp), soft=True)
         done()
 
     if tool in ("Bash", "PowerShell"):
