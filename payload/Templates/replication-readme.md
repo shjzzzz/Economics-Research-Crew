@@ -22,9 +22,9 @@ type: template
 3. 无需修改任何路径。
 
 ## 表图对照 *（Tables and figures）
-| 表 / 图 | 生成脚本 | 输出文件 | 备注（预设 / 探索性） |
+| 表 / 图 | 生成脚本 | 输出文件 | 备注 |
 |---|---|---|---|
-| 表 1 | `code/03_main.do` | `output/table1.csv` | 预设 |
+| 表 1 | `code/03_main.do` | `output/table1.csv` | 基准回归 |
 
 ## 引用与许可
 <数据与代码的引用方式、许可证>
