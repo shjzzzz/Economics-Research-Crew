@@ -1995,6 +1995,12 @@ $defScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -jo
 $pwAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\paper-writer-agent.md"), $enc)
 $er21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\ECONOMICS-RESEARCH.md"), $enc)
 Ok ($defScan21 -match "防御性辩护写作" -and $pwAg21 -match "正面推进" -and $pwAg21 -match "禁止" -and $er21 -match "禁止防御与辩护逻辑") "positive forward-moving writing constraint enforced in paper-writer-agent, ECONOMICS-RESEARCH and polish scan"
+$phFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\posthoc.md"
+[IO.File]::WriteAllText($phFile21, "脚注：本检验系看过主要结果之后补充的分析，属事后设定，未预先登记。`n", $enc)
+$phHookOut = ((@{tool_name="Write"; tool_input=@{file_path=$phFile21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1) -join "`n"; $phHookRc = $LASTEXITCODE
+$phScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $phFile21 2>&1) -join "`n")
+$rvAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)
+Ok ($phHookRc -eq 2 -and $phHookOut -match "禁止在稿件/脚注中出现" -and $phScan21 -match "事后与预先登记披露" -and $rvAg21 -match "不自行增设.*事后设定") "validate_paper hook, polish scan and academic-reviewer mechanically block post-hoc/pre-registration leaks"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

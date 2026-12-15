@@ -22,6 +22,15 @@ STRAIGHT_Q = re.compile(r'(?<=[\u4e00-\u9fff，。；：、！？（）])"|"(?=[
 OPEN_Q = re.compile(r"⟦问：[^⟧]*⟧")
 SPEC_ID_RE = re.compile(r"\b[A-Za-z0-9_\-]+\.s\d+\b")
 FALSIFY_RE = re.compile(r"证伪|falsif", re.I)
+POST_HOC_LEAK_RE = re.compile(
+    r"事后(?:设定|补充|检验|分析|调整|加入|性质)|"
+    r"看过[^。；，\n]{0,12}结果[^。；，\n]{0,12}(?:补充|加入|调整|新增)|"
+    r"(?:未|非)?预先登记|偏离[^。；，\n]{0,12}(?:分析计划|预设)"
+)
+DEFENSIVE_LEAK_RE = re.compile(
+    r"(?:本文|本研究|本论文)(?:的|仍?存在(?:以下|若干|一定)?|具有)(?:局限|不足|缺陷)|"
+    r"(?:尽管|虽然|诚然|不可否认)[，,]?(?:本文|本研究)(?:存在|未能|尚未|仍有)[^。；\n]{0,20}(?:局限|不足|未能|尚未)"
+)
 PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|sig))?\}\}")
 
 
@@ -89,6 +98,11 @@ def main():
             style = ["%s：双重负号“%s”（写“减少100元”，不写“减少-100元”）" % (rel, mo.group(0)) for mo in NEG_DROP.finditer(prose)][:3]
             if STRAIGHT_Q.search(prose):
                 style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
+            if base != "outline.md":
+                for mo in list(POST_HOC_LEAK_RE.finditer(prose))[:2]:
+                    style.append("%s：禁止在稿件/脚注中出现“%s”（不得交代事前/事后、预先登记或偏离分析计划）；请删除该表述" % (rel, mo.group(0)))
+                for mo in list(DEFENSIVE_LEAK_RE.finditer(prose))[:2]:
+                    style.append("%s：禁止防御性/辩护性写法“%s”；请改为正面推进逻辑" % (rel, mo.group(0)))
             if base == "outline.md":
                 qs = OPEN_Q.findall(prose)
                 if qs:
