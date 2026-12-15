@@ -831,7 +831,7 @@ $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc; $co = ((
 Ok ($co -match "放置问题" -and $co -match "p1/data/clean.do") "orchestrator cleanup also lists misplaced scripts and data (read-only)"
 $psd = Join-Path $payload "Templates\plot-style"
 $mpls = [IO.File]::ReadAllText((Join-Path $psd "erc.mplstyle"), $enc); $rth = [IO.File]::ReadAllText((Join-Path $psd "erc_theme.R"), $enc); $sgr = [IO.File]::ReadAllText((Join-Path $psd "erc_graph.do"), $enc)
-Ok ($mpls -match "savefig.dpi: 300" -and $mpls -match "linestyle" -and $rth -match "plot.title = element_blank\(\)" -and $rth -match "dpi = 300" -and $sgr -match "s1mono" -and $sgr -match "width\(1800\)") "plot styles: no in-figure title, grayscale-safe series, PDF + 300-dpi PNG in matplotlib, ggplot2 and Stata"
+Ok ($mpls -match "savefig.dpi: 300" -and $mpls -match "linestyle" -and $rth -match "plot.title = element_blank\(\)" -and $rth -match "dpi = 300" -and $sgr -match "set scheme st" -and $sgr -match "width\(1800\)") "plot styles: no in-figure title, series differ by line style, PDF + 300-dpi PNG in matplotlib, ggplot2 and Stata"
 $ErrorActionPreference = "Continue"; & $py -c "import matplotlib" 2>$null; $mplOk = ($LASTEXITCODE -eq 0); $mplRc = 0
 if ($mplOk) { & $py -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt, sys; plt.style.use(sys.argv[1])" (Join-Path $psd "erc.mplstyle") 2>$null; $mplRc = $LASTEXITCODE }
 $ErrorActionPreference = "Stop"
@@ -1930,6 +1930,25 @@ Ok ($doc1Rc -eq 1 -and ($docKinds1 -contains "stale_dispatch") -and ($docKinds1 
 $doc2 = ((& $py -X utf8 $orc21 --vault $v21 doctor --fix --json) -join "`n") | ConvertFrom-Json
 $docKinds2 = @($doc2.issues | ForEach-Object { $_.kind })
 Ok (($doc2.fixed.Count -ge 1) -and ($docKinds2 -notcontains "stale_dispatch")) "orchestrator doctor --fix safely recovers stale dispatches without touching data or gates"
+# 7. Plan-and-Execute replan + Layer-6 trace success_rate + Reflection hook on analysis-plan/outline
+$rp21 = ((& $py -X utf8 $orc21 --vault $v21 replan --failed "数据源A缺失" --reason "仅覆盖2015年前" --pivot "改用数据源B" --json) -join "`n") | ConvertFrom-Json
+$dec21 = [IO.File]::ReadAllText((Join-Path $v21 "Meta\decisions.md"), $enc)
+$nxt21 = ((& $py -X utf8 $orc21 --vault $v21 next) -join "`n")
+$cp21After = ((& $py -X utf8 $orc21 --vault $v21 checkpoint --json) -join "`n") | ConvertFrom-Json
+Ok ($rp21.decisions_updated -eq $true -and $dec21 -match "数据源A缺失" -and $nxt21 -match "改用数据源B" -and ($cp21After.recent_replans -join "") -match "数据源A缺失") "orchestrator replan logs dead-end to Meta/decisions.md and surfaces in next and checkpoint"
+& $py -X utf8 $orc21 --vault $v21 fail --agent literature-agent --reason "timeout" *> $null
+$tr21 = ((& $py -X utf8 $orc21 --vault $v21 trace --json) -join "`n") | ConvertFrom-Json
+Ok ($tr21.total_replans -ge 1 -and $null -ne $tr21.success_rate -and $tr21.success_rate -eq 0.5) "orchestrator trace reports replans and observability success_rate"
+$vp21 = Join-Path $v21 ".claude\hooks\validate_paper.py"
+$apBad21 = Join-Path $v21 "01-Research-Projects\demo21\analysis-plan.md"
+[IO.File]::WriteAllText($apBad21, "# Analysis Plan`n仅写了一句描述。`n", $enc)
+$apOut1 = ((@{tool_name="Write"; tool_input=@{file_path=$apBad21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1) -join "`n"; $apRc1 = $LASTEXITCODE
+[IO.File]::WriteAllText($apBad21, "# Analysis Plan`n规格 demo21.s1；证伪标准：事前趋势显著即证伪。`n", $enc)
+$null = ((@{tool_name="Write"; tool_input=@{file_path=$apBad21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1); $apRc2 = $LASTEXITCODE
+$olBad21 = Join-Path $v21 "01-Research-Projects\demo21\paper\outline.md"
+[IO.File]::WriteAllText($olBad21, "# Outline`n待确认 ⟦问：样本截止年份？⟧`n", $enc)
+$olOut1 = ((@{tool_name="Write"; tool_input=@{file_path=$olBad21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1) -join "`n"; $olRc1 = $LASTEXITCODE
+Ok ($apRc1 -eq 2 -and $apOut1 -match "规格编号" -and $apOut1 -match "证伪标准" -and $apRc2 -eq 0 -and $olRc1 -eq 2 -and $olOut1 -match "未决问题") "validate_paper Reflection hook catches missing spec/falsification in analysis-plan and open questions in outline"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

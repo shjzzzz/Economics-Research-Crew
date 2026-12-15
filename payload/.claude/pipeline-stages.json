@@ -145,6 +145,7 @@
       "agents": [
         "paper-writer-agent"
       ],
+      "max_parallel": 2,
       "min_artifacts": 2,
       "require_name": [
         "reviews"

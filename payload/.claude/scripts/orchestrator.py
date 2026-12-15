@@ -356,6 +356,12 @@ def cmd_next(a):
             if n and last:
                 print("    上次失败原因：%s（重试时必须把它附进任务简报）" % last[-1].get("reason", ""))
     problems = verify_stage(vault, cfg, st, sid)
+    replans = [e for e in ledger_read(vault) if e.get("event") == "replan"
+               and e.get("project") == st["project"] and e.get("stage") == sid]
+    if replans:
+        rp = replans[-1]
+        print("  最近重规划（Replan）：放弃「%s」→ 改走「%s」（累计 %d 次）" % (
+            (rp.get("failed") or "")[:40], (rp.get("pivot") or "")[:50], len(replans)))
     gaps, _ = link_report(vault, path, st)
     if gaps:
         print("  跨阶段衔接：%d 处缺口（orchestrator.py links 查看）" % len(gaps))
@@ -526,7 +532,8 @@ def cmd_trace(a):
     vault, path, st = project_ctx(a, readonly=True)
     proj = st["project"]
     stages = {s["id"]: {"stage": s["id"], "name": s["name"], "dispatches": 0, "stops": 0,
-                        "fails": 0, "duration_ms": 0, "final_chars": 0, "forced_gates": 0}
+                        "fails": 0, "replans": 0, "duration_ms": 0, "final_chars": 0,
+                        "forced_gates": 0, "success_rate": None}
               for s in cfg["stages"]}
     for r in ledger_read(vault):
         if r.get("project") != proj:
@@ -544,16 +551,28 @@ def cmd_trace(a):
             rec["final_chars"] += int(r.get("final_chars") or 0)
         elif ev == "fail":
             rec["fails"] += 1
+        elif ev == "replan":
+            rec["replans"] += 1
         elif ev == "gate" and r.get("forced") and r.get("unmet"):
             rec["forced_gates"] += 1
-    rows = [v for v in stages.values() if any(v[k] for k in ("dispatches", "stops", "fails", "forced_gates"))]
+    rows = []
+    for v in stages.values():
+        if any(v[k] for k in ("dispatches", "stops", "fails", "replans", "forced_gates")):
+            denom = v["stops"] + v["fails"]
+            v["success_rate"] = round(v["stops"] / denom, 3) if denom else None
+            rows.append(v)
+    t_stops = sum(r["stops"] for r in rows)
+    t_fails = sum(r["fails"] for r in rows)
+    t_denom = t_stops + t_fails
     summary = {
         "project": proj,
         "stage": st["stage"],
         "status": st["status"],
         "total_dispatches": sum(r["dispatches"] for r in rows),
-        "total_stops": sum(r["stops"] for r in rows),
-        "total_fails": sum(r["fails"] for r in rows),
+        "total_stops": t_stops,
+        "total_fails": t_fails,
+        "total_replans": sum(r["replans"] for r in rows),
+        "success_rate": round(t_stops / t_denom, 3) if t_denom else None,
         "total_duration_ms": sum(r["duration_ms"] for r in rows),
         "total_final_chars": sum(r["final_chars"] for r in rows),
         "total_forced_gates": sum(r["forced_gates"] for r in rows),
@@ -567,12 +586,15 @@ def cmd_trace(a):
         print("  （暂无派发或关卡记录）")
         return
     for r in rows:
-        print("  %s %-6s 派发 %d  完成 %d  失败 %d  耗时 %.1fs  产出 %d字  强放 %d"
-              % (r["stage"], r["name"], r["dispatches"], r["stops"], r["fails"],
+        sr = ("%.0f%%" % (r["success_rate"] * 100)) if r["success_rate"] is not None else "—"
+        print("  %s %-6s 派发 %d  完成 %d  失败 %d  成功率 %s  重规划 %d  耗时 %.1fs  产出 %d字  强放 %d"
+              % (r["stage"], r["name"], r["dispatches"], r["stops"], r["fails"], sr, r["replans"],
                  r["duration_ms"] / 1000.0, r["final_chars"], r["forced_gates"]))
-    print("合计：派发 %d  完成 %d  失败 %d  耗时 %.1fs  产出 %d字  强放 %d"
-          % (summary["total_dispatches"], summary["total_stops"], summary["total_fails"],
-             summary["total_duration_ms"] / 1000.0, summary["total_final_chars"], summary["total_forced_gates"]))
+    sr_all = ("%.0f%%" % (summary["success_rate"] * 100)) if summary["success_rate"] is not None else "—"
+    print("合计：派发 %d  完成 %d  失败 %d  成功率 %s  重规划 %d  耗时 %.1fs  产出 %d字  强放 %d"
+          % (summary["total_dispatches"], summary["total_stops"], summary["total_fails"], sr_all,
+             summary["total_replans"], summary["total_duration_ms"] / 1000.0,
+             summary["total_final_chars"], summary["total_forced_gates"]))
 
 
 
@@ -792,6 +814,10 @@ def build_checkpoint(vault, path, st, cfg=None):
     fails = [e for e in ledger_read(vault) if e.get("event") == "fail"
              and e.get("project") == st["project"] and e.get("stage") == sid]
     recent_fails = ["%s: %s" % (e.get("agent", "?"), (e.get("reason") or "")[:80]) for e in fails[-3:]]
+    replans = [e for e in ledger_read(vault) if e.get("event") == "replan"
+               and e.get("project") == st["project"] and e.get("stage") == sid]
+    recent_replans = ["放弃「%s」→ 改走「%s」" % ((e.get("failed") or "")[:40], (e.get("pivot") or "")[:50])
+                      for e in replans[-3:]]
     alerts = _trail_alerts(vault)[:5]
     next_action = (
         "修复当前阶段退出缺口后运行 `orchestrator.py verify`"
@@ -812,6 +838,7 @@ def build_checkpoint(vault, path, st, cfg=None):
         "problems": list(problems),
         "link_gaps": len(gaps),
         "recent_fails": recent_fails,
+        "recent_replans": recent_replans,
         "trail_alerts": alerts,
         "next_action": next_action,
     }
@@ -852,6 +879,11 @@ def render_checkpoint_md(cp):
         lines.append("## 近期失败记录")
         for f in cp["recent_fails"]:
             lines.append("- %s" % f)
+    if cp.get("recent_replans"):
+        lines.append("")
+        lines.append("## 近期重规划（Replan，避免重踩死路）")
+        for rp in cp["recent_replans"]:
+            lines.append("- %s" % rp)
     if cp["trail_alerts"]:
         lines.append("")
         lines.append("## 活跃红线/冷却（Meta/trails.log）")
@@ -993,6 +1025,41 @@ def cmd_doctor(a):
     sys.exit(0 if report["healthy"] else 1)
 
 
+def _append_dead_end(vault, project, stage, failed, reason, reopen):
+    """Append a verified dead-end row to Meta/decisions.md without overwriting existing rows."""
+    p = os.path.join(vault, "Meta", "decisions.md")
+    if not os.path.isfile(p):
+        return False
+    esc = lambda s: (s or "").replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
+    row = "| %s | %s/%s | %s | %s | %s |" % (
+        now()[:10], esc(project), esc(stage), esc(failed), esc(reason), esc(reopen or "需研究者重开")
+    )
+    with open(p, encoding="utf-8-sig", errors="replace") as fh:
+        body = fh.read()
+    sep = "" if body.endswith("\n") else "\n"
+    with open(p, "ab") as fh:
+        fh.write((sep + row + "\n").encode("utf-8"))
+    return True
+
+
+def cmd_replan(a):
+    vault, path, st = project_ctx(a)
+    sid = a.stage or st["stage"]
+    if sid not in st["stages"]:
+        sys.exit("未知阶段 %s" % sid)
+    ledger_append(vault, "replan", project=st["project"], stage=sid,
+                  failed=a.failed, reason=a.reason, pivot=a.pivot, reopen=a.reopen or None)
+    logged_de = _append_dead_end(vault, st["project"], sid, a.failed, a.reason, a.reopen)
+    out = {"project": st["project"], "stage": sid, "failed": a.failed, "reason": a.reason,
+           "pivot": a.pivot, "decisions_updated": logged_de}
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print("已记录重规划（%s %s）：放弃「%s」→ 改走「%s」%s。" % (
+            st["project"], sid, a.failed, a.pivot,
+            "（已同步登记至 Meta/decisions.md 走不通的路径）" if logged_de else ""))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -1031,6 +1098,14 @@ def main(argv=None):
     p.set_defaults(f=cmd_checkpoint)
     p = sub.add_parser("doctor"); p.add_argument("--fix", action="store_true"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_doctor)
+    p = sub.add_parser("replan")
+    p.add_argument("--failed", required=True, help="失败的步骤、设定或数据源")
+    p.add_argument("--reason", required=True, help="为何走不通及证据位置")
+    p.add_argument("--pivot", required=True, help="调整后的替代路径或数据源")
+    p.add_argument("--reopen", default="", help="可重开条件（可选）")
+    p.add_argument("--stage", help="阶段（默认当前阶段）")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_replan)
     a = ap.parse_args(argv)
     a.f(a)
 

@@ -41,7 +41,7 @@ task_type: open-ended
 1. `ORC next` 看缺口；值得隔离上下文的活才派 Agent（按 `Templates/handoff.md`，给目标、边界与完成标准，不写逐步脚本），小事自己做。
 2. 产物完成后 `ORC artifact <路径>`、`ORC verify`。
 3. 汇报结论与问题，研究者表态后运行 `ORC gate --decision pass|revise|return|stop --note "…"`（弹窗由研究者确认；`return` 加 `--to Sn`，S7 加 `--fatal-resolved`，S4/S7/S8/S12 加 `--unchecked`）。
-4. Agent 失败 `ORC fail`，最多重试 2 次，然后停下说明；残留记录用 `ORC recover`。
+4. Agent 失败 `ORC fail`，最多重试 2 次，然后停下说明；残留记录用 `ORC recover`。若某步骤的数据源、识别设定或检索路线被证实走不通，不要在同一路径空耗重试，运行 `ORC replan --failed "<步骤>" --reason "<证据>" --pivot "<替代路径>"` 记录重规划并同步写入 `Meta/decisions.md`。
 
 **质量回路**：执行 → 独立审查 → 研究者裁决。发现早先的错误（如样本口径）就退回去修，不在错的结果上改文字；结论变了，所有用到它的段落跟着变。
 

@@ -70,7 +70,7 @@
       "adopted": "2026-11-24",
       "note": "From eval-harness: tests/evals scenarios with pass/fail fixture pairs, offline grading, plus chain integrity and kb_search eval (recall@k).",
       "tests": [
-        "targets a real skill and has a required machine check",
+        "targets a real skill and has a required positive check",
         "eval:selective-reporting"
       ]
     },

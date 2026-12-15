@@ -19,6 +19,9 @@ CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
 CITE_KEY = re.compile(r"@([A-Za-z][A-Za-z0-9_:\-]*)")
 NEG_DROP = re.compile(r"(?:减少|下降|降低|下滑|缩减)(?:了|约|达|至)?\s*[-−－–]\s*\d")
 STRAIGHT_Q = re.compile(r'(?<=[\u4e00-\u9fff，。；：、！？（）])"|"(?=[\u4e00-\u9fff，。；：、！？（）])')
+OPEN_Q = re.compile(r"⟦问：[^⟧]*⟧")
+SPEC_ID_RE = re.compile(r"\b[A-Za-z0-9_\-]+\.s\d+\b")
+FALSIFY_RE = re.compile(r"证伪|falsif", re.I)
 PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|sig))?\}\}")
 
 
@@ -45,8 +48,10 @@ def main():
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))
         fp = ((data.get("tool_input") or {}).get("file_path") or "")
         nl = fp.replace("\\", "/").lower()
-        if (not nl.endswith(".md") or "/paper/" not in nl or "01-research-projects/" not in nl
-                or "/paper/versions/" in nl or os.path.basename(nl).startswith("worklog-")):
+        base = os.path.basename(nl)
+        is_paper = "/paper/" in nl and "/paper/versions/" not in nl and not base.startswith("worklog-")
+        is_plan = base == "analysis-plan.md" and "/paper/" not in nl
+        if not nl.endswith(".md") or "01-research-projects/" not in nl or not (is_paper or is_plan):
             return
         cwd = data.get("cwd") or os.getcwd()
         vault = find_vault(cwd)
@@ -56,28 +61,39 @@ def main():
         with open(path, encoding="utf-8-sig", errors="replace") as fh:
             text = CODE_FENCE.sub("", fh.read())
         rel = os.path.relpath(path, vault).replace("\\", "/")
-        c_entries = load_entries(os.path.join(vault, "Meta", "citation-map.json"))
-        parts = rel.split("/")
-        proj_res = (os.path.join(vault, "01-Research-Projects", parts[1], "results-ledger.json")
-                    if len(parts) >= 3 and parts[0].lower() == "01-research-projects" else "")
-        res_file = proj_res if (proj_res and os.path.isfile(proj_res)) else os.path.join(vault, "Meta", "results-ledger.json")
-        r_entries = load_entries(res_file)
-        c_errs = sorted({
-            "%s：引用键 @%s 不在引文表中" % (rel, k)
-            for grp in CITE_GROUP.findall(text)
-            for k in CITE_KEY.findall(grp)
-            if k not in c_entries
-        })
-        r_errs = sorted({
-            "%s：{{res:%s}} 不在结果登记簿中" % (rel, mo.group(1))
-            for mo in PLACEHOLDER.finditer(text)
-            if mo.group(1) not in r_entries
-        })
-        prose = re.sub(r"<!--.*?-->", "", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), flags=re.S)
-        style = ["%s：双重负号“%s”（写“减少100元”，不写“减少-100元”）" % (rel, mo.group(0)) for mo in NEG_DROP.finditer(prose)][:3]
-        if STRAIGHT_Q.search(prose):
-            style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
-        problems = c_errs + r_errs + style
+        if is_plan:
+            problems = []
+            if not SPEC_ID_RE.search(text):
+                problems.append("%s：未发现预设规格编号（如 <项目>.s1）；请按 Templates/analysis-plan.md 补全规格 id 以便跨阶段衔接" % rel)
+            if not FALSIFY_RE.search(text):
+                problems.append("%s：未发现证伪标准（什么结果会证伪主结论）；请在威胁—检验矩阵中事前写明证伪条件" % rel)
+        else:
+            c_entries = load_entries(os.path.join(vault, "Meta", "citation-map.json"))
+            parts = rel.split("/")
+            proj_res = (os.path.join(vault, "01-Research-Projects", parts[1], "results-ledger.json")
+                        if len(parts) >= 3 and parts[0].lower() == "01-research-projects" else "")
+            res_file = proj_res if (proj_res and os.path.isfile(proj_res)) else os.path.join(vault, "Meta", "results-ledger.json")
+            r_entries = load_entries(res_file)
+            c_errs = sorted({
+                "%s：引用键 @%s 不在引文表中" % (rel, k)
+                for grp in CITE_GROUP.findall(text)
+                for k in CITE_KEY.findall(grp)
+                if k not in c_entries
+            })
+            r_errs = sorted({
+                "%s：{{res:%s}} 不在结果登记簿中" % (rel, mo.group(1))
+                for mo in PLACEHOLDER.finditer(text)
+                if mo.group(1) not in r_entries
+            })
+            prose = re.sub(r"<!--.*?-->", "", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), flags=re.S)
+            style = ["%s：双重负号“%s”（写“减少100元”，不写“减少-100元”）" % (rel, mo.group(0)) for mo in NEG_DROP.finditer(prose)][:3]
+            if STRAIGHT_Q.search(prose):
+                style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
+            if base == "outline.md":
+                qs = OPEN_Q.findall(prose)
+                if qs:
+                    style.append("%s：大纲含 %d 处未决问题（如 %s）；过 S8 关卡前需清零（运行 paper_tools.py questions 查看）" % (rel, len(qs), qs[0][:30]))
+            problems = c_errs + r_errs + style
     except Exception:
         return
     if problems:
