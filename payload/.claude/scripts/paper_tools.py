@@ -2347,6 +2347,21 @@ def watch_hits(text, rules):
     return Counter(m.group(0) for _, para in prose_paragraphs(text) for r in rules if r.get("watch") for m in r["_re"].finditer(para))
 
 
+POL_NEG_RE = re.compile(
+    r"(?:(?:下降|减少|降低|下跌|下滑|缩减|萎缩|decrease[ds]?|declin(?:e[ds]?|ing)|drop(?:s|ped)?|fell|fall(?:s|ing)?|reduc(?:e[ds]?|ing))\s*(?:了|约|达|至|by)?\s*|-)\s*(\d+(?:\.\d+)?%?)",
+    re.I,
+)
+POL_POS_RE = re.compile(
+    r"(?:上升|增加|提高|增长|扩大|提升|increas(?:e[ds]?|ing)|ris(?:e[ns]?|ing)|rose|grow(?:s|n|ing)?|grew|expand(?:s|ed|ing)?)\s*(?:了|约|达|至|by)?\s*(\d+(?:\.\d+)?%?)",
+    re.I,
+)
+
+
+def _polarity_counts(text):
+    t = strip_code(text)
+    return Counter(POL_NEG_RE.findall(t)), Counter(POL_POS_RE.findall(t))
+
+
 def cmd_polish_check(a):
     sb, sa = polish_signature(read_text(a.before)), polish_signature(read_text(a.after))
     errors, warns = [], []
@@ -2355,6 +2370,14 @@ def cmd_polish_check(a):
         if gone or new:
             errors.append("%s 有变化：减少 %s；新增 %s" % (k, gone[:8] or "无", new[:8] or "无"))
     tb, ta = read_text(a.before), read_text(a.after)
+    nb, pb = _polarity_counts(tb)
+    na, pa = _polarity_counts(ta)
+    flipped_neg = sorted((nb - na).elements())
+    flipped_pos = sorted((pb - pa).elements())
+    if flipped_neg and any(x in (pa - pb) for x in flipped_neg):
+        errors.append("数字方向极性翻转（负向/下降变为正向/上升）：%s" % "、".join(x for x in flipped_neg if x in (pa - pb))[:60])
+    if flipped_pos and any(x in (na - nb) for x in flipped_pos):
+        errors.append("数字方向极性翻转（正向/上升变为负向/下降）：%s" % "、".join(x for x in flipped_pos if x in (na - nb))[:60])
     gone = lost_citations(tb, ta)
     if gone:
         errors.append("作者—年份引文丢失（作者和年份不得删除，也不得改成编号）：%s" % "；".join(gone[:8]))
@@ -3415,6 +3438,166 @@ def cmd_data_record(a):
     orc.ledger_append(vault, "data_diagnosed", n=len(a.files), report=relpath(rp, vault))
 
 
+def _docx_accepted_text(path):
+    """Extract accepted-changes plain text from a .docx using pure stdlib zipfile + ElementTree (skips w:del)."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(path, "r") as zf:
+        root = ET.fromstring(zf.read("word/document.xml"))
+    paras = []
+    def walk(node, buf):
+        if node.tag == w_ns + "del":
+            return
+        if node.tag == w_ns + "t" and node.text:
+            buf.append(node.text)
+            return
+        for ch in node:
+            walk(ch, buf)
+    for p in root.iter(w_ns + "p"):
+        buf = []
+        walk(p, buf)
+        line = "".join(buf).strip()
+        if line:
+            paras.append(line)
+    return "\n".join(paras)
+
+
+def _read_doc_plain(path):
+    if str(path).lower().endswith(".docx"):
+        return _docx_accepted_text(path)
+    return read_text(path)
+
+
+def cmd_envelope(a):
+    """Build a compact global manuscript spine & scoped context envelope for localized edits."""
+    import hashlib
+    text = _read_doc_plain(a.file)
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    lines = text.splitlines()
+    sections = []
+    for i, ln in enumerate(lines, 1):
+        mo = ATX_RE.match(ln)
+        if mo:
+            sections.append({"line": i, "level": len(mo.group(1)), "title": mo.group(2).strip()})
+    cites = sorted({k for g in re.findall(r"\[([^\[\]]*@[^\[\]]*)\]", text) for k in re.findall(r"@([A-Za-z][A-Za-z0-9_:\-]*)", g)})
+    results = sorted(set(re.findall(r"\{\{res:([A-Za-z0-9_.\-:]+)", text)))
+    claims = sorted(set(re.findall(r"<!--\s*claim:\s*([A-Za-z0-9_\-]+)\s*-->", text)))
+    scoped = None
+    if a.section and sections:
+        q = a.section.lower()
+        hit = next((idx for idx, s in enumerate(sections) if q in s["title"].lower()), None)
+        if hit is not None:
+            start = sections[hit]["line"] - 1
+            end = sections[hit + 1]["line"] - 1 if hit + 1 < len(sections) else len(lines)
+            prev_tail = "\n".join(lines[max(0, start - 3):start]).strip()
+            next_head = "\n".join(lines[end:min(len(lines), end + 3)]).strip()
+            body = "\n".join(lines[start:end])[:a.max_chars]
+            scoped = {"title": sections[hit]["title"], "start_line": start + 1, "end_line": end,
+                      "prev_tail": prev_tail, "body": body, "next_head": next_head}
+    env = {"file": a.file, "sha256": sha, "lines": len(lines), "headings": sections,
+           "citations": cites[:60], "results": results[:60], "claims": claims, "scoped": scoped}
+    if a.json:
+        print(json.dumps(env, ensure_ascii=False, indent=2))
+        return
+    print("# Manuscript Context Envelope (%s | sha:%s | %d lines)" % (os.path.basename(a.file), sha, len(lines)))
+    print("## 标题脊柱（%d）" % len(sections))
+    for s in sections[:40]:
+        print("  %sL%d %s" % ("  " * (s["level"] - 1), s["line"], s["title"]))
+    print("## 锚点统计：引文 %d | 结果 %d | 主张 %d" % (len(cites), len(results), len(claims)))
+    if scoped:
+        print("## 聚焦节：%s（L%d–L%d）" % (scoped["title"], scoped["start_line"], scoped["end_line"]))
+        if scoped["prev_tail"]:
+            print("> 上文衔接：\n" + scoped["prev_tail"])
+        print(scoped["body"])
+        if scoped["next_head"]:
+            print("> 下文衔接：\n" + scoped["next_head"])
+
+
+TRIAD_LABEL_RE = re.compile(r"(?<![A-Za-z0-9])R(\d+)\s*[-–—.:#/\s]*C(?:omment)?\s*#?\s*(\d+)(?![A-Za-z0-9])", re.I)
+
+
+def _norm_compare(text):
+    return re.sub(r"\s+", " ", re.sub(r"[#*_`>]", "", text)).strip()
+
+
+def cmd_triad_check(a):
+    """Audit R&R revision triad: Clean manuscript, Track-Changes .docx (accepted), and Response letter."""
+    import difflib
+    clean_txt = _norm_compare(_read_doc_plain(a.clean))
+    tracked_txt = _norm_compare(_read_doc_plain(a.tracked))
+    ratio = round(difflib.SequenceMatcher(None, clean_txt, tracked_txt).ratio(), 4)
+    errors, warns = [], []
+    if clean_txt != tracked_txt:
+        if ratio < 0.995:
+            errors.append("Clean 稿与修订稿接受全部修改后的正文不一致（相似度 %.4f）；请核对是否漏同步改动" % ratio)
+        else:
+            warns.append("Clean 稿与修订稿接受修改后存在细微排版/标点差异（相似度 %.4f）" % ratio)
+    resp_txt = _read_doc_plain(a.response)
+    matches = list(TRIAD_LABEL_RE.finditer(resp_txt))
+    labels = []
+    empty_replies = []
+    for i, mo in enumerate(matches):
+        lbl = "R%s-C%s" % (mo.group(1), mo.group(2))
+        labels.append(lbl)
+        seg_end = matches[i + 1].start() if i + 1 < len(matches) else len(resp_txt)
+        body = resp_txt[mo.end():seg_end].strip()
+        if len(body) < 10:
+            empty_replies.append(lbl)
+    if not labels:
+        errors.append("回复信未检测到审稿意见编号（如 R1-C1 / R1-Comment 1）")
+    if empty_replies:
+        errors.append("回复信中以下条目缺少实质回应：%s" % "、".join(empty_replies[:10]))
+    out = {"ok": not errors, "clean_vs_tracked_ratio": ratio, "labels": labels,
+           "empty_replies": empty_replies, "errors": errors, "warnings": warns}
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print_findings(errors, warns)
+        if not errors:
+            print("三件套对账通过：Clean 与修订稿接受修改后一致（相似度 %.4f），回复信覆盖 %d 条意见（%s）。" % (
+                ratio, len(labels), "、".join(labels[:8])))
+    sys.exit(1 if errors else 0)
+
+
+def cmd_doctor(a):
+    """Unified one-command manuscript doctor: aggregates cite, results, claim, format, lint and questions checks."""
+    import io
+    import contextlib
+    checks = [
+        ("cite_check", cmd_cite_check, argparse.Namespace(vault=a.vault, project=a.project, files=a.files, strict=a.strict)),
+        ("results_check", cmd_results_check, argparse.Namespace(vault=a.vault, project=a.project, files=a.files)),
+        ("claim_check", cmd_claim_check, argparse.Namespace(vault=a.vault, project=a.project, files=a.files, strict=a.strict)),
+        ("format_check", cmd_format_check, argparse.Namespace(vault=a.vault, project=a.project, files=a.files)),
+        ("lint", cmd_lint, argparse.Namespace(vault=a.vault, project=a.project, files=a.files)),
+        ("questions", cmd_questions, argparse.Namespace(vault=a.vault, project=a.project, files=a.files)),
+    ]
+    report = []
+    any_fail = False
+    for name, fn, ns in checks:
+        buf = io.StringIO()
+        rc = 0
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                fn(ns)
+        except SystemExit as ex:
+            rc = ex.code if isinstance(ex.code, int) else (1 if ex.code else 0)
+            if isinstance(ex.code, str) and ex.code:
+                buf.write(ex.code + "\n")
+        ok = (rc == 0)
+        any_fail = any_fail or (not ok)
+        lines = [ln.strip() for ln in buf.getvalue().splitlines() if ln.strip()]
+        report.append({"check": name, "ok": ok, "summary": lines[:5]})
+    if a.json:
+        print(json.dumps({"ok": not any_fail, "files": a.files, "checks": report}, ensure_ascii=False, indent=2))
+    else:
+        print("Paper Doctor — %s（%s）" % ("、".join(a.files), "全部通过" if not any_fail else "发现问题"))
+        for r in report:
+            print("  [%s] %s%s" % ("PASS" if r["ok"] else "FAIL", r["check"],
+                                   (" — " + r["summary"][0][:90]) if r["summary"] else ""))
+    sys.exit(1 if any_fail else 0)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -3553,6 +3736,10 @@ def main(argv=None):
     p = top.add_parser("sync"); p.add_argument("docx"); p.add_argument("md"); p.set_defaults(f=cmd_sync)
     p = top.add_parser("questions"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_questions)
     p = top.add_parser("report"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_report)
+    p = top.add_parser("envelope"); p.add_argument("file"); p.add_argument("--section"); p.add_argument("--max-chars", type=int, default=6000); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_envelope)
+    tr = top.add_parser("triad").add_subparsers(dest="cmd", required=True)
+    p = tr.add_parser("check"); p.add_argument("--clean", required=True); p.add_argument("--tracked", required=True); p.add_argument("--response", required=True); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_triad_check)
+    p = top.add_parser("doctor"); p.add_argument("files", nargs="+"); p.add_argument("--strict", action="store_true"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_doctor)
     a = ap.parse_args(argv)
     a.f(a)
 

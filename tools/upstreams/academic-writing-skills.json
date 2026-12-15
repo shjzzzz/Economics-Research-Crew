@@ -1,0 +1,89 @@
+{
+  "_comment": "Upstream design-pattern tracker for WenyuChiou/academic-writing-skills (MIT). Design-pattern-only native rewrites in ERC's paper_tools.py and existing skills; no upstream skills, prompts, or code copied.",
+  "name": "academic-writing-skills",
+  "label": "Academic Writing Skills (WenyuChiou)",
+  "repo": "WenyuChiou/academic-writing-skills",
+  "url": "https://github.com/WenyuChiou/academic-writing-skills",
+  "license": "MIT",
+  "policy": "design-pattern-only; no code or prompt copying; duplicate writing/review skills, multi-locale copies and host shims are excluded",
+  "last_audited_tag": "v2.1.0",
+  "last_audited_sha": "dda89236",
+  "last_audited_date": "2026-12-15",
+  "last_audit_note": "First audit at dda89236 (v2.1.0): adopted context-envelope (paper_tools envelope), revision-triad check (paper_tools triad check), polish polarity conservation, and unified manuscript doctor (paper_tools doctor). See reviews/academic-writing-skills-2026-12-15.md.",
+  "adopted_patterns": [
+    {
+      "id": "scoped-context-envelope",
+      "adopted": "2026-12-15",
+      "note": "Native paper_tools.py envelope <manuscript> [--section S] extracts a compact spine (headings, {{res}}/[@key] anchors, section neighbors) so scoped edits keep whole-paper invariants.",
+      "tests": [
+        "paper_tools envelope builds a compact manuscript spine with section neighbors and anchors"
+      ]
+    },
+    {
+      "id": "revision-triad-audit",
+      "adopted": "2026-12-15",
+      "note": "Native paper_tools.py triad check compares Clean revision, Track-Changes .docx (accepted text via stdlib zipfile+xml), and Response letter R#C# coverage.",
+      "tests": [
+        "paper_tools triad check verifies Clean vs Tracked .docx accepted text and Response R#C# coverage"
+      ]
+    },
+    {
+      "id": "polish-polarity-conservation",
+      "adopted": "2026-12-15",
+      "note": "Enhanced paper_tools.py polish check to flag flipped polarity (e.g., 下降5% -> 上升5%) while allowing negative-sign <-> negative-verb equivalence.",
+      "tests": [
+        "paper_tools polish check flags flipped polarity verb on the same number"
+      ]
+    },
+    {
+      "id": "unified-manuscript-doctor",
+      "adopted": "2026-12-15",
+      "note": "Native paper_tools.py doctor <manuscript> aggregates cite/results/claim/format/lint/questions in one deterministic call.",
+      "tests": [
+        "paper_tools doctor aggregates manuscript checks in a single command"
+      ]
+    }
+  ],
+  "candidate_patterns": [
+    {
+      "id": "docx-fail-closed-writeback",
+      "idea": "SHA-256 lock + frozen-block hash verification + OOXML math/comment/footnote preservation guard before direct .docx write-back",
+      "erc_files": [
+        "payload-extras/skills/cn-econ-docx-typeset/scripts/tracked_edit_docx.py"
+      ],
+      "status": "candidate (ADAPT P2, review 2026-12-15)"
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "duplicate_writing_review_skills",
+      "keywords": [
+        "academic-writing-skills-zh-cn",
+        "academic-writing-skills-zh-tw",
+        "paper-review-zh-cn",
+        "banned_words",
+        "install_flat_host_shims"
+      ],
+      "reason": "Overlaps ERC's native 18 skills (paper-outline/draft/refine/polish, academic-review, Meta/ai-tells.json) and build_platform.py; importing causes routing conflicts and Level-1/Level-2 token bloat"
+    }
+  ],
+  "capability_map": [
+    {
+      "id": "manuscript_refinement",
+      "label": "Scoped revision, revision triad and manuscript diagnostics",
+      "keywords": [
+        "envelope",
+        "triad",
+        "rebuttal",
+        "manuscript_check",
+        "polarity",
+        "verify_delegate_numbers"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/skills/paper-refine/SKILL.md",
+        "payload/.claude/skills/paper-draft/SKILL.md"
+      ]
+    }
+  ]
+}

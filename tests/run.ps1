@@ -1949,6 +1949,34 @@ $olBad21 = Join-Path $v21 "01-Research-Projects\demo21\paper\outline.md"
 [IO.File]::WriteAllText($olBad21, "# Outline`n待确认 ⟦问：样本截止年份？⟧`n", $enc)
 $olOut1 = ((@{tool_name="Write"; tool_input=@{file_path=$olBad21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1) -join "`n"; $olRc1 = $LASTEXITCODE
 Ok ($apRc1 -eq 2 -and $apOut1 -match "规格编号" -and $apOut1 -match "证伪标准" -and $apRc2 -eq 0 -and $olRc1 -eq 2 -and $olOut1 -match "未决问题") "validate_paper Reflection hook catches missing spec/falsification in analysis-plan and open questions in outline"
+# 8. academic-writing-skills (WenyuChiou) native patterns: envelope, triad check, polish polarity, paper_tools doctor & deviation-boundary
+$pt21 = Join-Path $v21 ".claude\scripts\paper_tools.py"
+$ms21 = Join-Path $v21 "01-Research-Projects\demo21\paper\draft.md"
+[IO.File]::WriteAllText($ms21, "# 引言`n开篇背景。`n`n## 基准结果`n<!-- claim: C1 -->`n政策使企业税负下降 5% [@smith2020]，主系数为 {{res:t2.b}}。`n`n## 结论`n收尾总结。`n", $enc)
+$env21 = ((& $py -X utf8 $pt21 --vault $v21 envelope $ms21 --section "基准结果" --json) -join "`n") | ConvertFrom-Json
+Ok ($LASTEXITCODE -eq 0 -and $env21.headings.Count -eq 3 -and $env21.scoped.title -eq "基准结果" -and $env21.scoped.prev_tail -match "开篇背景" -and ($env21.citations -contains "smith2020") -and ($env21.results -contains "t2.b")) "paper_tools envelope builds a compact manuscript spine with section neighbors and anchors"
+$clean21 = Join-Path $v21 "01-Research-Projects\demo21\paper\clean.md"
+$trDocx21 = Join-Path $v21 "01-Research-Projects\demo21\paper\tracked.docx"
+$resp21 = Join-Path $v21 "01-Research-Projects\demo21\paper\response.md"
+[IO.File]::WriteAllText($clean21, "Policy reduced tax burden by 5 percent.", $enc)
+[IO.File]::WriteAllText($resp21, "## R1-C1`nWe added the requested robustness table in Section 4.2 and updated Table 3.`n", $enc)
+$mkTr21 = Join-Path $v21 "mk_triad.py"
+[IO.File]::WriteAllText($mkTr21, "import zipfile, sys`nxml = '<w:document xmlns:w=""http://schemas.openxmlformats.org/wordprocessingml/2006/main""><w:body><w:p><w:r><w:t>Policy </w:t></w:r><w:del><w:r><w:delText>increased</w:delText></w:r></w:del><w:ins><w:r><w:t>reduced</w:t></w:r></w:ins><w:r><w:t> tax burden by 5 percent.</w:t></w:r></w:p></w:body></w:document>'`nwith zipfile.ZipFile(sys.argv[1], 'w') as z: z.writestr('word/document.xml', xml)`n", $enc)
+& $py $mkTr21 $trDocx21
+$triOk21 = ((& $py -X utf8 $pt21 --vault $v21 triad check --clean $clean21 --tracked $trDocx21 --response $resp21 --json) -join "`n") | ConvertFrom-Json
+$triRc21 = $LASTEXITCODE
+Ok ($triRc21 -eq 0 -and $triOk21.ok -eq $true -and $triOk21.clean_vs_tracked_ratio -eq 1 -and ($triOk21.labels -contains "R1-C1")) "paper_tools triad check verifies Clean vs Tracked .docx accepted text and Response R#C# coverage"
+$polA21 = Join-Path $v21 "pol_a.md"; $polB21 = Join-Path $v21 "pol_b.md"
+[IO.File]::WriteAllText($polA21, "改革后企业有效税率下降5%。`n", $enc)
+[IO.File]::WriteAllText($polB21, "改革后企业有效税率上升5%。`n", $enc)
+$polOut21 = ((& $py -X utf8 $pt21 --vault $v21 polish check --before $polA21 --after $polB21 2>&1) -join "`n"); $polRc21 = $LASTEXITCODE
+Ok ($polRc21 -eq 1 -and $polOut21 -match "方向极性翻转") "paper_tools polish check flags flipped polarity verb on the same number"
+$pdoc21 = ((& $py -X utf8 $pt21 --vault $v21 doctor $ms21 --json) -join "`n") | ConvertFrom-Json
+$pdocNames21 = @($pdoc21.checks | ForEach-Object { $_.check })
+Ok ($pdoc21.checks.Count -eq 6 -and ($pdocNames21 -contains "cite_check") -and ($pdocNames21 -contains "results_check") -and ($pdocNames21 -contains "questions")) "paper_tools doctor aggregates manuscript checks in a single command"
+$ecoTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\econometric-analysis\SKILL.md"), $enc)
+$refTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-refine\SKILL.md"), $enc)
+Ok ($ecoTxt21 -match "严禁在论文正文" -and $refTxt21 -match "禁止在论文正文") "plan deviation is logged internally in analysis-log.md only and forbidden in manuscript/tables/editor letters"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
