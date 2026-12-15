@@ -13,7 +13,8 @@ Commands (run from the vault root, or pass --vault):
   verify [--stage Sn]                check the stage's exit criteria (exit 1 when not met)
   gate --decision pass|revise|return|stop --note TEXT [--unchecked TEXT] [--to Sn] [--force] [--fatal-resolved]
                                      record the researcher's decision at a gate (only the researcher decides)
-  fail --agent A --reason R          record a failed dispatch; reports retry budget
+  fail --agent A --reason R [--category C]
+                                     record a failed dispatch; reports retry budget & same-error streak
   recover                            mark stale "running" dispatches abandoned
   enforce on|off                     toggle hook enforcement for this project
   log [-n N]                         tail the run ledger
@@ -426,6 +427,56 @@ def cmd_verify(a):
     print("阶段 %s 的退出条件已满足。" % sid)
 
 
+FAIL_CATEGORIES = ("context", "tool", "permission", "data", "spec", "other")
+
+
+def error_fingerprint(reason):
+    """Normalize a failure reason into a short fingerprint for same-error loop detection."""
+    s = re.sub(r"[A-Za-z]:[/\\][^\s'\"]+|/[^\s'\"]+", "<path>", (reason or "").strip().lower())
+    s = re.sub(r"\b\d+(?:\.\d+)?\b", "<n>", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:80]
+
+
+def same_error_streak(proj, sid, agent):
+    """Return (streak, fingerprint) for consecutive identical failures of (sid, agent)."""
+    lf = (proj.get("stages", {}).get(sid, {}).get("last_fail") or {}).get(agent) or {}
+    return int(lf.get("streak") or 0), str(lf.get("fp") or "")
+
+
+def _append_gate_receipt(vault, st, sid, stage_name, entry, problems):
+    """Append a concise 15-second-readable Markdown receipt to <project>/RECEIPTS.md on gate pass."""
+    proj_dir = os.path.join(vault, PROJECTS_DIR, st["project"])
+    if not os.path.isdir(proj_dir):
+        return
+    rpath = os.path.join(proj_dir, "RECEIPTS.md")
+    arts = st["stages"][sid].get("artifacts") or []
+    art_txt = "、".join("`%s`" % a for a in arts) if arts else "无"
+    if entry.get("forced"):
+        chk_txt = "FORCE 豁免（未满足：%s）" % ("；".join(str(p) for p in (problems or [])) or "无")
+    else:
+        chk_txt = "全部通过"
+    lines = [
+        "",
+        "## [%s] %s %s — PASS%s" % (entry["ts"], sid, stage_name, "（FORCE）" if entry.get("forced") else ""),
+        "- 决定理由：%s" % entry["note"],
+        "- 已登记产物：%s" % art_txt,
+        "- 机检结果：%s" % chk_txt,
+    ]
+    if entry.get("unchecked"):
+        lines.append("- 未覆盖盲区：%s" % entry["unchecked"])
+    block = "\n".join(lines) + "\n"
+    try:
+        if os.path.isfile(rpath):
+            prefix = ""
+        else:
+            prefix = "---\ntype: gate-receipts\nproject: %s\n---\n\n# 阶段通关回执（%s）\n" % (st["project"], st["project"])
+        with open(rpath, "ab") as fh:
+            fh.write((prefix + block).encode("utf-8"))
+    except OSError:
+        pass
+
+
 def cmd_gate(a):
     cfg = load_cfg()
     vault, path, st = project_ctx(a)
@@ -454,6 +505,7 @@ def cmd_gate(a):
             unmet = [str(p) for p in problems]
             entry["unmet"] = unmet
         rec["status"] = "passed"
+        _append_gate_receipt(vault, st, sid, cfg["stages"][idx]["name"], entry, problems)
         if idx + 1 < len(cfg["stages"]):
             nxt = cfg["stages"][idx + 1]["id"]
             st["stage"] = nxt
@@ -464,6 +516,7 @@ def cmd_gate(a):
             msg = "全部阶段通过，项目完成。"
     elif a.decision == "revise":
         rec["attempts"] = {}
+        rec["last_fail"] = {}
         rec["status"] = "in_progress"
         msg = "阶段 %s 退回修改（重试计数已清零）。" % sid
     elif a.decision == "return":
@@ -472,6 +525,7 @@ def cmd_gate(a):
         for s in cfg["stages"][stage_index(cfg, a.to):]:
             st["stages"][s["id"]]["status"] = "pending"
             st["stages"][s["id"]]["attempts"] = {}
+            st["stages"][s["id"]]["last_fail"] = {}
         st["stage"] = a.to
         st["stages"][a.to]["status"] = "in_progress"
         entry["to"] = a.to
@@ -493,12 +547,21 @@ def cmd_fail(a):
     rec = st["stages"][sid]
     rec["attempts"][a.agent] = rec["attempts"].get(a.agent, 0) + 1
     n, budget = rec["attempts"][a.agent], retry_budget(cfg)
+    fp = error_fingerprint(a.reason)
+    lf = rec.setdefault("last_fail", {})
+    prev = lf.get(a.agent) or {}
+    streak = (int(prev.get("streak") or 0) + 1) if (fp and prev.get("fp") == fp) else 1
+    lf[a.agent] = {"fp": fp, "streak": streak, "category": a.category}
     save(vault, path, st)
-    ledger_append(vault, "fail", project=st["project"], stage=sid, agent=a.agent, reason=a.reason, attempts=n)
-    if n < budget:
-        print("已记录失败（%s 第 %d 次）。还可重试 %d 次；请先说明原因再重试。" % (a.agent, n, budget - n))
-    else:
+    ledger_append(vault, "fail", project=st["project"], stage=sid, agent=a.agent, reason=a.reason,
+                  attempts=n, category=a.category, fingerprint=fp or None, streak=streak)
+    if n >= budget:
         print("%s 已失败 %d 次，达到上限。停下，向研究者报告原因；研究者决定 revise 后计数才清零。" % (a.agent, n))
+    elif streak >= 2:
+        print("已记录失败（%s 第 %d 次）；同一错误已连续出现 %d 次（%s），触发同错熔断：请先修正输入或环境再重试。"
+              % (a.agent, n, streak, fp[:40]))
+    else:
+        print("已记录失败（%s 第 %d 次）。还可重试 %d 次；请先说明原因再重试。" % (a.agent, n, budget - n))
 
 
 def cmd_recover(a):
@@ -1145,7 +1208,11 @@ def main(argv=None):
     p.add_argument("--force", action="store_true")
     p.add_argument("--fatal-resolved", action="store_true")
     p.set_defaults(f=cmd_gate)
-    p = sub.add_parser("fail"); p.add_argument("--agent", required=True); p.add_argument("--reason", required=True); p.set_defaults(f=cmd_fail)
+    p = sub.add_parser("fail")
+    p.add_argument("--agent", required=True)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--category", choices=FAIL_CATEGORIES, default=None, help="失败根因分类（供 evolve.py 定向升级底座）")
+    p.set_defaults(f=cmd_fail)
     p = sub.add_parser("recover"); p.set_defaults(f=cmd_recover)
     p = sub.add_parser("enforce"); p.add_argument("mode", choices=["on", "off"]); p.set_defaults(f=cmd_enforce)
     p = sub.add_parser("log"); p.add_argument("-n", type=int, default=20); p.set_defaults(f=cmd_log)

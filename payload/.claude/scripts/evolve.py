@@ -28,6 +28,13 @@ TRIGGERS = os.path.join(os.path.dirname(HERE), "routing-triggers.json")
 MEMORY_FILES = ("Meta/memory/lessons.md", "Meta/memory/rules.md", "Meta/constraints.md")
 LONG_REPORT_CHARS = 20000
 LONG_RUN_MS = 15 * 60 * 1000
+FAIL_CATEGORY_HINTS = {
+    "context": "根因偏向上下文缺失（context）：补齐该 Agent/Skill 的前置读取或 `.claude/rules/` 路径规则",
+    "tool": "根因偏向工具/脚本缺陷（tool）：在对应 CLI 脚本修复根因并补充离线回归夹具",
+    "permission": "根因偏向权限/路径边界（permission）：核对 `protect_raw` / `orchestrator_guard` 规则或交接单写入范围",
+    "data": "根因偏向数据/样本问题（data）：在 S5 前置检查或 `Meta/domains/microdata.md` 固化数据审计项",
+    "spec": "根因偏向设定/分析计划不清（spec）：细化 `Templates/analysis-plan.md` 与交接契约",
+}
 
 
 def skill_file(name):
@@ -114,9 +121,14 @@ def collect(vault, since, min_n):
     for ag, es in sorted(fails.items()):
         if check(len(es), "%s 失败" % ag):
             reasons = collections.Counter(str(e.get("reason", "")).strip()[:40] for e in es).most_common(3)
-            add(agent_file(ag), "派发失败 %d 次" % len(es), len(es),
-                "把反复出现的失败原因写进该 Agent 的硬规则或交接契约的输入要求",
-                ["%s ×%d" % r for r in reasons])
+            cats = collections.Counter(e.get("category") for e in es if e.get("category") in FAIL_CATEGORY_HINTS)
+            top_cat = cats.most_common(1)[0][0] if cats else None
+            suggestion = (FAIL_CATEGORY_HINTS[top_cat] if top_cat else
+                          "把反复出现的失败原因写进该 Agent 的硬规则或交接契约的输入要求")
+            ev = ["%s ×%d" % r for r in reasons]
+            if cats:
+                ev.append("分类：" + "，".join("%s ×%d" % c for c in cats.most_common(3)))
+            add(agent_file(ag), "派发失败 %d 次" % len(es), len(es), suggestion, ev)
     # B. agent run size
     stops = collections.defaultdict(list)
     for e in by["stop"]:

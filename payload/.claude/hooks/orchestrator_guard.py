@@ -122,6 +122,10 @@ def main():
         n = proj["stages"][sid]["attempts"].get(agent, 0)
         if n >= budget:
             ask("%s 在阶段 %s 已失败 %d 次，达到重试上限。放行则再派一次；gate revise 会清零。" % (agent, sid, n))
+        streak, fp = orc.same_error_streak(proj, sid, agent)
+        if streak >= 2:
+            ask("%s 在阶段 %s 已连续 %d 次因相同错误失败（%s），触发同错熔断。请先修正输入/环境再放行；gate revise 会清零。"
+                % (agent, sid, streak, fp[:40]))
         max_disp = cfg.get("max_stage_dispatches", 8)
         disp_n = orc.stage_dispatch_count(vault, proj["project"], sid)
         if disp_n >= max_disp:

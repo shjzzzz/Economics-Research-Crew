@@ -2001,6 +2001,27 @@ $phHookOut = ((@{tool_name="Write"; tool_input=@{file_path=$phFile21}; cwd=$v21}
 $phScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $phFile21 2>&1) -join "`n")
 $rvAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)
 Ok ($phHookRc -eq 2 -and $phHookOut -match "禁止在稿件/脚注中出现" -and $phScan21 -match "事后与预先登记披露" -and $rvAg21 -match "不自行增设.*事后设定") "validate_paper hook, polish scan and academic-reviewer mechanically block post-hoc/pre-registration leaks"
+# 10. Harness hardening: same-error loop breaker, failure taxonomy -> evolve routing, gate RECEIPTS.md, path-scoped .claude/rules/
+$grd21 = Join-Path $v21 ".claude\hooks\orchestrator_guard.py"
+$evo21 = Join-Path $v21 ".claude\scripts\evolve.py"
+$null = & $py -X utf8 $orc21 --vault $v21 fail --agent theory-agent --reason "missing C:/tmp/a1.csv row 12" --category tool 2>&1
+$sfOut21 = ((& $py -X utf8 $orc21 --vault $v21 fail --agent theory-agent --reason "missing C:/tmp/b9.csv row 45" --category tool 2>&1) -join "`n")
+$lbAskRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="theory-agent"; prompt="derive model; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+$lbAskObj21 = if ($lbAskRaw21) { $lbAskRaw21 | ConvertFrom-Json } else { $null }
+& $py -X utf8 $orc21 --vault $v21 gate --decision revise --note "修正数据路径" *> $null
+$lbClr21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="theory-agent"; prompt="derive model; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+Ok ($sfOut21 -match "2" -and $null -ne $lbAskObj21 -and $lbAskObj21.hookSpecificOutput.permissionDecision -eq "ask" -and $lbAskObj21.hookSpecificOutput.permissionDecisionReason -match "同错熔断" -and $lbClr21 -notmatch '"ask"') "same-error loop breaker halts after 2 identical normalized failures before retry budget and resets on revise"
+1..3 | ForEach-Object { & $py -X utf8 $orc21 --vault $v21 fail --agent policy-analysis-agent --reason "hook denied write $_" --category permission *> $null }
+$evoRep21 = ((& $py -X utf8 $evo21 --vault $v21 report --json) -join "`n") | ConvertFrom-Json
+$evoPol21 = @($evoRep21.findings | Where-Object { $_.target -match "policy-analysis-agent" })
+Ok ($evoPol21.Count -ge 1 -and $evoPol21[0].suggestion -match "permission" -and $evoPol21[0].suggestion -match "protect_raw") "evolve.py routes categorized agent failures to concrete substrate upgrade hints"
+& $py -X utf8 $orc21 --vault $v21 gate --decision pass --note "问题与边界明确" --force *> $null
+$rcpt21 = Join-Path $v21 "01-Research-Projects\demo21\RECEIPTS.md"
+$rcptTxt21 = if (Test-Path $rcpt21) { [IO.File]::ReadAllText($rcpt21, $enc) } else { "" }
+Ok ((Test-Path $rcpt21) -and $rcptTxt21 -match "PASS" -and $rcptTxt21 -match "问题与边界明确" -and $rcptTxt21 -match "机检结果") "orchestrator gate pass appends a readable 15-second receipt to project RECEIPTS.md"
+$rPaper21 = Join-Path $v21 ".claude\rules\paper-writing.md"
+$rCode21 = Join-Path $v21 ".claude\rules\code-and-data.md"
+Ok ((Test-Path $rPaper21) -and (Test-Path $rCode21) -and ([IO.File]::ReadAllText($rPaper21, $enc)) -match "(?m)^paths:" -and ([IO.File]::ReadAllText($rCode21, $enc)) -match "(?m)^paths:") "installer deploys path-scoped .claude/rules/ with paths frontmatter"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
