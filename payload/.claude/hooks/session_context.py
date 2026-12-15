@@ -99,7 +99,12 @@ def main():
         if os.path.isfile(purpose):
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
-                    lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编）。")
+                    lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
+        if (data.get("source") or "startup") != "resume":
+            lp = orc.latest_session_pending(vault)
+            if lp:
+                d_str, pend = lp
+                lines.append("[ERC 上次会话待办 %s] %s（详见 Meta/log.md）" % (d_str, pend[:160]))
         # resume 时旧对话里已有上次注入的记忆块，不再重复；startup/clear/compact 照常注入
         mem = memory_block(vault) if (data.get("source") or "startup") != "resume" else ""
         if mem:

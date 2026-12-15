@@ -18,6 +18,8 @@ task_type: open-ended
 - **恢复**：`ORC status`、`ORC next`（卡壳或长会话续跑先跑 `ORC doctor` 一键诊断残留派发/缺口/红线），读 `CHECKPOINT.md`（如有）、`PROJECT.md`、`Meta/decisions.md`、`Meta/constraints.md` 与近期 `Meta/log.md`，从断点继续。
 - **已有稿件或结果**：直接从对应阶段开始，不补走前面的流程。
 - **长会话压缩/交接前**：运行 `ORC checkpoint --write` 落盘快照（`PreCompact` hook 也会自动执行），避免上下文压缩丢失阶段状态。
+- **会话收尾**：结束一轮实质工作时运行 `ORC wrapup --did "…" --decided "…" --pending "…"` 追加 `session` 日志到 `Meta/log.md`，下次启动 Claude Code 会自动带出上次待办。
+- **核心 Skill 之外的重复任务**：若遇到无既定 Skill 覆盖的重复性工作，先问清口径再按 `Templates/procedure.md` 沉淀为项目级 SOP（写明开工必读 `[[链接]]` 与先问清单），首次实测后修正模糊步骤。
 
 默认顺序是实证先行：活大纲 → 数据与描述 → 实证 → 理论与假说 → 文献脉络 → 主体（稳健性、至少两条机制）→ 结论 → 最后写引言和摘要。写前简短复述目标；用 `kb_search.py` 引用库内卡片；改稿自动备份。
 

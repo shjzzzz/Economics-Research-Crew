@@ -1977,6 +1977,24 @@ Ok ($pdoc21.checks.Count -eq 6 -and ($pdocNames21 -contains "cite_check") -and (
 $ecoTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\econometric-analysis\SKILL.md"), $enc)
 $refTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-refine\SKILL.md"), $enc)
 Ok ($ecoTxt21 -match "严禁在论文正文" -and $refTxt21 -match "禁止在论文正文") "plan deviation is logged internally in analysis-log.md only and forbidden in manuscript/tables/editor letters"
+# 9. Second-Brain patterns: orchestrator wrapup + SessionStart pending carry-over + secret guard + procedure template
+$wu21 = ((& $py -X utf8 $orc21 --vault $v21 wrapup --did "完成基准回归" --decided "固定县级聚类" --pending "补做异质性分组检验" --json) -join "`n") | ConvertFrom-Json
+$logTxt21 = [IO.File]::ReadAllText((Join-Path $v21 "Meta\log.md"), $enc)
+$scNext21 = ((@{cwd=$v21; source="startup"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
+Ok ($wu21.pending -eq "补做异质性分组检验" -and $logTxt21 -match "## \[\d{4}-\d{2}-\d{2}\] session \|" -and $scNext21 -match "上次会话待办" -and $scNext21 -match "补做异质性分组检验") "orchestrator wrapup appends session entry to Meta/log.md and SessionStart surfaces pending item"
+$vf21 = Join-Path $v21 ".claude\hooks\validate_frontmatter.py"
+$secNote21 = Join-Path $v21 "08-Research-Notes\leak_test.md"
+[IO.File]::WriteAllText($secNote21, "---`ntype: query`n---`nAPI key: sk-1234567890abcdefghijklmnop`n", $enc)
+$secOut21 = ((@{tool_name="Write"; tool_input=@{file_path=$secNote21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vf21 2>&1) -join "`n"; $secRc21 = $LASTEXITCODE
+Ok ($secRc21 -eq 2 -and $secOut21 -match "Never store secrets") "validate_frontmatter warns when a markdown note contains a plaintext API key"
+$procTpl21 = Join-Path $v21 "Templates\procedure.md"
+Ok ((Test-Path $procTpl21) -and ([IO.File]::ReadAllText($procTpl21, $enc)) -match "开工必读" -and ([IO.File]::ReadAllText($procTpl21, $enc)) -match "动手前先问研究者") "installer ships Templates/procedure.md with pre-read links and ask-first checklist"
+$defFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\defensive.md"
+[IO.File]::WriteAllText($defFile21, "本文的局限在于样本仅覆盖制造业。诚然，本文未能检验长期效应。`n", $enc)
+$defScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
+$pwAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\paper-writer-agent.md"), $enc)
+$er21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\ECONOMICS-RESEARCH.md"), $enc)
+Ok ($defScan21 -match "防御性辩护写作" -and $pwAg21 -match "正面推进" -and $pwAg21 -match "禁止" -and $er21 -match "禁止防御与辩护逻辑") "positive forward-moving writing constraint enforced in paper-writer-agent, ECONOMICS-RESEARCH and polish scan"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -1042,6 +1042,73 @@ def _append_dead_end(vault, project, stage, failed, reason, reopen):
     return True
 
 
+def latest_session_pending(vault):
+    """Return (date_str, pending_text) from the newest `## [YYYY-MM-DD] session |` entry in Meta/log.md."""
+    p = os.path.join(vault, "Meta", "log.md")
+    if not os.path.isfile(p):
+        return None
+    try:
+        with open(p, encoding="utf-8-sig", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    hdr_re = re.compile(r"^##\s+\[(\d{4}-\d{2}-\d{2})\]\s+session\s*\|")
+    last_date, last_pending = None, ""
+    in_session = False
+    for line in lines:
+        m = hdr_re.match(line.strip())
+        if m:
+            in_session = True
+            last_date = m.group(1)
+            last_pending = ""
+            continue
+        if line.startswith("## "):
+            in_session = False
+            continue
+        if in_session:
+            s = line.strip()
+            for prefix in ("- 仍待办：", "- 仍待办:", "- pending:", "- Pending:"):
+                if s.startswith(prefix):
+                    last_pending = s[len(prefix):].strip()
+                    break
+    if not last_date or not last_pending or last_pending.lower() in ("无", "none", "n/a", "-", "—"):
+        return None
+    return last_date, last_pending
+
+
+def cmd_wrapup(a):
+    """Append a concise session wrap-up entry (did / decided / pending) to Meta/log.md and ledger."""
+    vault = find_vault(a.vault) or os.getcwd()
+    ap = active_project(vault)
+    proj = a.project or (ap[1].get("project", "") if ap else "") or "vault"
+    day = now()[:10]
+    did = (a.did or "").strip()
+    decided = (a.decided or "").strip() or "无"
+    pending = (a.pending or "").strip() or "无"
+    log_path = os.path.join(vault, "Meta", "log.md")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    entry = "\n## [%s] session | %s\n- 做了什么：%s\n- 决定了什么：%s\n- 仍待办：%s\n" % (
+        day, proj, did, decided, pending
+    )
+    if os.path.isfile(log_path):
+        with open(log_path, encoding="utf-8-sig", errors="replace") as fh:
+            body = fh.read()
+        prefix = "" if (not body or body.endswith("\n")) else "\n"
+    else:
+        prefix = "---\ntype: log\n---\n\n# Log（知识库整理与研究日志）\n"
+    with open(log_path, "ab") as fh:
+        fh.write((prefix + entry).encode("utf-8"))
+    ledger_append(vault, "session_wrapup", project=proj,
+                  stage=(ap[1].get("stage", "") if ap else ""),
+                  did=did[:160], decided=decided[:160], pending=pending[:160])
+    out = {"date": day, "project": proj, "log": "Meta/log.md",
+           "did": did, "decided": decided, "pending": pending}
+    if a.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        print("已写入会话收尾日志（%s | %s）-> Meta/log.md（仍待办：%s）" % (day, proj, pending))
+
+
 def cmd_replan(a):
     vault, path, st = project_ctx(a)
     sid = a.stage or st["stage"]
@@ -1106,6 +1173,12 @@ def main(argv=None):
     p.add_argument("--stage", help="阶段（默认当前阶段）")
     p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_replan)
+    p = sub.add_parser("wrapup")
+    p.add_argument("--did", required=True, help="本次会话完成了什么")
+    p.add_argument("--decided", default="", help="本次会话做出了什么决定")
+    p.add_argument("--pending", default="", help="仍待办/下次会话接续项")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_wrapup)
     a = ap.parse_args(argv)
     a.f(a)
 
