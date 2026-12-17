@@ -2022,6 +2022,24 @@ Ok ((Test-Path $rcpt21) -and $rcptTxt21 -match "PASS" -and $rcptTxt21 -match "é—
 $rPaper21 = Join-Path $v21 ".claude\rules\paper-writing.md"
 $rCode21 = Join-Path $v21 ".claude\rules\code-and-data.md"
 Ok ((Test-Path $rPaper21) -and (Test-Path $rCode21) -and ([IO.File]::ReadAllText($rPaper21, $enc)) -match "(?m)^paths:" -and ([IO.File]::ReadAllText($rCode21, $enc)) -match "(?m)^paths:") "installer deploys path-scoped .claude/rules/ with paths frontmatter"
+# 11. RAG-Anything complementarity: multimodal sidecar inspect + modality-aware kb_search
+$wl21 = Join-Path $v21 ".claude\scripts\wiki_lint.py"
+$kb21 = Join-Path $v21 ".claude\scripts\kb_search.py"
+$pdf21 = Join-Path $v21 "03-Literature\_sources\chetty2009.pdf"
+$scDir21 = Join-Path $v21 "03-Literature\_sources\_parsed\chetty2009"
+New-Item -ItemType Directory -Path $scDir21 -Force | Out-Null
+[IO.File]::WriteAllText($pdf21, "%PDF-1.4 stub`n", $enc)
+$scJson21 = '[{"type":"text","page_idx":0,"text":"Tax salience lowers demand response."},{"type":"table","page_idx":1,"table_caption":["Table 2 Baseline"],"table_body":"<table><tr><th>Var</th><th>Coef</th></tr><tr><td>Salience</td><td>-0.08</td></tr></table>"},{"type":"equation","page_idx":1,"text":"Y_{it} = \\beta D_{it} + \\epsilon_{it}"},{"type":"image","page_idx":1,"img_caption":["Figure 1 Event Study"],"img_path":"images/fig1.png"}]'
+[IO.File]::WriteAllText((Join-Path $scDir21 "chetty2009_content_list.json"), $scJson21, $enc)
+$ins21 = ((& $py -X utf8 $wl21 inspect $pdf21 --extract --json) -join "`n") | ConvertFrom-Json
+Ok ($LASTEXITCODE -eq 0 -and $ins21.status -eq "ok" -and $ins21.encoding -eq "multimodal-json" -and $ins21.modalities.table -eq 1 -and $ins21.modalities.equation -eq 1 -and $ins21.modalities.image -eq 1 -and $ins21.text -match "\| Salience \| -0.08 \|" -and $ins21.text -match "path: images/fig1.png") "wiki_lint inspect parses MinerU/RAG-Anything multimodal content_list.json sidecar with stdlib only"
+$litTbl21 = Join-Path $v21 "03-Literature\chetty_tbl.md"
+$litTxt21 = Join-Path $v21 "03-Literature\chetty_txt.md"
+[IO.File]::WriteAllText($litTbl21, "---`ntype: literature`ncite_key: chetty2009tbl`ntitle: Salience Table`n---`n## Main Results`nSalience effect:`n| Spec | Coef |`n| --- | --- |`n| DID | -0.08 |`n`n`$`$Y_{it} = \beta D_{it}`$`$`n", $enc)
+[IO.File]::WriteAllText($litTxt21, "---`ntype: literature`ncite_key: chetty2009txt`ntitle: Salience Prose`n---`n## Discussion`nSalience prose discussion without tables or equations.`n", $enc)
+$kbTbl21 = ((& $py -X utf8 $kb21 search "salience" --vault $v21 --modality table) -join "`n") | ConvertFrom-Json
+$kbEq21 = ((& $py -X utf8 $kb21 search "salience" --vault $v21 --modality equation) -join "`n") | ConvertFrom-Json
+Ok ($kbTbl21.total -eq 1 -and $kbTbl21.hits[0].cite_key -eq "chetty2009tbl" -and ($kbTbl21.hits[0].modalities -contains "table") -and ($kbTbl21.hits[0].modalities -contains "equation") -and $kbEq21.total -eq 1 -and $kbEq21.hits[0].cite_key -eq "chetty2009tbl") "kb_search indexes chunk modalities and filters accurately by --modality table/equation"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

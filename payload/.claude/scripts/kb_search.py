@@ -59,7 +59,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wiki_lint as wl  # parse_frontmatter, WIKILINK, CODE_FENCE, INLINE_CODE, SCOPE, project helpers
 
-VERSION = 5  # bump when schema or tokenizer changes (stored in PRAGMA user_version)
+VERSION = 6  # bump when schema or tokenizer changes (stored in PRAGMA user_version)
 DB = ".erc-index/kb.sqlite"
 WIKI_DIRS = set(wl.SCOPE) | {"MOC"}
 SKIP_DIRS, TOP_SKIP = {"node_modules", "_vendor", "Templates"}, {"06-Data", "07-Code"}
@@ -87,7 +87,8 @@ STOP = {"the", "an", "of", "in", "on", "and", "or", "to", "for", "is", "are", "w
 SCHEMA = """
 CREATE TABLE docs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, stamp TEXT, tier TEXT, type TEXT, cite_key TEXT,
                   title TEXT, year INTEGER, verification TEXT, stem TEXT, kw TEXT, superseded TEXT);
-CREATE TABLE chunks(id INTEGER PRIMARY KEY, doc_id INTEGER, heading TEXT, l1 INTEGER, l2 INTEGER, text TEXT);
+CREATE TABLE chunks(id INTEGER PRIMARY KEY, doc_id INTEGER, heading TEXT, l1 INTEGER, l2 INTEGER, text TEXT,
+                    modalities TEXT DEFAULT '');
 CREATE TABLE links(doc_id INTEGER, target TEXT);
 CREATE TABLE supersedes(doc_id INTEGER, target TEXT);
 CREATE INDEX ix_chunks ON chunks(doc_id);
@@ -96,7 +97,23 @@ CREATE INDEX ix_stem ON docs(stem);
 CREATE VIRTUAL TABLE fts USING fts5(title, keywords, body, tokenize='unicode61 remove_diacritics 2');
 """
 COLS = ("d.path, d.tier, d.type, d.cite_key, d.title, d.year, d.verification, d.kw, d.stem, d.superseded, "
-        "c.heading, c.l1, c.l2, c.text")
+        "c.heading, c.l1, c.l2, c.text, c.modalities")
+MODALITIES = ("table", "equation", "figure")
+MOD_TABLE_RE = re.compile(r"(?m)^\|?[\s:]*-{3,}[\s:]*\|")
+MOD_EQ_RE = re.compile(r"\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\begin\{(?:equation|align|gather|multline)")
+MOD_FIG_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)|!\[\[[^\]]+\.(?:png|jpe?g|svg|webp|pdf)\]\]", re.I)
+
+
+def detect_modalities(text):
+    """Return sorted comma-separated multimodal tags present in a markdown chunk (stdlib only)."""
+    found = []
+    if MOD_TABLE_RE.search(text):
+        found.append("table")
+    if MOD_EQ_RE.search(text):
+        found.append("equation")
+    if MOD_FIG_RE.search(text):
+        found.append("figure")
+    return ",".join(found)
 STALE_STATUS = {"superseded", "retracted", "deprecated"}
 JOIN = " JOIN chunks c ON c.id = fts.rowid JOIN docs d ON d.id = c.doc_id"
 
@@ -231,8 +248,8 @@ def add_doc(con, rel, tier, stamp, text):
                     [(doc_id, t) for t in sorted({page_name(x).lower() for x in as_list(fm.get("supersedes"))} - {""})])
     fm_text = "\n".join(str(fm[k]) for k in BODY_FIELDS if fm.get(k))
     for heading, l1, l2, body in ([("(frontmatter)", 1, max(start, 1), fm_text)] if fm_text else []) + make_chunks(lines, start):
-        cid = con.execute("INSERT INTO chunks(doc_id, heading, l1, l2, text) VALUES(?,?,?,?,?)",
-                          (doc_id, heading, l1, l2, body)).lastrowid
+        cid = con.execute("INSERT INTO chunks(doc_id, heading, l1, l2, text, modalities) VALUES(?,?,?,?,?,?)",
+                          (doc_id, heading, l1, l2, body, detect_modalities(body))).lastrowid
         con.execute("INSERT INTO fts(rowid, title, keywords, body) VALUES(?,?,?,?)",
                     (cid, " ".join(tokenize(title + " " + heading)), keywords, " ".join(tokenize(body))))
     con.executemany("INSERT INTO links VALUES(?,?)",
@@ -336,6 +353,12 @@ def filters(a):
     if a.cite_key:
         where.append("d.cite_key = ?")
         args.append(a.cite_key)
+    mod = getattr(a, "modality", None)
+    if mod:
+        if mod not in MODALITIES:
+            raise SystemExit("bad --modality %r (use %s)" % (mod, "|".join(MODALITIES)))
+        where.append("instr(',' || COALESCE(c.modalities, '') || ',', ',' || ? || ',') > 0")
+        args.append(mod)
     return " AND ".join(where), args
 
 
@@ -355,6 +378,7 @@ def hit(r, groups, score=0.0, origin=None):
     return {"coverage": round(sum(any(term_in(t, hay) for t in g) for g in groups) / max(len(groups), 1), 2), **{"stem": r["stem"], "superseded": r["superseded"], "_text": r["text"], "cite_key": r["cite_key"], "title": r["title"], "path": r["path"], "heading_path": r["heading"],
             "line_start": r["l1"], "line_end": r["l2"], "score": round(score, 3), "tier": r["tier"],
             "type": r["type"], "year": r["year"], "verification": r["verification"],
+            "modalities": [m for m in (r["modalities"] or "").split(",") if m],
             "via": "link" if origin else "match", "via_path": origin, "snippet": snippet(r["text"], terms)}}
 
 
@@ -837,6 +861,7 @@ def main(argv=None):
             p.add_argument("--limit", type=int, default=10)
             p.add_argument("--mode", choices=("any", "all"), default="any")
             p.add_argument("--expand-links", dest="expand_links", type=int, default=0)
+            p.add_argument("--modality", choices=MODALITIES, default=None, help="filter chunks containing table/equation/figure")
         if name == "orient":
             p.add_argument("query", nargs="+")
             p.add_argument("--scope", default="wiki")

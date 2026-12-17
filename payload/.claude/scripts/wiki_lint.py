@@ -1160,8 +1160,98 @@ def _eml_text(path):
     return hdr + "\n\n" + content
 
 
+def _html_table_to_md(html_str):
+    """Best-effort stdlib conversion of an HTML <table> fragment to Markdown rows."""
+    rows = re.findall(r"<tr\b[^>]*>(.*?)</tr>", html_str, flags=re.I | re.S)
+    if not rows:
+        hp = _HtmlText()
+        hp.feed(html_str)
+        return hp.text()
+    out = []
+    for i, r in enumerate(rows):
+        cells = re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", r, flags=re.I | re.S)
+        clean = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip().replace("|", "\\|") for c in cells]
+        if not clean:
+            continue
+        out.append("| " + " | ".join(clean) + " |")
+        if i == 0:
+            out.append("| " + " | ".join("---" for _ in clean) + " |")
+    return "\n".join(out)
+
+
+def _find_multimodal_sidecar(p):
+    """Discover optional pre-parsed MinerU/Docling sidecars next to a source file (zero mandatory deps)."""
+    stem, parent = p.stem, p.parent
+    candidates = [
+        ("json", parent / "_parsed" / stem / (stem + "_content_list.json")),
+        ("json", parent / "_parsed" / stem / "content_list.json"),
+        ("json", parent / (stem + "_content_list.json")),
+        ("md", parent / "_parsed" / stem / (stem + ".md")),
+        ("md", parent / (stem + ".parsed.md")),
+    ]
+    for kind, cand in candidates:
+        if cand.is_file() and cand.resolve() != p.resolve():
+            return kind, cand
+    return None, None
+
+
+def _load_multimodal_sidecar(kind, sidecar):
+    """Parse a MinerU/RAG-Anything content_list.json or pre-parsed Markdown into structured text + modality counts."""
+    counts = {"text": 0, "table": 0, "equation": 0, "image": 0}
+    if kind == "md":
+        text, _ = _decode_bytes(sidecar.read_bytes())
+        counts["table"] = len(re.findall(r"(?m)^\|?[\s:]*-{3,}[\s:]*\|", text))
+        counts["equation"] = len(re.findall(r"\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\begin\{(?:equation|align)", text))
+        counts["image"] = len(re.findall(r"!\[[^\]]*\]\([^)]+\)|!\[\[[^\]]+\]\]", text))
+        counts["text"] = max(1, len([b for b in text.split("\n\n") if b.strip()]))
+        return text, counts, None
+    items = json.loads(sidecar.read_text(encoding="utf-8-sig"))
+    if not isinstance(items, list):
+        raise ValueError("content_list.json must be a JSON list")
+    parts, max_page = [], 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        t = str(it.get("type") or "text").lower()
+        pg = it.get("page_idx")
+        pg_num = (int(pg) + 1) if isinstance(pg, int) else None
+        if pg_num and pg_num > max_page:
+            max_page = pg_num
+        pg_tag = (" | Page %d" % pg_num) if pg_num else ""
+        if t == "table":
+            counts["table"] += 1
+            cap = " ".join(it.get("table_caption") or []) if isinstance(it.get("table_caption"), list) else str(it.get("table_caption") or "")
+            body = str(it.get("table_body") or "")
+            if "<tr" in body.lower():
+                body = _html_table_to_md(body)
+            fn = " ".join(it.get("table_footnote") or []) if isinstance(it.get("table_footnote"), list) else str(it.get("table_footnote") or "")
+            seg = ["[TABLE%s] %s".strip() % (pg_tag, cap.strip())] if cap.strip() else ["[TABLE%s]" % pg_tag]
+            if body.strip():
+                seg.append(body.strip())
+            if fn.strip():
+                seg.append("Footnote: " + fn.strip())
+            parts.append("\n".join(seg))
+        elif t == "equation":
+            counts["equation"] += 1
+            eq = str(it.get("text") or it.get("latex") or "").strip()
+            if eq:
+                parts.append("[EQUATION%s]\n$$\n%s\n$$" % (pg_tag, eq.strip("$")))
+        elif t == "image":
+            counts["image"] += 1
+            cap = " ".join(it.get("img_caption") or it.get("image_caption") or []) if isinstance(it.get("img_caption") or it.get("image_caption"), list) else str(it.get("img_caption") or it.get("image_caption") or "")
+            img_p = str(it.get("img_path") or "").strip()
+            meta = " — ".join(x for x in (cap.strip(), ("path: " + img_p) if img_p else "") if x)
+            parts.append("[FIGURE%s] %s" % (pg_tag, meta or "(image)"))
+        else:
+            txt = str(it.get("text") or "").strip()
+            if txt:
+                counts["text"] += 1
+                parts.append(("<!-- page: %d -->\n%s" % (pg_num, txt)) if pg_num else txt)
+    return "\n\n".join(parts), counts, (max_page or None)
+
+
 def inspect_file(path):
-    """Read-only document inspection (stdlib-first; optional pypdf for PDF scanned detection)."""
+    """Read-only document inspection (stdlib-first; optional MinerU/Docling sidecar or pypdf)."""
     p = Path(path)
     if not p.is_file():
         return {"file": str(p), "status": "not_found", "error": "file not found"}, "", 1
@@ -1170,7 +1260,15 @@ def inspect_file(path):
     info = {"file": p.name, "ext": ext or "(none)", "bytes": size, "encoding": "binary",
             "pages": None, "chars": 0, "status": "ok", "suggested_chunks": 1}
     try:
-        if ext in (".txt", ".md", ".csv"):
+        sc_kind, sc_path = _find_multimodal_sidecar(p) if ext in (".pdf", ".docx", ".pptx") else (None, None)
+        if sc_kind:
+            text, mods, sc_pages = _load_multimodal_sidecar(sc_kind, sc_path)
+            info["encoding"] = "multimodal-" + sc_kind
+            info["sidecar"] = sc_path.name
+            info["modalities"] = mods
+            if sc_pages:
+                info["pages"] = sc_pages
+        elif ext in (".txt", ".md", ".csv"):
             text, enc = _decode_bytes(p.read_bytes())
             info["encoding"] = enc
         elif ext in (".html", ".htm"):
@@ -1191,7 +1289,7 @@ def inspect_file(path):
                 import pypdf  # optional; zero mandatory deps
             except ImportError:
                 info["status"] = "pdf_no_extractor"
-                info["note"] = "pypdf not installed; cannot auto-check PDF text layer (install pypdf or read directly)"
+                info["note"] = "pypdf not installed; read PDF natively in Claude Code or place MinerU/Docling output under _parsed/<stem>/"
                 return info, "", 0
             reader = pypdf.PdfReader(str(p))
             pages = [(pg.extract_text() or "").strip() for pg in reader.pages]
@@ -1200,7 +1298,7 @@ def inspect_file(path):
             info["chars"] = chars
             if not pages or chars < MIN_PDF_CHARS_PER_PAGE * len(pages):
                 info["status"] = "scanned_pdf"
-                info["note"] = "looks like a scanned PDF (~%d chars/page); run OCR before ingesting" % (chars // max(1, len(pages)))
+                info["note"] = "looks like a scanned PDF (~%d chars/page); run OCR or MinerU/Docling into _parsed/<stem>/ before ingesting" % (chars // max(1, len(pages)))
                 return info, "", 2
             text = "\n\n".join("## Page %d\n%s" % (i, t) for i, t in enumerate(pages, 1) if t)
             info["encoding"] = "pdf-text"
@@ -1228,7 +1326,7 @@ def cmd_inspect(file, extract=False, max_chars=0, as_json=False):
             out["text"] = text[:max_chars] if max_chars > 0 else text
         print(json.dumps(out, ensure_ascii=False, indent=2))
     else:
-        for k in ("file", "ext", "bytes", "encoding", "pages", "chars", "suggested_chunks", "status", "note", "error"):
+        for k in ("file", "ext", "bytes", "encoding", "sidecar", "modalities", "pages", "chars", "suggested_chunks", "status", "note", "error"):
             if info.get(k) is not None:
                 print("%s: %s" % (k, info[k]))
         if extract and text:
