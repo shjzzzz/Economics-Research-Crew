@@ -1,0 +1,67 @@
+{
+  "_comment": "Upstream design-pattern tracker for shanraisshan/claude-code-best-practice (MIT). Curated Claude Code native architecture practices: minimal CLAUDE.md, <important if> scoping, path-scoped rules, smart advisory hooks, subagent context isolation and /compact discipline. Design-only: no code copied.",
+  "name": "claude-code-best-practice",
+  "label": "Claude Code Best Practice",
+  "repo": "shanraisshan/claude-code-best-practice",
+  "url": "https://github.com/shanraisshan/claude-code-best-practice",
+  "license": "MIT",
+  "policy": "design-pattern-only; adopt Claude Code native harness/hooks/rules practices while keeping build_platform.py dual-platform compatibility; third-party showcases, videos and sponsor links excluded",
+  "last_audited_tag": "",
+  "last_audited_sha": "cee187ab",
+  "last_audited_date": "2026-12-18",
+  "last_audit_note": "Initial audit at cee187ab: adopted minimal redlines + <important if> scoping and smart advisory hooks. See reviews/claude-code-best-practice-2026-12-18.md.",
+  "adopted_patterns": [
+    {
+      "id": "minimal-redlines-and-important-if",
+      "erc_files": [
+        "payload/.claude/ECONOMICS-RESEARCH.md"
+      ],
+      "tests": [
+        "ECONOMICS-RESEARCH.md declares 3 minimal redlines"
+      ]
+    },
+    {
+      "id": "smart-advisory-hooks",
+      "erc_files": [
+        "payload/.claude/hooks/orchestrator_guard.py",
+        "payload/.claude/hooks/session_context.py"
+      ],
+      "tests": [
+        "orchestrator_guard emits early smart advisory"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "third_party_showcase",
+      "keywords": ["sponsor", "video", "podcast", "startup", "star history", "subscribe", "weather"],
+      "reason": "Community showcases, podcasts and sponsor links are not transferable harness mechanisms"
+    }
+  ],
+  "capabilities": {
+    "hooks_and_advisory": {
+      "keywords": ["hook", "additionalContext", "PreToolUse", "PostToolUse", "PreCompact", "SessionStart"],
+      "files": [
+        "payload/.claude/settings.hooks.json",
+        "payload/.claude/hooks/orchestrator_guard.py",
+        "payload/.claude/hooks/session_context.py"
+      ]
+    },
+    "rules_and_memory": {
+      "keywords": ["CLAUDE.md", "rules/", "important if", "memory", "compact", "context window"],
+      "files": [
+        "payload/CLAUDE.template.md",
+        "payload/.claude/ECONOMICS-RESEARCH.md",
+        "payload/.claude/rules/paper-writing.md",
+        "payload/.claude/rules/code-and-data.md"
+      ]
+    },
+    "skills_and_subagents": {
+      "keywords": ["subagent", "context: fork", "skill", "progressive disclosure", "orchestration"],
+      "files": [
+        "payload/.claude/agents/",
+        "payload/.claude/skills/"
+      ]
+    }
+  }
+}

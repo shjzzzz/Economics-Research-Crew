@@ -100,6 +100,8 @@ def main():
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
                     lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
+        if (data.get("source") or "startup") == "compact":
+            lines.append("[ERC 智能提示] 已从压缩恢复：优先核对 CHECKPOINT.md 与当前阶段缺口；后续长会话建议在上下文变重前主动带焦点执行 /compact。")
         if (data.get("source") or "startup") != "resume":
             lp = orc.latest_session_pending(vault)
             if lp:

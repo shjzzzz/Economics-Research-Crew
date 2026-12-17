@@ -110,32 +110,53 @@ def main():
         ci = orc.stage_index(cfg, sid)
         stage = cfg["stages"][ci]
         remind = None
-        if ai > ci:  # the researcher may skip stages: remind, do not block
-            msg = "提醒（可跳过）：%s 属于阶段 %s，项目当前在 %s %s，前序关卡尚未通过。" % (agent, cfg["stages"][ai]["id"], sid, stage["name"])
-            remind = {"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}
-        if not DONE_WHEN.search(ti.get("prompt") or ""):  # Templates/handoff.md: a brief without done_when is not sent
-            msg = "提醒：派给 %s 的简报没有写完成条件 (done_when / 完成标准)，子代理无从判断何时算完成；见 Templates/handoff.md。" % agent
+        advisory_only = os.environ.get("ERC_HOOK_MODE", "").strip().lower() == "advisory"
+
+        def add_remind(text):
+            nonlocal remind
             if remind:
-                msg = remind["systemMessage"] + "\n" + msg
-            remind = {"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}
+                text = remind["systemMessage"] + "\n" + text
+            remind = {"systemMessage": text, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}
+
+        if ai > ci:  # the researcher may skip stages: remind, do not block
+            add_remind("提醒（可跳过）：%s 属于阶段 %s，项目当前在 %s %s，前序关卡尚未通过。" % (agent, cfg["stages"][ai]["id"], sid, stage["name"]))
+        if not DONE_WHEN.search(ti.get("prompt") or ""):  # Templates/handoff.md: a brief without done_when is not sent
+            add_remind("提醒：派给 %s 的简报没有写完成条件 (done_when / 完成标准)，子代理无从判断何时算完成；见 Templates/handoff.md。" % agent)
         budget = orc.retry_budget(cfg)
         n = proj["stages"][sid]["attempts"].get(agent, 0)
         if n >= budget:
-            ask("%s 在阶段 %s 已失败 %d 次，达到重试上限。放行则再派一次；gate revise 会清零。" % (agent, sid, n))
+            msg = "%s 在阶段 %s 已失败 %d 次，达到重试上限。放行则再派一次；gate revise 会清零。" % (agent, sid, n)
+            if advisory_only:
+                add_remind("智能提醒（advisory）：" + msg)
+            else:
+                ask(msg)
+        elif n == 1:
+            add_remind("智能预警：%s 在阶段 %s 已失败 1 次，重派前请确认已调整输入或范围，避免连续同错触发熔断。" % (agent, sid))
         streak, fp = orc.same_error_streak(proj, sid, agent)
         if streak >= 2:
-            ask("%s 在阶段 %s 已连续 %d 次因相同错误失败（%s），触发同错熔断。请先修正输入/环境再放行；gate revise 会清零。"
-                % (agent, sid, streak, fp[:40]))
+            msg = "%s 在阶段 %s 已连续 %d 次因相同错误失败（%s），触发同错熔断。请先修正输入/环境再放行；gate revise 会清零。" % (agent, sid, streak, fp[:40])
+            if advisory_only:
+                add_remind("智能提醒（advisory）：" + msg)
+            else:
+                ask(msg)
         max_disp = cfg.get("max_stage_dispatches", 8)
         disp_n = orc.stage_dispatch_count(vault, proj["project"], sid)
         if disp_n >= max_disp:
-            ask("阶段 %s 累计派发已达 %d/%d 次熔断上限。放行则再派一次；gate revise/return 会清零。"
-                  % (sid, disp_n, max_disp))
+            msg = "阶段 %s 累计派发已达 %d/%d 次熔断上限。放行则再派一次；gate revise/return 会清零。" % (sid, disp_n, max_disp)
+            if advisory_only:
+                add_remind("智能提醒（advisory）：" + msg)
+            else:
+                ask(msg)
+        elif disp_n == max_disp - 1:
+            add_remind("智能预警：阶段 %s 派发已达 %d/%d 次，接近熔断上限，建议先收敛子任务或运行 orchestrator.py doctor。" % (sid, disp_n, max_disp))
         limit = min(stage.get("max_parallel", 1), cfg.get("max_parallel_cap", 3))
         running = orc.running_dispatches(vault, cfg)
         if len(running) >= limit:
-            ask("阶段 %s 同时最多 %d 个 Agent，当前已有 %d 个在运行/待启动。放行则并行再派一个；若是残留记录，运行 orchestrator.py recover。"
-                  % (sid, limit, len(running)))
+            msg = "阶段 %s 同时最多 %d 个 Agent，当前已有 %d 个在运行/待启动。放行则并行再派一个；若是残留记录，运行 orchestrator.py recover。" % (sid, limit, len(running))
+            if advisory_only:
+                add_remind("智能提醒（advisory）：" + msg)
+            else:
+                ask(msg)
         if remind:  # printed last: stdout may hold only one JSON object
             sys.stdout.buffer.write((json.dumps(remind, ensure_ascii=False) + "\n").encode("utf-8"))
             sys.stdout.flush()

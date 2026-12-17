@@ -2078,6 +2078,23 @@ $agyKb21 = Join-Path $v21 ".agents\scripts\kb_search.py"
 $agyDraft21 = [IO.File]::ReadAllText((Join-Path $v21 ".agents\skills\paper-draft\SKILL.md"), $enc)
 $agyCtx21 = ((& $py -X utf8 $agyKb21 context "salience" --section rebuttal --vault $v21) -join "`n") | ConvertFrom-Json
 Ok ($LASTEXITCODE -eq 0 -and $agyDraft21 -match "\.agents/scripts/kb_search\.py context" -and $agyDraft21 -notmatch "\.claude/" -and $agyCtx21.section -eq "rebuttal" -and $agyCtx21.evidence_status -eq "sufficient" -and ($agyCtx21.items.tier -contains "meta")) "agy CLI .agents copy rewrites kb_search context paths cleanly and runs --section rebuttal"
+# 14. claude-code-best-practice patterns: minimal redlines + <important if>, smart advisory hooks, upstream verify
+$erTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\ECONOMICS-RESEARCH.md"), $enc)
+Ok ($erTxt21 -match "3 条不可妥协的绝对底线" -and $erTxt21 -match '<important if=') "ECONOMICS-RESEARCH.md declares 3 minimal redlines and wraps domain rules in <important if>"
+& $py -X utf8 $orc21 --vault $v21 recover *> $null
+& $py -X utf8 $orc21 --vault $v21 fail --agent causal-inference-agent --reason "first hiccup" *> $null
+$warnRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="causal-inference-agent"; prompt="audit DID; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+$warnObj21 = if ($warnRaw21) { $warnRaw21 | ConvertFrom-Json } else { $null }
+& $py -X utf8 $orc21 --vault $v21 recover *> $null
+& $py -X utf8 $orc21 --vault $v21 fail --agent causal-inference-agent --reason "first hiccup" *> $null
+$oldHm21 = $env:ERC_HOOK_MODE
+$env:ERC_HOOK_MODE = "advisory"
+$advRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="causal-inference-agent"; prompt="audit DID; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+$advObj21 = if ($advRaw21) { $advRaw21 | ConvertFrom-Json } else { $null }
+$env:ERC_HOOK_MODE = $oldHm21
+Ok ($null -ne $warnObj21 -and $warnObj21.hookSpecificOutput.additionalContext -match "智能预警" -and $null -eq $warnObj21.hookSpecificOutput.permissionDecision -and $null -ne $advObj21 -and $advObj21.hookSpecificOutput.additionalContext -match "advisory" -and $null -eq $advObj21.hookSpecificOutput.permissionDecision) "orchestrator_guard emits early smart advisory on first failure and downgrades circuit-breaker to advisory in ERC_HOOK_MODE=advisory"
+$upVer21 = ((& $py -X utf8 (Join-Path (Split-Path $PSScriptRoot -Parent) "tools\check_upstreams.py") verify 2>&1) -join "`n")
+Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice") "claude-code-best-practice upstream manifest is tracked and verified"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
