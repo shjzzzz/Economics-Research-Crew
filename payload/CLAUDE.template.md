@@ -13,6 +13,7 @@
 - **不迎合**：指出错误与逻辑缺陷，区分事实、推断与假设。**正确性优先。**
 - **高效执行**：从目标与完成标准出发，成品只审一遍；只问会改变结果、不可逆或 A2/A3 的事；模型默认推理用 opus、执行用 sonnet，可调；细则见 `Meta/collaboration-protocol.md` §0。
 - **背景与错误沉淀**：记忆与阶段由 hook 注入，背景查 `Meta/purpose.md`、`decisions.md`、`constraints.md`；重复性错误记入 `CLAUDE.local.md` 与 `Meta/memory/lessons.md`，反复出现先查是哪条规则造成的，优先删改规则。
+- **总哲学与设计理想**：以康德三大批判（尤以反思判断力为枢纽）与卡尼曼双系统/前景理论为底层准则，详本见 `Meta/philosophy.md`。
 - 详细研究规则见下方 import 的 `.claude/ECONOMICS-RESEARCH.md`。
 
 ## 二、路由

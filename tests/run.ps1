@@ -2100,6 +2100,10 @@ $mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplsty
 $rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)
 $sgr21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_graph.do"), $enc)
 Ok ($mpl21 -match "lines\.linewidth:\s*1\.4" -and $mpl21 -match "lines\.markersize:\s*4\.5" -and $mpl21 -match "image\.cmap:\s*viridis" -and $mpl21 -match "svg\.fonttype:\s*none" -and $rth21 -match "linewidth = 0\.50" -and $rth21 -match "linewidth = 0\.28" -and $rth21 -match "c\(16, 15, 17, 18, 1, 0\)" -and $sgr21 -match 'global erc_shapes\s+"O S T D Oh Sh"' -and $sgr21 -match "msize\(medsmall\)" -and $sgr21 -match "lwidth\(medthick\)") "plot styles enforce K-Dense publication visual hierarchy across matplotlib, ggplot2 and Stata"
+# 16. Guiding philosophy (Kant's Three Critiques + Kahneman Dual-System & Prospect Theory)
+$phil21 = Join-Path $v21 "Meta\philosophy.md"
+$philTxt21 = if (Test-Path $phil21) { [IO.File]::ReadAllText($phil21, $enc) } else { "" }
+Ok ((Test-Path $phil21) -and $philTxt21 -match "纯粹理性批判" -and $philTxt21 -match "实践理性批判" -and $philTxt21 -match "判断力批判" -and $philTxt21 -match "反思判断力" -and $philTxt21 -match "前景理论") "installer ships Meta/philosophy.md grounding ERC in Kant's Three Critiques and Kahneman's behavioral framework"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
