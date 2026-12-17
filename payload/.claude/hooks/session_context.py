@@ -100,15 +100,22 @@ def main():
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
                     lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
-        if (data.get("source") or "startup") == "compact":
+        src = data.get("source") or "startup"
+        if src == "clear":
+            rdir = os.path.join(vault, ".claude", "rules")
+            hdir = os.path.join(vault, ".claude", "hooks")
+            n_rules = len([f for f in os.listdir(rdir) if f.endswith(".md")]) if os.path.isdir(rdir) else 0
+            n_hooks = len([f for f in os.listdir(hdir) if f.endswith(".py")]) if os.path.isdir(hdir) else 0
+            lines.append("[ERC 热激活] 已清空旧记忆并载入最新配置（%d 条路径规则、%d 个 Hook、最新脚本与指令），无需重启终端。" % (n_rules, n_hooks))
+        elif src == "compact":
             lines.append("[ERC 智能提示] 已从压缩恢复：优先核对 CHECKPOINT.md 与当前阶段缺口；后续长会话建议在上下文变重前主动带焦点执行 /compact。")
-        if (data.get("source") or "startup") != "resume":
+        if src != "resume":
             lp = orc.latest_session_pending(vault)
             if lp:
                 d_str, pend = lp
                 lines.append("[ERC 上次会话待办 %s] %s（详见 Meta/log.md）" % (d_str, pend[:160]))
         # resume 时旧对话里已有上次注入的记忆块，不再重复；startup/clear/compact 照常注入
-        mem = memory_block(vault) if (data.get("source") or "startup") != "resume" else ""
+        mem = memory_block(vault) if src != "resume" else ""
         if mem:
             lines.append(mem)
         if not lines:

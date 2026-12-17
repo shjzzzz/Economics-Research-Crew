@@ -329,4 +329,4 @@ if ($PSCmdlet.ShouldProcess($stateFile, "记录安装指纹")) {
 $script:Notes | ForEach-Object { Write-Host $_ -ForegroundColor Cyan }
 if ($script:Replaced.Count -gt 0) { Write-Host "已就地更新 $($script:Replaced.Count) 个文件（未留备份）" -ForegroundColor Cyan }
 if ($script:Incoming.Count -gt 0) { Write-Host "以下文件你改过，未覆盖；新版见 ERC 仓库 payload，比对后自行采用：" -ForegroundColor Cyan; $script:Incoming | ForEach-Object { Write-Host "  $_" } }
-Write-Host "完成。请运行 Test-EconomicsResearchCrew.ps1。" -ForegroundColor Green
+Write-Host "完成。请运行 Test-EconomicsResearchCrew.ps1。（热激活无需重启终端：在 Claude Code / agy 中执行 /clear 清空旧记忆即可生效）" -ForegroundColor Green

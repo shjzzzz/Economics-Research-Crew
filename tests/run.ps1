@@ -2128,6 +2128,8 @@ Ok ($null -ne $gapWarnObj -and $gapWarnObj.hookSpecificOutput.additionalContext 
 $gapFull21 = "# New Project`n近5年与近1年文献缺口：已有结论存在争议与冲突。`n理论增量：构建新理论框架。`n方法增量：采用交错DID识别增量。`n可行性检查：数据可得且外生变异充分。`n"
 $gapOkC = ((@{tool_name="Write"; tool_input=@{file_path=$projNew21; content=$gapFull21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $ro21 2>$null) -join "`n"
 Ok ([string]::IsNullOrWhiteSpace($gapOkC)) "require_outline stays silent when PROJECT.md already covers 5y+1y gap, theory/method increment and feasibility"
+$scClr21 = ((@{cwd=$v21; source="clear"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
+Ok ($scClr21 -match "ERC 热激活" -and $scClr21 -match "路径规则" -and $scClr21 -match "无需重启终端") "SessionStart(clear) confirms hot-reload of latest rules/hooks/scripts without terminal restart"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
