@@ -26,12 +26,18 @@ import sys
 
 FILE_TOOLS = ("Write", "Edit", "MultiEdit")
 DRAFT_RE = re.compile(r"(?:^|/)paper/draft[^/]*\.md$", re.I)
+PROJECT_RE = re.compile(r"(?:^|/)01-research-projects/[^/]+/project\.md$", re.I)
 BACKUP_RE = re.compile(r"(?:^|/)paper/(outline|draft[^/]*|polished|final)\.md$", re.I)
 CLAIM_ROW = re.compile(r"^\|\s*C\d+\s*\|([^|]*)\|", re.M)
 PLACEHOLDER = re.compile(r"^[\s…\.\-—_]*$")
 BURST_SECONDS = 600
 AGY = False
-AGY_TOOLS = {"write_file": ("Write", "Path", "file_path"), "edit_file": ("Edit", "Path", "file_path")}
+AGY_TOOLS = {"write_file": ("Write", "Path", "Content"), "edit_file": ("Edit", "Path", "Replacement")}
+GAP_5Y_RE = re.compile(r"(?:最近|近)\s*[5五]\s*年|last\s*5\s*years?|past\s*5\s*years?", re.I)
+GAP_1Y_RE = re.compile(r"(?:最近|近|最新)\s*[1一]\s*年|近\s*12\s*个月|last\s*(?:1\s*)?year|past\s*year", re.I)
+THEORY_INC_RE = re.compile(r"理论增量|新理论框架|理论边际贡献|theoretical\s+increment|new\s+theoretical\s+frame", re.I)
+METHOD_INC_RE = re.compile(r"方法增量|方法论增量|识别增量|method(?:ological)?\s+increment", re.I)
+FEAS_RE = re.compile(r"可行性|数据可得|外生变异|feasibilit", re.I)
 
 
 def out_json(obj):
@@ -53,15 +59,17 @@ def remind(msg):
 
 
 def normalize(data):
-    """Return (tool, file_path) in Claude Code terms for either host."""
+    """Return (tool, file_path, incoming_text) in Claude Code terms for either host."""
     global AGY
     if "toolCall" in data:
         AGY = True
         tc = data.get("toolCall") or {}
         args = tc.get("args") or {}
-        name, src_key, _ = AGY_TOOLS.get(tc.get("name", ""), ("", "", ""))
-        return name, (args.get(src_key, "") if name else "")
-    return data.get("tool_name", ""), (data.get("tool_input", {}) or {}).get("file_path") or ""
+        name, src_key, txt_key = AGY_TOOLS.get(tc.get("name", ""), ("", "", ""))
+        return name, (args.get(src_key, "") if name else ""), (str(args.get(txt_key) or "") if name else "")
+    ti = data.get("tool_input", {}) or {}
+    txt = str(ti.get("content") or ti.get("new_string") or "")
+    return data.get("tool_name", ""), ti.get("file_path") or "", txt
 
 
 def status_of(text):
@@ -107,7 +115,7 @@ def main():
     try:
         raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")
         data = json.loads(raw)
-        tool, fp = normalize(data)
+        tool, fp, incoming = normalize(data)
         cwd = data.get("cwd") or os.getcwd()
     except Exception:
         AGY = '"toolCall"' in raw
@@ -116,6 +124,27 @@ def main():
         done()
     absp = os.path.normpath(fp if os.path.isabs(fp) else os.path.join(cwd, fp))
     norm = absp.replace("\\", "/")
+    if PROJECT_RE.search(norm) and os.environ.get("ERC_ALLOW_NO_GAP_AUDIT", "").strip().lower() not in ("1", "true", "yes"):
+        existing = ""
+        if os.path.isfile(absp):
+            try:
+                with open(absp, "rb") as fh:
+                    existing = fh.read().decode("utf-8-sig", "replace")
+            except OSError:
+                existing = ""
+        body = existing + "\n" + incoming
+        missing = []
+        if not (GAP_5Y_RE.search(body) and GAP_1Y_RE.search(body)):
+            missing.append("近5年与近1年理论文献缺口审计（Known vs Unknown 的不一致/争议/冲突，定位理论/概念/视角/方法论/方法/分析/样本/含义缺口）")
+        if not THEORY_INC_RE.search(body):
+            missing.append("理论增量（相对既有概念框架的新理论机制或边界）")
+        if not METHOD_INC_RE.search(body):
+            missing.append("方法增量（识别策略/数据结构/估计推断推进）")
+        if not FEAS_RE.search(body):
+            missing.append("可行性检查（数据可得性、外生变异强度与资源边界）")
+        if missing:
+            remind("立项前（PROJECT.md）建议先完成以下审计再定题：" + "；".join(missing) + "。研究者决定跳过时照写，告知即可。")
+        done()
     if "/paper/versions/" not in norm.lower() and BACKUP_RE.search(norm) and os.path.isfile(absp):
         try:
             backup_existing(absp)

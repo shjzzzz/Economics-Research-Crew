@@ -2116,6 +2116,18 @@ $cSc21 = (Get-ChildItem (Join-Path $v21 ".claude\scripts") -Filter "*.py" | Sele
 $aSc21 = (Get-ChildItem (Join-Path $v21 ".agents\scripts") -Filter "*.py" | Select-Object -ExpandProperty Name | Sort-Object) -join ","
 $agyHoOut21 = ((& $py -X utf8 (Join-Path $v21 ".agents\scripts\paper_tools.py") --vault $v21 handoff $envFile21 --section "Results" --next "Conclusion") -join "`n")
 Ok ((Test-Path $agyRuleP21) -and (Test-Path $agyRuleC21) -and ([IO.File]::ReadAllText($agyRuleP21, $enc)) -notmatch "\.claude/" -and $cSc21 -eq $aSc21 -and $agyHoOut21 -match "\.agents/scripts/paper_tools\.py" -and $agyHoOut21 -notmatch "\.claude/scripts/") "Claude Code (.claude) and agy CLI (.agents) stay automatically synced across rules, scripts and handoff paths"
+# 19. Pre-initiation Research Gap (5y+1y) & Theory/Method Increment + Feasibility smart hook (Claude Code + agy CLI)
+$ro21 = Join-Path $v21 ".claude\hooks\require_outline.py"
+$roAgy21 = Join-Path $v21 ".agents\hooks\require_outline.py"
+$projNew21 = Join-Path $v21 "01-Research-Projects\newproj\PROJECT.md"
+$gapWarnC = ((@{tool_name="Write"; tool_input=@{file_path=$projNew21; content="# New Project`nJust a rough idea."}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $ro21 2>$null) -join "`n"
+$gapWarnObj = if ($gapWarnC) { $gapWarnC | ConvertFrom-Json } else { $null }
+$gapWarnA = ((@{toolCall=@{name="write_file"; args=@{Path=$projNew21; Content="# New Project`nJust a rough idea."}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $roAgy21 2>$null) -join "`n"
+$gapWarnAObj = if ($gapWarnA) { $gapWarnA | ConvertFrom-Json } else { $null }
+Ok ($null -ne $gapWarnObj -and $gapWarnObj.hookSpecificOutput.additionalContext -match "近5年与近1年" -and $gapWarnObj.hookSpecificOutput.additionalContext -match "理论增量" -and $gapWarnObj.hookSpecificOutput.additionalContext -match "方法增量" -and $gapWarnObj.hookSpecificOutput.additionalContext -match "可行性" -and $null -ne $gapWarnAObj -and $gapWarnAObj.reason -match "近5年与近1年") "require_outline hook emits pre-initiation gap (5y+1y), theory/method increment and feasibility reminder on both Claude Code and agy"
+$gapFull21 = "# New Project`n近5年与近1年文献缺口：已有结论存在争议与冲突。`n理论增量：构建新理论框架。`n方法增量：采用交错DID识别增量。`n可行性检查：数据可得且外生变异充分。`n"
+$gapOkC = ((@{tool_name="Write"; tool_input=@{file_path=$projNew21; content=$gapFull21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $ro21 2>$null) -join "`n"
+Ok ([string]::IsNullOrWhiteSpace($gapOkC)) "require_outline stays silent when PROJECT.md already covers 5y+1y gap, theory/method increment and feasibility"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
