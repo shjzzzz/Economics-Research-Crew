@@ -2109,6 +2109,13 @@ $ho21 = ((& $py -X utf8 $pt21 --vault $v21 handoff $envFile21 --section "Results
 $hoPath21 = Join-Path $v21 "01-Research-Projects\demo21\paper\HANDOFF.md"
 $hoTxt21 = if (Test-Path $hoPath21) { [IO.File]::ReadAllText($hoPath21, $enc) } else { "" }
 Ok ($LASTEXITCODE -eq 0 -and (Test-Path $hoPath21) -and $ho21.bytes -lt 2500 -and $ho21.compact_cmd -match "/compact.*Robustness" -and $hoTxt21 -match "envelope" -and $hoTxt21 -match "kb_search\.py context") "paper_tools handoff writes compact HANDOFF.md capsule with focused /compact and next-section commands"
+# 18. Claude Code <-> agy CLI parity: rules, scripts and dynamic script paths stay in sync automatically
+$agyRuleP21 = Join-Path $v21 ".agents\rules\paper-writing.md"
+$agyRuleC21 = Join-Path $v21 ".agents\rules\code-and-data.md"
+$cSc21 = (Get-ChildItem (Join-Path $v21 ".claude\scripts") -Filter "*.py" | Select-Object -ExpandProperty Name | Sort-Object) -join ","
+$aSc21 = (Get-ChildItem (Join-Path $v21 ".agents\scripts") -Filter "*.py" | Select-Object -ExpandProperty Name | Sort-Object) -join ","
+$agyHoOut21 = ((& $py -X utf8 (Join-Path $v21 ".agents\scripts\paper_tools.py") --vault $v21 handoff $envFile21 --section "Results" --next "Conclusion") -join "`n")
+Ok ((Test-Path $agyRuleP21) -and (Test-Path $agyRuleC21) -and ([IO.File]::ReadAllText($agyRuleP21, $enc)) -notmatch "\.claude/" -and $cSc21 -eq $aSc21 -and $agyHoOut21 -match "\.agents/scripts/paper_tools\.py" -and $agyHoOut21 -notmatch "\.claude/scripts/") "Claude Code (.claude) and agy CLI (.agents) stay automatically synced across rules, scripts and handoff paths"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

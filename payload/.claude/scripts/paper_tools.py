@@ -3629,12 +3629,15 @@ def cmd_handoff(a):
         md_lines.append("- 待决问题：" + "；".join(open_qs[:5]))
     if tail:
         md_lines += ["", "## 上节末尾衔接", tail]
+    root_dir = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if root_dir not in (".claude", ".agents"):
+        root_dir = ".claude"
     md_lines += [
         "",
         "## 推荐瘦身与下节开工命令",
         "- 压缩当前会话：`%s`" % compact_cmd,
-        "- 切片读下节：`python .claude/scripts/paper_tools.py envelope %s --section \"%s\"`" % (os.path.basename(a.file), nxt),
-        "- 按节取证：`python .claude/scripts/kb_search.py context \"<本段论点>\" --section literature|theory|empirical|results --vault .`",
+        "- 切片读下节：`python %s/scripts/paper_tools.py envelope %s --section \"%s\"`" % (root_dir, os.path.basename(a.file), nxt),
+        "- 按节取证：`python %s/scripts/kb_search.py context \"<本段论点>\" --section literature|theory|empirical|results --vault .`" % root_dir,
         "",
     ]
     md = "\n".join(md_lines)

@@ -221,6 +221,12 @@ def build(payload, stage, platforms, python_cmd=None):
     stages = os.path.join(src, "pipeline-stages.json")
     if os.path.exists(stages):
         copy(stages, os.path.join(agents_root, "pipeline-stages.json"))
+    # path-scoped rules (.claude/rules -> .agents/rules with paths rewritten)
+    ru_src = os.path.join(src, "rules")
+    if os.path.isdir(ru_src):
+        for f in sorted(os.listdir(ru_src)):
+            if f.endswith(".md"):
+                wr(os.path.join(agents_root, "rules", f), rewrite(rd(os.path.join(ru_src, f)), TEXT_REWRITES))
     # agents
     ag_src = os.path.join(src, "agents")
     for f in sorted(os.listdir(ag_src)):
