@@ -6,9 +6,9 @@
   "url": "https://github.com/WenyuChiou/academic-writing-skills",
   "license": "MIT",
   "policy": "design-pattern-only; no code or prompt copying; duplicate writing/review skills, multi-locale copies and host shims are excluded",
-  "last_audited_tag": "v2.1.0",
-  "last_audited_sha": "dda89236",
-  "last_audited_date": "2026-12-15",
+  "last_audited_tag": "v2.1.2",
+  "last_audited_sha": "95f3295a",
+  "last_audited_date": "2026-12-17",
   "last_audit_note": "First audit at dda89236 (v2.1.0): adopted context-envelope (paper_tools envelope), revision-triad check (paper_tools triad check), polish polarity conservation, and unified manuscript doctor (paper_tools doctor). See reviews/academic-writing-skills-2026-12-15.md.",
   "adopted_patterns": [
     {

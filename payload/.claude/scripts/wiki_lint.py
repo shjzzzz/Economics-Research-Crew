@@ -513,6 +513,10 @@ def lint(vault, strict=False, against=None):
     index_text = read_cached(index) if index.exists() else None
     if index_text is None:
         add("warning", "Meta/index.md", "index", "Meta/index.md not found; index coverage not checked")
+    elif len(index_text.splitlines()) > 200:
+        add("warning", "Meta/index.md", "index-size",
+            "Meta/index.md has %d lines (>200); prefer kb_search.py orient/search over reading index.md whole"
+            % len(index_text.splitlines()))
 
     wiki_scope_pages = [p for p in scope_pages if not _is_project_subartifact(p.relative_to(vault))]
     inbound = {p: set() for p in wiki_scope_pages}

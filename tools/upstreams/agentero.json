@@ -1,0 +1,170 @@
+{
+  "_comment": "Upstream design-pattern tracker for poco-ai/agentero (MIT). A local research workbench (Tauri + Rust): PDF reading and annotation, PDF-to-Markdown/LaTeX parsing, Zotero import, BibTeX/GB/T 7714 export, a CLI and an MCP server. ERC uses it as an optional, separate reading vault next to the research vault (handoff via exported files and a read-only MCP server); it never opens the ERC vault. Design-only: no code copied. The researcher's fork shjzzzz/Agentero was identical to upstream at the audited commit.",
+  "name": "agentero",
+  "label": "Agentero",
+  "repo": "poco-ai/agentero",
+  "url": "https://github.com/poco-ai/agentero",
+  "license": "MIT",
+  "policy": "design-pattern-only; no code copied; desktop UI, sync/remote vaults, discovery feeds, agent hosting (ACP) and networked citation conversion are excluded",
+  "last_audited_tag": "v0.20.5",
+  "last_audited_sha": "d04440a0",
+  "last_audited_date": "2026-12-17",
+  "last_audit_note": "First audit at a7ea2745 (latest release v0.20.3): 2 INSPIRE candidates (annotation-embed-locator, wiki-rename-transaction), rest already in ERC or excluded. See reviews/agentero-2026-12-13.md.",
+  "adopted_patterns": [],
+  "candidate_patterns": [
+    {
+      "id": "annotation-embed-locator",
+      "idea": "A note embeds a PDF annotation (page + region) that jumps back to the source; ERC could resolve citation-map locators to a page anchor in the same way",
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/skills/ingest-source/SKILL.md"
+      ],
+      "status": "candidate (INSPIRE, review 2026-12-13); ERC locators are text anchors; a page-region form needs a locator schema change and a check"
+    },
+    {
+      "id": "wiki-rename-transaction",
+      "idea": "Renaming a note or heading rewrites every [[link]] to it in one transaction",
+      "erc_files": [
+        "payload/.claude/scripts/wiki_lint.py"
+      ],
+      "status": "candidate (INSPIRE); wiki_lint reports broken links but never rewrites; only worth it if renames start breaking links"
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "desktop_ui",
+      "keywords": [
+        "tauri",
+        "src/components",
+        "theme",
+        "ios",
+        "mobile",
+        "landing",
+        "homebrew"
+      ],
+      "reason": "ERC is an installer of rules, scripts and agents; it ships no desktop or mobile app"
+    },
+    {
+      "id": "sync_and_remote",
+      "keywords": [
+        "s3",
+        "webdav",
+        "sync",
+        "ssh",
+        "tunnel",
+        "remote vault"
+      ],
+      "reason": "The research vault is never uploaded; sync and tunnels belong to the user's own tools"
+    },
+    {
+      "id": "discovery_feeds",
+      "keywords": [
+        "rss",
+        "arxiv daily",
+        "cool papers",
+        "feed",
+        "alphaxiv"
+      ],
+      "reason": "Paper discovery feeds are outside the research spine; literature enters through /literature-review and cite import"
+    },
+    {
+      "id": "agent_hosting",
+      "keywords": [
+        "acp",
+        "acp_wrap",
+        "openai_decisions",
+        "system_one"
+      ],
+      "reason": "ERC stays host-agnostic (Claude Code / agy / Codex); hosting agents inside another app is the tool layer"
+    },
+    {
+      "id": "networked_conversion",
+      "keywords": [
+        "translate",
+        "citation conversion service",
+        "remote layout analysis"
+      ],
+      "reason": "ERC scripts are offline and zero-dependency; networked conversion and translation are not pulled in"
+    }
+  ],
+  "capability_map": [
+    {
+      "id": "citation_export_and_check",
+      "label": "Citation export and pre-checks (missing fields, key clashes, duplicates)",
+      "keywords": [
+        "export",
+        "bibtex",
+        "biblatex",
+        "gbt7714",
+        "citation",
+        "duplicate",
+        "report"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/refmgr.py",
+        "payload/.claude/scripts/paper_tools.py"
+      ]
+    },
+    {
+      "id": "evidence_and_locator",
+      "label": "Annotations, evidence embeds and source anchors",
+      "keywords": [
+        "evidence",
+        "annotation",
+        "embed",
+        "highlight",
+        "locator",
+        "excerpt"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/scripts/kb_search.py"
+      ]
+    },
+    {
+      "id": "wiki_links",
+      "label": "Wiki links, rename, doctor and graph",
+      "keywords": [
+        "wiki",
+        "rename",
+        "doctor",
+        "graph",
+        "backlink",
+        "frontmatter"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/wiki_lint.py"
+      ]
+    },
+    {
+      "id": "mcp_permissions",
+      "label": "MCP server and permission switches",
+      "keywords": [
+        "mcp",
+        "permission",
+        "read full text",
+        "write",
+        "network"
+      ],
+      "erc_files": [
+        "docs/USAGE.md"
+      ]
+    },
+    {
+      "id": "pdf_parsing",
+      "label": "PDF to Markdown/LaTeX parsing and layout",
+      "keywords": [
+        "pdf",
+        "layout",
+        "markdown",
+        "latex",
+        "formula",
+        "table"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/wiki_lint.py",
+        "payload/.claude/skills/ingest-source/SKILL.md"
+      ]
+    }
+  ]
+}

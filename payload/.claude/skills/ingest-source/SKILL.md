@@ -12,7 +12,7 @@ task_type: open-ended
 一次只处理一个原始来源，严格分两步执行：**先分析并停下等研究者确认，确认后再写入**。不仅生成孤立文献卡，更推动跨文献概念页（`04-Theories/`、`05-Methods/`、`MOC/`）复利生长，并预置 `cite_key` 桥接论文引文表。
 
 ## 2. 前置检查
-1. 读取 `Meta/purpose.md`（未填则提醒并按“方向未定”处理）、`Meta/index.md`、`Meta/link-map.md`、`Meta/source-registry.md`、`Meta/constraints.md`（研究者纠正，必须遵守）、`Meta/aliases.csv`（建概念页前先查别名，已有规范名则并入而非新建）。
+1. 读取 `Meta/purpose.md`（未填则提醒并按“方向未定”处理）、`Meta/link-map.md`、`Meta/source-registry.md`、`Meta/constraints.md`（研究者纠正，必须遵守）、`Meta/aliases.csv`（建概念页前先查别名，已有规范名则并入而非新建）；`Meta/index.md` 在 ≤200 行时可直接通读，超过 200 行时改用 `kb_search.py orient/search` 定向查重与找关联页。
 2. 核实待摄入来源位于默认入口 `00-Inbox/`（如 `00-Inbox/文献/`，亦兼容已归档的 `03-Literature/_sources/`）。若研究者仅提供文件名，优先在 `00-Inbox/` 下查找；若在别处，请研究者确认路径或自行移入；**不得移动、改名、修改或删除原始文件**。
 3. 计算哈希去重：`python .claude/scripts/wiki_lint.py hash <文件> --vault .`。若返回 `ALREADY REGISTERED`，停止并告知，除非研究者明确要求重新摄入；若研究者要求**换一个 focus 重新摄入**，视为明确要求，走下面“追加 focus 小节”的路径，不新建文献卡。
 4. **原始文档只读预检（多格式/编码/多模态 sidecar/扫描版拦截）**：运行 `python .claude/scripts/wiki_lint.py inspect <文件>`（必要时加 `--extract` 预读结构化文本，纯标准库支持 `.txt/.md/.csv/.html/.eml/.docx/.xlsx/.pptx`，自动兼容 UTF-8 / UTF-16 / GB18030）。若同目录 `_parsed/<文件名>/` 下存在外部 MinerU / Docling 导出的 `content_list.json` 或 `.parsed.md`，`inspect --extract` 会自动按页输出结构化回归表、LaTeX 公式与图注；对关键事件研究图或系数图，直接用 Claude Code 原生 `Read` 查看对应图片（主会话最多 1–2 张，批量审图委派子代理回传纯文本）。若返回 `scanned_pdf`（退出码 `2`），立即停止并告知研究者先做 OCR 或 MinerU/Docling 解析，不得靠猜测补全；若 `suggested_chunks > 1`，按分段通读。**Office 来源默认用 pandoc + officecli 读取**：`.docx` 用 `pandoc <文件> -t gfm --wrap=none`（保留表格、脚注、公式），`.xlsx`/`.pptx` 用 `officecli view <文件> text`（看结构用 `outline`）；两者都不可用时才退回 `--extract` 的纯文本。

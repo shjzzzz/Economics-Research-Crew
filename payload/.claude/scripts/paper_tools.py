@@ -249,6 +249,29 @@ def offline(args=None):
     return bool(getattr(args, "offline", False)) or os.environ.get("ERC_OFFLINE") == "1"
 
 
+def crossref_agency(doi):
+    """Query Crossref DOI registration agency (e.g. crossref, datacite, medra, cnki).
+    Returns agency id string, "" if unknown/404, or None on network error. Supports ERC_CROSSREF_MOCK."""
+    if not doi:
+        return ""
+    mock = os.environ.get("ERC_CROSSREF_MOCK")
+    if mock:
+        data = load(mock, {})
+        val = data.get("agency:" + doi.lower(), "")
+        return val if val is None else str(val).strip().lower()
+    url = "https://api.crossref.org/works/" + urllib.parse.quote(doi, safe="/") + "/agency"
+    req = urllib.request.Request(url, headers={"User-Agent": "EconomicsResearchCrew/1.0 (citation check)"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            payload = json.loads(r.read().decode("utf-8"))
+        ag = ((payload.get("message") or {}).get("agency") or {}).get("id") or ""
+        return str(ag).strip().lower()
+    except urllib.error.HTTPError as ex:
+        return "" if ex.code == 404 else None
+    except Exception:
+        return None
+
+
 def crossref_fetch(doi=None, title=None):
     """Candidate dicts {doi,title,subtitle,year,venue,authors,families,updates}.
     [] means Crossref answered and has no such work (a DOI 404 or no search hits); None means Crossref
@@ -379,7 +402,15 @@ def verify_entry(e, off):
         return e["status"]
     if not cands:
         e["status"] = "unverified"
-        e["note_verify"] = "Crossref 查无此 DOI" if e.get("doi") else "Crossref 没有找到同名文献"
+        if e.get("doi"):
+            ag = crossref_agency(e["doi"])
+            if ag and ag != "crossref":
+                e["doi_agency"] = ag
+                e["note_verify"] = "DOI 由 %s 注册（非 Crossref 覆盖范围，不代表不存在）；请核对原文后运行 cite confirm" % ag
+            else:
+                e["note_verify"] = "Crossref 查无此 DOI"
+        else:
+            e["note_verify"] = "Crossref 没有找到同名文献"
         return e["status"]
 
     want = norm_title(e["title"])
@@ -3469,6 +3500,43 @@ def _read_doc_plain(path):
     return read_text(path)
 
 
+SUPP_RANGE_RE = re.compile(
+    r"\b(?:Appendix\s+|Supplementary\s+)?(?:Tables?|Figures?|Figs?\.?)\s+([SA]\d+)\s*[-–—~]\s*([SA]?\d+)\b|"
+    r"(?:附表|附图|补充表|补充图)\s*([SA]?\d+)\s*[-–—~]\s*([SA]?\d+)", re.I)
+SUPP_SINGLE_RE = re.compile(
+    r"\b(?:Appendix\s+|Supplementary\s+)?(?:Table|Figure|Fig\.?)\s+([SA]\d+)\b|"
+    r"(?:附表|附图|补充表|补充图)\s*([SA]?\d+)", re.I)
+
+
+def _extract_supp_refs(text):
+    """Extract supplementary/appendix table & figure refs, blanking matched ranges before single-token scan."""
+    refs = []
+    def _blank(mo):
+        refs.append(re.sub(r"\s+", " ", mo.group(0)).strip())
+        return " " * (mo.end() - mo.start())
+    rest = SUPP_RANGE_RE.sub(_blank, text)
+    for mo in SUPP_SINGLE_RE.finditer(rest):
+        refs.append(re.sub(r"\s+", " ", mo.group(0)).strip())
+    return sorted(set(refs))
+
+
+def _fit_whole_lines(seg_lines, budget):
+    """Fit whole lines up to budget chars without splitting mid-line or mid-placeholder."""
+    out, used, truncated = [], 0, False
+    for ln in seg_lines:
+        add = len(ln) + (1 if out else 0)
+        if out and used + add > budget:
+            truncated = True
+            break
+        if not out and len(ln) > budget:
+            out.append(ln[:budget])
+            truncated = True
+            break
+        out.append(ln)
+        used += add
+    return "\n".join(out), truncated
+
+
 def cmd_envelope(a):
     """Build a compact global manuscript spine & scoped context envelope for localized edits."""
     import hashlib
@@ -3483,6 +3551,7 @@ def cmd_envelope(a):
     cites = sorted({k for g in re.findall(r"\[([^\[\]]*@[^\[\]]*)\]", text) for k in re.findall(r"@([A-Za-z][A-Za-z0-9_:\-]*)", g)})
     results = sorted(set(re.findall(r"\{\{res:([A-Za-z0-9_.\-:]+)", text)))
     claims = sorted(set(re.findall(r"<!--\s*claim:\s*([A-Za-z0-9_\-]+)\s*-->", text)))
+    supp_refs = _extract_supp_refs(text)
     scoped = None
     if a.section and sections:
         q = a.section.lower()
@@ -3492,11 +3561,12 @@ def cmd_envelope(a):
             end = sections[hit + 1]["line"] - 1 if hit + 1 < len(sections) else len(lines)
             prev_tail = "\n".join(lines[max(0, start - 3):start]).strip()
             next_head = "\n".join(lines[end:min(len(lines), end + 3)]).strip()
-            body = "\n".join(lines[start:end])[:a.max_chars]
+            body, truncated = _fit_whole_lines(lines[start:end], a.max_chars)
             scoped = {"title": sections[hit]["title"], "start_line": start + 1, "end_line": end,
-                      "prev_tail": prev_tail, "body": body, "next_head": next_head}
+                      "prev_tail": prev_tail, "body": body, "next_head": next_head, "truncated": truncated}
     env = {"file": a.file, "sha256": sha, "lines": len(lines), "headings": sections,
-           "citations": cites[:60], "results": results[:60], "claims": claims, "scoped": scoped}
+           "citations": cites[:60], "results": results[:60], "claims": claims,
+           "supp_refs": supp_refs[:40], "scoped": scoped}
     if a.json:
         print(json.dumps(env, ensure_ascii=False, indent=2))
         return

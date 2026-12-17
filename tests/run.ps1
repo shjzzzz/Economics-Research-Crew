@@ -2040,6 +2040,25 @@ $litTxt21 = Join-Path $v21 "03-Literature\chetty_txt.md"
 $kbTbl21 = ((& $py -X utf8 $kb21 search "salience" --vault $v21 --modality table) -join "`n") | ConvertFrom-Json
 $kbEq21 = ((& $py -X utf8 $kb21 search "salience" --vault $v21 --modality equation) -join "`n") | ConvertFrom-Json
 Ok ($kbTbl21.total -eq 1 -and $kbTbl21.hits[0].cite_key -eq "chetty2009tbl" -and ($kbTbl21.hits[0].modalities -contains "table") -and ($kbTbl21.hits[0].modalities -contains "equation") -and $kbEq21.total -eq 1 -and $kbEq21.hits[0].cite_key -eq "chetty2009tbl") "kb_search indexes chunk modalities and filters accurately by --modality table/equation"
+# 12. Upstream sync 2026-12-17: envelope whole-line budget & supp_refs, DOI agency check, index-size warning
+$envFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\env_supp.md"
+[IO.File]::WriteAllText($envFile21, "# Intro`nSee Appendix Table A1-A3 and Table S2.`n`n## Results`nLine one is complete.`nLine two has {{res:t1.b}} and is longer.`nLine three overflows budget.`n", $enc)
+$env21b = ((& $py -X utf8 $pt21 --vault $v21 envelope $envFile21 --section "Results" --max-chars 42 --json) -join "`n") | ConvertFrom-Json
+Ok ($env21b.scoped.truncated -eq $true -and $env21b.scoped.body -match "Line one is complete" -and $env21b.scoped.body -notmatch "t1\.b" -and ($env21b.supp_refs -contains "Appendix Table A1-A3") -and ($env21b.supp_refs -contains "Table S2") -and -not ($env21b.supp_refs -contains "Appendix Table A1")) "paper_tools envelope fits whole lines to budget and extracts supp ranges without duplicating single tokens"
+$agMock21 = Join-Path $v21 "mock_agency.json"
+[IO.File]::WriteAllText($agMock21, '{"doi:10.5281/zenodo.999999":[],"agency:10.5281/zenodo.999999":"datacite"}', $enc)
+$oldMock21 = $env:ERC_CROSSREF_MOCK
+$env:ERC_CROSSREF_MOCK = $agMock21
+& $py -X utf8 $pt21 --vault $v21 cite add --key zenodo2025 --title "Tax Panel Dataset" --authors "Zhang" --year 2025 --doi "10.5281/zenodo.999999" *> $null
+$env:ERC_CROSSREF_MOCK = $oldMock21
+$cm21 = Get-Content (Join-Path $v21 "Meta\citation-map.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+Ok ($cm21.entries.zenodo2025.doi_agency -eq "datacite" -and $cm21.entries.zenodo2025.note_verify -match "datacite" -and $cm21.entries.zenodo2025.status -eq "unverified") "cite verify queries DOI agency on Crossref 404 and distinguishes DataCite from missing DOIs"
+$idx21 = Join-Path $v21 "Meta\index.md"
+$bigIdx21 = "---`ntype: index`n---`n" + ((1..210 | ForEach-Object { "- [[note$_]]" }) -join "`n") + "`n"
+[IO.File]::WriteAllText($idx21, $bigIdx21, $enc)
+$wlIdx21 = ((& $py -X utf8 $wl21 lint --vault $v21 --json) -join "`n") | ConvertFrom-Json
+$idxChecks21 = @($wlIdx21.findings | ForEach-Object { $_.check })
+Ok ($idxChecks21 -contains "index-size") "wiki_lint flags Meta/index.md over 200 lines with index-size warning"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

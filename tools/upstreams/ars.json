@@ -5,8 +5,8 @@
   "license": "CC-BY-NC-4.0",
   "policy": "design-pattern-only; never copy code or prompts verbatim",
   "last_audited_tag": "v3.24.6",
-  "last_audited_sha": "912b9040",
-  "last_audited_date": "2026-12-13",
+  "last_audited_sha": "58c9e98e",
+  "last_audited_date": "2026-12-17",
   "adopted_patterns": [
     {
       "id": "socratic-non-generation-guardrail",

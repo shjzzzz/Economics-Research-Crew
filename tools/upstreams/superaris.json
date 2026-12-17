@@ -7,8 +7,8 @@
   "license": "MIT",
   "policy": "design-pattern-only; no code or prompt copying; workbench/session runtime, multi-model presets and runtime ARIS skill fetching are excluded",
   "last_audited_tag": "",
-  "last_audited_sha": "bbfecd31",
-  "last_audited_date": "2026-12-05",
+  "last_audited_sha": "8b50379d",
+  "last_audited_date": "2026-12-17",
   "last_audit_note": "First audit at bbfecd31: 2 INSPIRE candidates (review-independence-label, typed-memory-events), rest already in ERC or excluded. See reviews/superaris-2026-12-05.md.",
   "adopted_patterns": [],
   "candidate_patterns": [
