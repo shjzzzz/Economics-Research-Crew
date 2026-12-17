@@ -16,7 +16,7 @@ effort: medium
 ## 交接契约
 - 阶段：S10（S11 再次派出）
 - 实现 Skill：`/paper-draft`、`/paper-refine`
-- 输入：交接单给路径与目标期刊，以下二选一
+- 输入：交接单给路径、目标期刊与可选的段落证据包 `ref`（由主会话通过 `kb_search.py context --section ...` 生成，只传 `路径#行号`，执笔前按 `ref` 回读原文核对），以下二选一
   - **登记模式**：`paper/outline.md`、`Meta/citation-map.json`、`results-ledger.json`，正文写 `[@key]` 与 `{{res:id}}`
   - **直接改稿**：已有稿件 + 结果 CSV/日志 + 参考文献表，正文写作者—年份与真实数字
 - 输出：指定的稿件文件与返回说明

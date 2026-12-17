@@ -2059,6 +2059,25 @@ $bigIdx21 = "---`ntype: index`n---`n" + ((1..210 | ForEach-Object { "- [[note$_]
 $wlIdx21 = ((& $py -X utf8 $wl21 lint --vault $v21 --json) -join "`n") | ConvertFrom-Json
 $idxChecks21 = @($wlIdx21.findings | ForEach-Object { $_.check })
 Ok ($idxChecks21 -contains "index-size") "wiki_lint flags Meta/index.md over 200 lines with index-size warning"
+# 13. Section-aware Agentic RAG for social science paper writing (Claude Code + agy CLI)
+$thMech21 = Join-Path $v21 "04-Theories\salience_mech.md"
+[IO.File]::WriteAllText($thMech21, "---`ntype: theory`ntitle: Salience Attention Mechanism`nyear: 2015`n---`n## Model`nSalience shifts perceived tax price:`n`$`$p^e = p + \theta t`$`$`n", $enc)
+$litOld21 = Join-Path $v21 "03-Literature\salience_2009.md"
+$litNew21 = Join-Path $v21 "03-Literature\salience_2022.md"
+[IO.File]::WriteAllText($litOld21, "---`ntype: literature`ncite_key: s2009`ntitle: Early Salience Policy`nyear: 2009`n---`nSalience policy reform started in 2009.`n", $enc)
+[IO.File]::WriteAllText($litNew21, "---`ntype: literature`ncite_key: s2022`ntitle: Late Salience Policy`nyear: 2022`n---`nSalience policy amendment in 2022.`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v21 "Meta\spec-ledger.json"), '{"entries":{"s1":{"id":"s1","spec":"salience robustness baseline","reported":false}}}', $enc)
+$ctxTh21 = ((& $py -X utf8 $kb21 context "salience" --section theory --vault $v21) -join "`n") | ConvertFrom-Json
+$ctxRes21 = ((& $py -X utf8 $kb21 context "salience" --section results --vault $v21) -join "`n") | ConvertFrom-Json
+$ctxBg21 = ((& $py -X utf8 $kb21 context "salience" --section background --vault $v21) -join "`n") | ConvertFrom-Json
+$bgYrs21 = @($ctxBg21.items | Where-Object { $null -ne $_.year } | ForEach-Object { [int]$_.year })
+Ok ($ctxTh21.evidence_status -eq "sufficient" -and $ctxTh21.items[0].path -eq "04-Theories/salience_mech.md" -and ($ctxRes21.items.tier -contains "meta") -and ($ctxRes21.items.tier -contains "wiki") -and $bgYrs21.Count -ge 2 -and $bgYrs21[0] -le $bgYrs21[$bgYrs21.Count - 1]) "kb_search context --section routes theory (04-Theories+equation), results (meta+wiki) and background (chronological)"
+$ctxMiss21 = ((& $py -X utf8 $kb21 context "xyzzy_nonexistent_term" --section literature --vault $v21) -join "`n") | ConvertFrom-Json
+Ok ($ctxMiss21.evidence_status -eq "missing" -and $ctxMiss21.note -match "⟦问：") "kb_search context --section flags missing evidence with stop-loss prompt"
+$agyKb21 = Join-Path $v21 ".agents\scripts\kb_search.py"
+$agyDraft21 = [IO.File]::ReadAllText((Join-Path $v21 ".agents\skills\paper-draft\SKILL.md"), $enc)
+$agyCtx21 = ((& $py -X utf8 $agyKb21 context "salience" --section rebuttal --vault $v21) -join "`n") | ConvertFrom-Json
+Ok ($LASTEXITCODE -eq 0 -and $agyDraft21 -match "\.agents/scripts/kb_search\.py context" -and $agyDraft21 -notmatch "\.claude/" -and $agyCtx21.section -eq "rebuttal" -and $agyCtx21.evidence_status -eq "sufficient" -and ($agyCtx21.items.tier -contains "meta")) "agy CLI .agents copy rewrites kb_search context paths cleanly and runs --section rebuttal"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

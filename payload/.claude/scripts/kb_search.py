@@ -14,7 +14,9 @@
     python kb_search.py index  [--vault PATH] [--rebuild]
     python kb_search.py stats  [--vault PATH]
     python kb_search.py context TASK... [--vault PATH] [--limit N] [--engine fts|cognee]
-                        evidence pack for a hand-off: path#line refs + excerpts read from the files
+                        [--section background|literature|theory|empirical|results|rebuttal]
+                        evidence pack for a hand-off or paper paragraph: path#line refs + excerpts
+                        read from the files; --section enables section-aware Agentic RAG routing
     python kb_search.py cognee-index [--vault PATH] [--scope wiki[,meta]]
                         optional local semantic index (cognee, CPU models, no LLM, no telemetry) in
                         .erc-index/cognee; then search/context --engine cognee. Never indexes raw sources
@@ -814,24 +816,99 @@ def cognee_find(vault, a):
     return out
 
 
+SECTIONS = {
+    "background": {"scope": "wiki", "expand_links": 0, "modality": None, "chronological": True,
+                   "hint": "按时间线核对制度/政策演变，带 stale 标记的旧口径不可当现行规定。"},
+    "literature": {"scope": "wiki", "expand_links": 1, "modality": None, "chronological": False,
+                   "hint": "已沿双链扩展 1 跳以暴露争论簇与对立观点；引用前核对定位锚点。"},
+    "theory":     {"scope": "wiki", "expand_links": 1, "modality": "equation", "chronological": False,
+                   "prefer_dir": "04-Theories/",
+                   "hint": "优先命中含方程与理论机制块；正文留关键推导，逐步求导放附录。"},
+    "empirical":  {"scope": "wiki,meta", "expand_links": 0, "modality": "table", "chronological": False,
+                   "prefer_dir": "05-Methods/",
+                   "hint": "联合方法页与规格账本（spec-ledger）；确保设定编号与识别假设一致。"},
+    "results":    {"scope": "meta,wiki", "expand_links": 0, "modality": "table", "chronological": False,
+                   "hint": "联合结果/规格账本（{{res:id}}）与已有文献定量表，便于经济量级横向对比。"},
+    "rebuttal":   {"scope": "meta,wiki", "expand_links": 1, "modality": None, "chronological": False,
+                   "hint": "先查规格账本中已跑但未进主表的稳健性与库内文献依据，再决定是否补跑回归。"},
+}
+
+
+def _section_hits(vault, a, sec_name):
+    """Run section-aware Agentic RAG routing over FTS5 (modality-prioritized with graceful fallback)."""
+    spec = SECTIONS[sec_name]
+    base_ns = lambda mod, lim: argparse.Namespace(
+        query=a.query, scope=spec["scope"], type=None, year=None, cite_key=None,
+        limit=lim, mode="any", expand_links=spec["expand_links"], modality=mod)
+    hits, added = [], []
+    seen = set()
+    if spec["modality"]:
+        r_mod = find(vault, base_ns(spec["modality"], a.limit))
+        added = r_mod.get("expanded") or []
+        for h in r_mod["hits"]:
+            k = (h["path"], h["line_start"], h["line_end"])
+            if k not in seen:
+                seen.add(k)
+                hits.append(h)
+    if len(hits) < a.limit:
+        r_all = find(vault, base_ns(None, a.limit))
+        if not added:
+            added = r_all.get("expanded") or []
+        for h in r_all["hits"]:
+            k = (h["path"], h["line_start"], h["line_end"])
+            if k not in seen:
+                seen.add(k)
+                hits.append(h)
+    pref = spec.get("prefer_dir")
+    if pref:
+        hits.sort(key=lambda h: (1 if "stale" in h else 0, 0 if h["path"].startswith(pref) else 1))
+    if spec.get("chronological"):
+        hits.sort(key=lambda h: (1 if "stale" in h else 0, h["year"] is None, h["year"] or 9999))
+    hits = hits[:a.limit]
+    return {"hits": hits, "expanded": added, "scope": spec["scope"], "hint": spec["hint"]}
+
+
 def context_pack(vault, a):
-    """Evidence pack for a hand-off: source paths + line ranges + excerpts read from the files themselves."""
-    res = cognee_find(vault, a) if a.engine == "cognee" else find(vault, a)
+    """Evidence pack for a hand-off or paper section: source paths + line ranges + excerpts read from files."""
+    sec = getattr(a, "section", None)
+    if a.engine == "cognee":
+        res = cognee_find(vault, a)
+    elif sec:
+        res = _section_hits(vault, a, sec)
+    else:
+        res = find(vault, a)
     items = []
     for h in res["hits"]:
         lines = file_lines(vault, h["path"], h["line_start"], h["line_end"])
         text = "\n".join(lines).strip()
-        items.append({"path": h["path"], "lines": "L%d-L%d" % (h["line_start"], h["line_end"]),
-                      "ref": "%s#L%d-L%d" % (h["path"], h["line_start"], h["line_end"]),
-                      "heading": h.get("heading_path"), "cite_key": h.get("cite_key"),
-                      "verification": h.get("verification"), "excerpt": text[:800] + ("…" if len(text) > 800 else "")})
-    out = {"task": " ".join(a.query).strip(), "engine": a.engine, "items": items,
-           "note": "线索不是结论：引用前回到原文核对；交接时只传 ref（路径#行号），不传摘要。"}
-    for k in ("stale", "note"):
-        if k in res and k != "note":
-            out[k] = res[k]
+        it = {"path": h["path"], "lines": "L%d-L%d" % (h["line_start"], h["line_end"]),
+              "ref": "%s#L%d-L%d" % (h["path"], h["line_start"], h["line_end"]),
+              "heading": h.get("heading_path"), "cite_key": h.get("cite_key"),
+              "tier": h.get("tier"), "year": h.get("year"), "modalities": h.get("modalities") or [],
+              "coverage": h.get("coverage"), "verification": h.get("verification"),
+              "excerpt": text[:800] + ("…" if len(text) > 800 else "")}
+        if h.get("stale"):
+            it["stale"] = h["stale"]
+        items.append(it)
+    matched = [h for h in res["hits"] if h.get("via", "match") == "match"]
+    max_cov = max((h.get("coverage") or 0.0 for h in matched), default=0.0)
     if not items:
-        out["note"] = "no match：知识库里没有相关证据，不要编造。"
+        ev_status = "missing"
+    elif matched and max_cov < 0.5:
+        ev_status = "weak"
+    else:
+        ev_status = "sufficient"
+    out = {"task": " ".join(a.query).strip(), "engine": a.engine, "section": sec,
+           "evidence_status": ev_status, "items": items,
+           "note": "线索不是结论：引用前回到原文核对；交接时只传 ref（路径#行号），不传摘要。"}
+    if res.get("hint"):
+        out["section_hint"] = res["hint"]
+    if res.get("expanded"):
+        out["expanded"] = res["expanded"]
+    if ev_status == "missing":
+        out["note"] = "no match（missing）：知识库里没有相关证据，请换词重查 1 轮或标 ⟦问：…⟧，不要编造。"
+    elif ev_status == "weak":
+        out["note"] = "weak match（coverage < 0.5）：证据较弱，请核对原文或换词重查，不足则标 ⟦问：…⟧。"
     return out
 
 
@@ -850,6 +927,8 @@ def main(argv=None):
         if name == "context":
             p.add_argument("query", nargs="+")
             p.add_argument("--scope", default="wiki")
+            p.add_argument("--section", choices=tuple(SECTIONS), default=None,
+                           help="paper section routing: background|literature|theory|empirical|results|rebuttal")
             p.add_argument("--limit", type=int, default=8)
             p.set_defaults(type=None, year=None, cite_key=None, mode="any", expand_links=0)
         if name == "search":

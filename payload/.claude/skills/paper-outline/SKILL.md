@@ -15,7 +15,7 @@ task_type: open-ended
 一份活大纲：让人一眼看出这篇论文主张什么、凭什么、怎么讲。随时可改，旧版自动备份到 `paper/versions/`。
 
 ## 2. 前置
-读 `PROJECT.md`、`analysis-plan.md`、`analysis-log.md`、结果登记（`python .claude/scripts/paper_tools.py report`）、`Meta/decisions.md` 与期刊模板。没有登记结果时，用现有结果表写并注明来源。
+读 `PROJECT.md`、`analysis-plan.md`、`analysis-log.md`、结果登记（`python .claude/scripts/paper_tools.py report`）、`Meta/decisions.md` 与期刊模板；对每条核心主张预跑 `python .claude/scripts/kb_search.py context '<主张关键词>' --section literature --vault .`（或 `--section empirical`）核查库内证据覆盖度，返回 `missing`/`weak` 的提前标 `⟦问：…⟧`。没有登记结果时，用现有结果表写并注明来源。
 
 ## 3. 写什么（按 `Templates/paper-outline.md`）
 1. **主张清单**：`C编号 | 主张 | 类型 | estimand | 证据（res:id 或结果表） | 允许的措辞强度 | 局限与边界 | 假说（H#）`。措辞不高于识别上限；没有证据的写 `⟦问⟧`。“局限与边界”列是全文局限的唯一登记处，成稿时汇总为结尾一段。

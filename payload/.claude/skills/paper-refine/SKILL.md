@@ -34,7 +34,7 @@ task_type: open-ended
 **表图与正文数字同源**：表图更新后 `results refresh`（或 `import`）→ `render` → `results check`，重读所有用到它的句子（含摘要、引言、结论）。
 
 ### 3.2 期刊返修
-按 `Templates/rebuttal-matrix.md` 建 `paper/rebuttal-matrix.md`，每条意见归为：改稿；需新分析（进 `Meta/review-queue.md`）；有证据地反驳。改稿、回复信与证据三者一致；交稿前运行 `PT triad check --clean <Clean稿> --tracked <修订稿.docx> --response <回复信>` 对账三件套。`.docx` 意见用 `pandoc <文件> -t gfm --wrap=none` 读；要在原件上改用 `officecli`，改前另存。
+按 `Templates/rebuttal-matrix.md` 建 `paper/rebuttal-matrix.md`，回应每条实质性审稿意见前先运行 `python .claude/scripts/kb_search.py context '<审稿意见关键词>' --section rebuttal --vault .` 联合核查规格账本（是否已跑过对应稳健性）与库内文献依据，再把意见归为：改稿；需新分析（进 `Meta/review-queue.md`）；有证据地反驳。改稿、回复信与证据三者一致；交稿前运行 `PT triad check --clean <Clean稿> --tracked <修订稿.docx> --response <回复信>` 对账三件套。`.docx` 意见用 `pandoc <文件> -t gfm --wrap=none` 读；要在原件上改用 `officecli`，改前另存。
 - **偏离披露红线**：项目内部 `analysis-log.md` 中对预设分析计划的偏离记录仅供研究者内部调整，**禁止在论文正文、表格/表注、图注或给编辑/审稿人的回复信中说明**。
 
 ## 4. 收尾与 Word
