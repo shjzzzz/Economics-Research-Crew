@@ -1,32 +1,85 @@
-# ERC academic figure style for matplotlib (plt.style.use("Templates/plot-style/erc.mplstyle"))
-# No in-figure title (the caption lives in the paper); serif Latin (Times New Roman) with SimSun fallback
-# for Chinese; series differ by line style and marker, so they stay distinct in grayscale print.
-# Export each figure twice with the same base name: fig.savefig("name.pdf"); fig.savefig("name.png")
-font.family: serif
+
+# ============================================================
+# ERC Academic Figure Style
+# Nature-inspired | MATLAB Box Style
+# ============================================================
+
+# Fonts
+font.family: Times New Roman, SimSun
 font.serif: Times New Roman, SimSun, DejaVu Serif
 font.size: 10
 mathtext.fontset: stix
 axes.unicode_minus: False
+
+# Axes (visual hierarchy: data line 1.4pt > frame/ticks 0.7pt > CI/ref 0.7pt)
 axes.titlesize: 0
 axes.labelsize: 10
-axes.linewidth: 0.8
-axes.spines.top: False
-axes.spines.right: False
+axes.linewidth: 0.7
+axes.edgecolor: black
+axes.labelcolor: black
+axes.spines.top: True
+axes.spines.right: True
+axes.axisbelow: True
 axes.grid: False
-axes.prop_cycle: cycler("color", ["000000", "4d4d4d", "808080", "b3b3b3"]) + cycler("linestyle", ["-", "--", ":", "-."]) + cycler("marker", ["o", "s", "^", "D"])
-lines.linewidth: 1.2
-lines.markersize: 4
-errorbar.capsize: 3
+
+# Nature / K-Dense colorblind-safe palette + redundant linestyle & balanced geometric markers
+axes.prop_cycle: cycler("color", ["1F4E79", "C8452D", "2A9D8F", "E69F00", "6A4C93", "6B6B6B"]) + cycler("linestyle", ["-", "--", "-.", ":", "-", "--"]) + cycler("marker", ["o", "s", "^", "D", "v", "p"])
+
+# Lines and markers (publication proportions for 6x4 in figure; avoids clutter in event studies)
+lines.linewidth: 1.4
+lines.markersize: 4.5
+lines.markeredgewidth: 0.6
+
+# Ticks - MATLAB Box style
 xtick.labelsize: 9
 ytick.labelsize: 9
-xtick.direction: out
-ytick.direction: out
+xtick.direction: in
+ytick.direction: in
+xtick.top: True
+ytick.right: True
+xtick.major.size: 3.0
+ytick.major.size: 3.0
+xtick.major.width: 0.7
+ytick.major.width: 0.7
+
+# Legend
 legend.fontsize: 9
 legend.frameon: False
+legend.handlelength: 2.2
+legend.handletextpad: 0.6
+
+# Error bars & continuous colormap (colorblind-safe viridis per K-Dense guidelines)
+errorbar.capsize: 2.5
+image.cmap: viridis
+
+# Figure
 figure.figsize: 6, 4
 figure.dpi: 100
+figure.facecolor: white
+axes.facecolor: white
+
+# Export
 savefig.dpi: 300
 savefig.bbox: tight
-savefig.pad_inches: 0.05
+savefig.pad_inches: 0.02
+savefig.facecolor: white
 pdf.fonttype: 42
 ps.fonttype: 42
+svg.fonttype: none
+
+# Compact layout; legend placed where it overlaps the data least
+figure.constrained_layout.use: True
+figure.constrained_layout.h_pad: 0.02
+figure.constrained_layout.w_pad: 0.02
+figure.constrained_layout.hspace: 0.02
+figure.constrained_layout.wspace: 0.02
+axes.labelpad: 2.5
+xtick.major.pad: 2.5
+ytick.major.pad: 2.5
+legend.loc: best
+legend.borderaxespad: 0.4
+legend.borderpad: 0.2
+legend.labelspacing: 0.3
+legend.columnspacing: 1.0
+# Merge related figures: fig, axs = plt.subplots(1, 2, figsize=(6.4, 2.8), sharey=True), then one shared legend:
+#   fig.legend(*axs[0].get_legend_handles_labels(), loc="outside upper center", ncols=3)

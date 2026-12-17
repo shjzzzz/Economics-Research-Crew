@@ -1,0 +1,44 @@
+{
+  "_comment": "Upstream design-pattern & visualization tracker for K-Dense-AI/scientific-agent-skills (MIT). ERC ships its MIT scientific-visualization skill and aligns plot-style templates (erc.mplstyle, erc_theme.R, erc_graph.do) with K-Dense publication visual-hierarchy standards.",
+  "name": "scientific-agent-skills",
+  "label": "K-Dense Scientific Agent Skills",
+  "repo": "K-Dense-AI/scientific-agent-skills",
+  "url": "https://github.com/K-Dense-AI/scientific-agent-skills",
+  "license": "MIT",
+  "policy": "ship MIT scientific-visualization skill with upstream LICENSE and align ERC Matplotlib/ggplot2/Stata plot templates to K-Dense publication standards; wet-lab/bioinformatics/chemistry skills excluded",
+  "last_audited_tag": "",
+  "last_audited_sha": "157fc7be",
+  "last_audited_date": "2026-12-18",
+  "last_audit_note": "Initial tracking at 157fc7be: harmonized marker size (~4.5pt), line-width hierarchy (data > frame > CI) and colorblind/B&W-safe geometric shapes across erc.mplstyle, erc_theme.R and erc_graph.do. See reviews/scientific-agent-skills-2026-12-18.md.",
+  "adopted_patterns": [
+    {
+      "id": "publication-visual-hierarchy",
+      "erc_files": [
+        "payload/Templates/plot-style/erc.mplstyle",
+        "payload/Templates/plot-style/erc_theme.R",
+        "payload/Templates/plot-style/erc_graph.do"
+      ],
+      "tests": [
+        "plot styles enforce K-Dense publication visual hierarchy"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "wet_lab_and_bio",
+      "keywords": ["biopython", "rdkit", "scanpy", "alphafold", "protein", "genomics", "clinical", "chem"],
+      "reason": "Bioinformatics/chemistry/wet-lab skills outside economics and social science scope"
+    }
+  ],
+  "capabilities": {
+    "scientific_visualization": {
+      "keywords": ["scientific-visualization", "matplotlib", "ggplot", "publication", "colorblind", "okabe", "viridis", "mplstyle", "figure"],
+      "files": [
+        "payload/.claude/skills/scientific-visualization/",
+        "payload/Templates/plot-style/erc.mplstyle",
+        "payload/Templates/plot-style/erc_theme.R",
+        "payload/Templates/plot-style/erc_graph.do"
+      ]
+    }
+  }
+}

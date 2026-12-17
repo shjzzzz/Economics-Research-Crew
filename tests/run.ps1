@@ -2094,7 +2094,12 @@ $advObj21 = if ($advRaw21) { $advRaw21 | ConvertFrom-Json } else { $null }
 $env:ERC_HOOK_MODE = $oldHm21
 Ok ($null -ne $warnObj21 -and $warnObj21.hookSpecificOutput.additionalContext -match "智能预警" -and $null -eq $warnObj21.hookSpecificOutput.permissionDecision -and $null -ne $advObj21 -and $advObj21.hookSpecificOutput.additionalContext -match "advisory" -and $null -eq $advObj21.hookSpecificOutput.permissionDecision) "orchestrator_guard emits early smart advisory on first failure and downgrades circuit-breaker to advisory in ERC_HOOK_MODE=advisory"
 $upVer21 = ((& $py -X utf8 (Join-Path (Split-Path $PSScriptRoot -Parent) "tools\check_upstreams.py") verify 2>&1) -join "`n")
-Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice") "claude-code-best-practice upstream manifest is tracked and verified"
+Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice" -and $upVer21 -match "scientific-agent-skills") "claude-code-best-practice upstream manifest is tracked and verified"
+# 15. K-Dense scientific-agent-skills publication plot-style hierarchy across matplotlib, ggplot2 and Stata
+$mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplstyle"), $enc)
+$rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)
+$sgr21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_graph.do"), $enc)
+Ok ($mpl21 -match "lines\.linewidth:\s*1\.4" -and $mpl21 -match "lines\.markersize:\s*4\.5" -and $mpl21 -match "image\.cmap:\s*viridis" -and $mpl21 -match "svg\.fonttype:\s*none" -and $rth21 -match "linewidth = 0\.50" -and $rth21 -match "linewidth = 0\.28" -and $rth21 -match "c\(16, 15, 17, 18, 1, 0\)" -and $sgr21 -match 'global erc_shapes\s+"O S T D Oh Sh"' -and $sgr21 -match "msize\(medsmall\)" -and $sgr21 -match "lwidth\(medthick\)") "plot styles enforce K-Dense publication visual hierarchy across matplotlib, ggplot2 and Stata"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
