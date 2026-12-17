@@ -2104,6 +2104,11 @@ Ok ($mpl21 -match "lines\.linewidth:\s*1\.4" -and $mpl21 -match "lines\.markersi
 $phil21 = Join-Path $v21 "Meta\philosophy.md"
 $philTxt21 = if (Test-Path $phil21) { [IO.File]::ReadAllText($phil21, $enc) } else { "" }
 Ok ((Test-Path $phil21) -and $philTxt21 -match "纯粹理性批判" -and $philTxt21 -match "实践理性批判" -and $philTxt21 -match "判断力批判" -and $philTxt21 -match "反思判断力" -and $philTxt21 -match "前景理论") "installer ships Meta/philosophy.md grounding ERC in Kant's Three Critiques and Kahneman's behavioral framework"
+# 17. Long-manuscript context hygiene: paper_tools handoff capsule + focused /compact command
+$ho21 = ((& $py -X utf8 $pt21 --vault $v21 handoff $envFile21 --section "Results" --next "Robustness" --write --json) -join "`n") | ConvertFrom-Json
+$hoPath21 = Join-Path $v21 "01-Research-Projects\demo21\paper\HANDOFF.md"
+$hoTxt21 = if (Test-Path $hoPath21) { [IO.File]::ReadAllText($hoPath21, $enc) } else { "" }
+Ok ($LASTEXITCODE -eq 0 -and (Test-Path $hoPath21) -and $ho21.bytes -lt 2500 -and $ho21.compact_cmd -match "/compact.*Robustness" -and $hoTxt21 -match "envelope" -and $hoTxt21 -match "kb_search\.py context") "paper_tools handoff writes compact HANDOFF.md capsule with focused /compact and next-section commands"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

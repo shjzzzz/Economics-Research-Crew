@@ -3584,6 +3584,77 @@ def cmd_envelope(a):
             print("> 下文衔接：\n" + scoped["next_head"])
 
 
+def cmd_handoff(a):
+    """Write a compact (<2 KB) chapter-transition HANDOFF.md capsule + focused /compact command to defeat context rot."""
+    import hashlib
+    text = _read_doc_plain(a.file)
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    lines = text.splitlines()
+    sections = []
+    for i, ln in enumerate(lines, 1):
+        mo = ATX_RE.match(ln)
+        if mo:
+            sections.append({"line": i, "level": len(mo.group(1)), "title": mo.group(2).strip()})
+    cites = sorted({k for g in re.findall(r"\[([^\[\]]*@[^\[\]]*)\]", text) for k in re.findall(r"@([A-Za-z][A-Za-z0-9_:\-]*)", g)})
+    results = sorted(set(re.findall(r"\{\{res:([A-Za-z0-9_.\-:]+)", text)))
+    claims = sorted(set(re.findall(r"<!--\s*claim:\s*([A-Za-z0-9_\-]+)\s*-->", text)))
+    open_qs = [m.strip() for m in re.findall(r"⟦问：[^⟧]+⟧", text)]
+    tail = ""
+    done_sec = a.section or ""
+    if done_sec and sections:
+        q = done_sec.lower()
+        hit = next((idx for idx, s in enumerate(sections) if q in s["title"].lower()), None)
+        if hit is not None:
+            done_sec = sections[hit]["title"]
+            end = sections[hit + 1]["line"] - 1 if hit + 1 < len(sections) else len(lines)
+            seg = [ln for ln in lines[max(0, end - 5):end] if ln.strip()][-3:]
+            tail = "\n".join(seg)
+    nxt = (a.next or "下一节").strip()
+    compact_cmd = "/compact 保留 paper/HANDOFF.md、下一节「%s」目标与未决问题，丢弃前序已落盘草稿与调试日志" % nxt
+    spine = " / ".join(s["title"] for s in sections[:12]) or "无标题"
+    md_lines = [
+        "---",
+        "type: paper-handoff",
+        "file: %s" % os.path.basename(a.file),
+        "sha256: %s" % sha,
+        "---",
+        "",
+        "# 写作换节交接胶囊（Context Hygiene）",
+        "- 稿件：`%s`（%d 行，sha `%s`）" % (os.path.basename(a.file), len(lines), sha),
+        "- 脊柱：%s" % spine,
+        "- 锚点：引文 %d | 结果 %d | 主张 %d | 未决 `⟦问⟧` %d" % (len(cites), len(results), len(claims), len(open_qs)),
+        "- 刚完成：%s；下一节：**%s**" % (done_sec or "（未指定）", nxt),
+    ]
+    if open_qs:
+        md_lines.append("- 待决问题：" + "；".join(open_qs[:5]))
+    if tail:
+        md_lines += ["", "## 上节末尾衔接", tail]
+    md_lines += [
+        "",
+        "## 推荐瘦身与下节开工命令",
+        "- 压缩当前会话：`%s`" % compact_cmd,
+        "- 切片读下节：`python .claude/scripts/paper_tools.py envelope %s --section \"%s\"`" % (os.path.basename(a.file), nxt),
+        "- 按节取证：`python .claude/scripts/kb_search.py context \"<本段论点>\" --section literature|theory|empirical|results --vault .`",
+        "",
+    ]
+    md = "\n".join(md_lines)
+    written = None
+    if a.write:
+        out_p = os.path.join(os.path.dirname(os.path.abspath(a.file)), "HANDOFF.md")
+        with open(out_p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(md)
+        written = out_p
+    payload = {"file": a.file, "sha256": sha, "lines": len(lines), "done_section": done_sec,
+               "next_section": nxt, "open_questions": open_qs[:10], "compact_cmd": compact_cmd,
+               "written": written, "bytes": len(md.encode("utf-8"))}
+    if a.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(md)
+        if written:
+            print("已写入：%s（%d 字节）" % (written, payload["bytes"]))
+
+
 TRIAD_LABEL_RE = re.compile(r"(?<![A-Za-z0-9])R(\d+)\s*[-–—.:#/\s]*C(?:omment)?\s*#?\s*(\d+)(?![A-Za-z0-9])", re.I)
 
 
@@ -3807,6 +3878,7 @@ def main(argv=None):
     p = top.add_parser("questions"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_questions)
     p = top.add_parser("report"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_report)
     p = top.add_parser("envelope"); p.add_argument("file"); p.add_argument("--section"); p.add_argument("--max-chars", type=int, default=6000); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_envelope)
+    p = top.add_parser("handoff"); p.add_argument("file"); p.add_argument("--section"); p.add_argument("--next"); p.add_argument("--write", action="store_true"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_handoff)
     tr = top.add_parser("triad").add_subparsers(dest="cmd", required=True)
     p = tr.add_parser("check"); p.add_argument("--clean", required=True); p.add_argument("--tracked", required=True); p.add_argument("--response", required=True); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_triad_check)
     p = top.add_parser("doctor"); p.add_argument("files", nargs="+"); p.add_argument("--strict", action="store_true"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_doctor)
