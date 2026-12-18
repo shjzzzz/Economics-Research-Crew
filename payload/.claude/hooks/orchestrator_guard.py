@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 _CLI_OPTS = r'''(?:--\S+(?:=\S+|\s+(?:"[^"]*"|'[^']*'|\S+))\s+)*'''
 GATE_CMD = re.compile(r"orchestrator\.py[\"']?\s+" + _CLI_OPTS + r"gate\b")
 PROTECTED_FILE = re.compile(r"(?:^|/)(?:STATE\.json|run-ledger\.jsonl|citation-map\.json|results-ledger\.json|spec-ledger\.json|data-diagnostics\.json|reviews\.json)$", re.I)
+USER_OWNED_GUARD = re.compile(r"(?:^|/)Meta/(?:purpose\.md|aliases\.csv)$", re.I)
 ZNOTE_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+zotero-note\b.*--yes\b")
 CONFIRM_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+confirm\b")
 RESULT_HUMAN_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"results\s+(?:confirm|waive)\b")
@@ -60,11 +61,15 @@ def main():
         # avoid importing orchestrator.py or reading pipeline-stages.json unless a pattern actually matches.
         if tool in ("Write", "Edit", "MultiEdit"):
             fp = (ti.get("file_path") or "").replace("\\", "/")
-            if not PROTECTED_FILE.search(fp):
+            is_ledger = bool(PROTECTED_FILE.search(fp))
+            is_user_owned = bool(USER_OWNED_GUARD.search(fp))
+            if not (is_ledger or is_user_owned):
                 return
             import orchestrator as orc
             if not orc.find_vault(data.get("cwd")):
                 return
+            if is_user_owned:
+                ask("%s 属研究者自维护资产（研究方向/批准的同义词表），请确认已获研究者批准再写入。" % os.path.basename(fp))
             ask("%s 由脚本维护，通常应改用 orchestrator.py / paper_tools.py 的命令；确需直接编辑再放行。" % os.path.basename(fp))
 
         if tool in ("Bash", "PowerShell"):

@@ -2145,6 +2145,9 @@ Ok ($prSc21 -match '"permissionDecision":\s*"ask"' -and $prRm21 -match '"permiss
 $wmC21 = Join-Path $v21 ".claude\rules\wiki-maintenance.md"
 $wmA21 = Join-Path $v21 ".agents\rules\wiki-maintenance.md"
 Ok ((Test-Path $wmC21) -and (Test-Path $wmA21) -and ([IO.File]::ReadAllText($wmA21, $enc)) -notmatch "\.claude/") "wiki-maintenance path-scoped rule synced to both .claude/rules and .agents/rules"
+$purAsk21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 "Meta\purpose.md")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+$aliAsk21 = ((@{tool_name="Write"; tool_input=@{file_path=(Join-Path $v21 "Meta\aliases.csv")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+Ok ($purAsk21 -match '"permissionDecision":\s*"ask"' -and $aliAsk21 -match '"permissionDecision":\s*"ask"') "orchestrator_guard asks before editing researcher-owned Meta/purpose.md or Meta/aliases.csv"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
