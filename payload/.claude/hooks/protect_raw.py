@@ -21,7 +21,9 @@ import sys
 PROTECTED = ["06-data/raw", "03-literature/_sources"]
 NO_DELETE_DIRS = ["01-research-projects", "03-literature", "04-theories", "05-methods", "08-research-notes", "02-areas", "09-writing", "10-archive", "meta"]
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
-HARNESS_CFG = re.compile(r"/\.claude/(?:hooks/|settings[^/]*\.json$)|/\.agents/hooks")  # the agent's own guard rails
+HARNESS_CFG = re.compile(r"/\.claude/(?:hooks/|scripts/|settings[^/]*\.json$)|/\.agents/(?:hooks|scripts)")  # the agent's own guard rails and checkers
+IRREVERSIBLE_RM = re.compile(r"(?i)(?:rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|remove-item\b[^\n;]*-recurse|rmdir\s+/s)")
+FORCE_PUSH = re.compile(r"(?i)\bgit\s+push\b[^\n;]*(?:--force\b|-f\b|--force-with-lease\b)")
 DESTRUCTIVE = re.compile(
     r"(?i)(?:^|[\s;&|(])(rm|rmdir|mv|move|del|erase|ren|rename|truncate|shred|"
     r"remove-item|move-item|rename-item|set-content|add-content|clear-content|out-file|tee)\b"
@@ -58,6 +60,17 @@ def done():
     # agy expects JSON on stdout; "ask" keeps its normal permission flow ("allow" would auto-approve)
     if AGY:
         sys.stdout.write('{"decision":"ask"}\n')
+    sys.exit(0)
+
+
+def deny_hard(msg):
+    if AGY:
+        sys.stdout.write(json.dumps({"decision": "deny", "reason": "BLOCKED by protect_raw hook: " + msg}) + "\n")
+        sys.exit(0)
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": "protect_raw（不可逆操作硬拦截）：" + msg}}) + "\n")
+    sys.stdout.flush()
     sys.exit(0)
 
 
@@ -118,6 +131,11 @@ def main():
 
     if tool in ("Bash", "PowerShell"):
         cmd = ti.get("command", "") or ""
+        ncmd = norm(cmd)
+        if FORCE_PUSH.search(cmd):
+            deny_hard("禁止强制推送（git push --force/-f），该操作不可逆，可能覆盖远端历史。")
+        if IRREVERSIBLE_RM.search(cmd) and mentions_dir(ncmd, PROTECTED):
+            deny_hard("禁止递归强制删除原始资料目录（06-Data/raw 或 03-Literature/_sources），该操作不可逆。")
         n = norm(cmd)
         if any(pr in n for pr in PROTECTED):
             if DESTRUCTIVE.search(cmd):

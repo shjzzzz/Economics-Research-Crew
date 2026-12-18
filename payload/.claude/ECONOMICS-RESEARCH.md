@@ -47,18 +47,10 @@ S1 问题与 estimand → S2 文献争论与缺口 → S3 竞争机制与制度�
 
 协作分工见 `Meta/collaboration-protocol.md`，写法见 `Meta/style-guide.md`；`Meta/mechanism-library.md` 只提供假说，不是证据。
 
-## 5. 计量、政策文件与证据纪律
-<important if="执行计量分析、核查政策法源或检索知识库">
-- **可复现**：每个进稿件的数字都能追到登记簿里的脚本、输入数据（含 SHA256）、软件版本与随机种子，并能重跑一致（`results verify`）；手工改表、复制粘贴数字、不留脚本的探索结果都不算数。
-- **计量**：区分相关、预测与因果；报告 estimand、假设、聚类层级、样本瀑布、经济量级（相对均值/标准差或弹性）与软件版本。做现代诊断：交错 DID（CS/SA/Bacon/HonestDiD）、IV（有效 F/AR/排他性/LATE）、RDD/聚束（连续性/操纵/带宽）；机器学习因果估计（DML、因果森林、双重稳健 DID）只估计干扰函数或异质性，不提供识别、不提高因果措辞上限。处理组与对照组入样条件必须一致；固定效应或前趋势不显著都不能证明因果；不得静默筛样本、缩尾或 p-hacking。**显著性默认双侧 5%、置信区间 95%**；10% 水平可接受，措辞弱于 5%；用 90% 区间在图注表注写明；正文写实际达到的 1%/5%/10% 水平。
-- **证据与政策文件**：区分事实、模型解释与假说；保留 DOI/URL 与页/表/式定位。法律、法规和国家政策文件须注明发文机关、文号、发布/生效日期、修订/废止状态、适用范围与冲突适用顺序（见 `policy-analysis-agent`）。
-- **上下文纪律**：查库先用 `kb_search.py search` / `context`；文献原文、数据表与图表留在本地，正文只写 `{{res:...}}`、`[@key]` 与图片路径指针并由本地脚本渲染，主会话不整篇读 PDF、大表或批量载图。`Meta/results-ledger.json`、`citation-map.json` 等大台账不整份读取，用 `paper_tools.py results|cite|spec` 子命令查询；`Meta/style-guide.md` 按其顶部「读取范围」只读相关章节；子代理只传路径、只回摘要，不回传全文。
-- **问答与写作**：先读相关的 `Meta/domains/*.md` 和所在目录的 `DOMAIN.md`；给数字、因果或法条结论时按 `Meta/collaboration-protocol.md`「问答核查与依据」办。
+## 5. 计量、证据与知识库指针（细则下沉至 `.claude/rules/` 与各 Skill）
+<important if="执行计量分析、核查政策法源或维护知识库">
+- **计量与可复现**：区分相关/预测/因果，报告 estimand、识别假设、聚类、经济量级与现代诊断（DID/IV/RDD/聚束），默认双侧 5% 显著性（正文写实际 1%/5%/10%）；数字须能由脚本与原始数据重跑一致（`results verify`）。
+- **政策与法源**：须注明发文机关、文号、发布/生效日期、修订/废止状态与冲突适用顺序（见 `policy-analysis-agent`）。
+- **上下文与台账纪律**：查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`（不整份读大台账/PDF/大表）；子代理只传路径、只回摘要。
+- **知识库维护**：`Meta/purpose.md` 由研究者填写；两步摄入走 `/ingest-source`，体检与刷新地图用 `wiki_lint.py lint` / `map`（细则见 `.claude/rules/wiki-maintenance.md`）。
 </important>
-
-## 6. 知识库维护
-- `Meta/purpose.md` 为空时提醒研究者，不得自定研究方向。
-- 路由与更新：`Meta/index.md` 同时路由文件系统（`Meta/folder-map.md`）与知识图谱（`Meta/link-map.md` 枢纽 → `[[双链]]`）；每次摄入/体检/整理都更新 `Meta/index.md` 并追加 `Meta/log.md`。
-- Tier 1 frontmatter：`type`（`literature|theory|method|synthesis|query|research-project|dataset|analysis-plan|analysis-log`）、`sources`、`updated`、`verification`（`verified|unverified`）；文献卡加 `cite_key`。
-- 两步摄入（`/ingest-source`）：先分析并等批准 → 写入并交叉链接 → 更新 `Meta/index.md`、`Meta/source-registry.md`（SHA256）与 `Meta/log.md`；矛盾记入 `Meta/review-queue.md`。
-- 确定性检查与地图：先 `python .claude/scripts/wiki_lint.py lint --vault .`，再 `map`。S12 后经研究者同意，把关键发现沉淀到 `08-Research-Notes/`（`type: synthesis`）。

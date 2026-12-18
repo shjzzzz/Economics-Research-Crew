@@ -2130,6 +2130,21 @@ $gapOkC = ((@{tool_name="Write"; tool_input=@{file_path=$projNew21; content=$gap
 Ok ([string]::IsNullOrWhiteSpace($gapOkC)) "require_outline stays silent when PROJECT.md already covers 5y+1y gap, theory/method increment and feasibility"
 $scClr21 = ((@{cwd=$v21; source="clear"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
 Ok ($scClr21 -match "ERC 热激活" -and $scClr21 -match "路径规则" -and $scClr21 -match "无需重启终端") "SessionStart(clear) confirms hot-reload of latest rules/hooks/scripts without terminal restart"
+# 20. Rethinking Claude Code audit: Stop hook (3-try breaker), checker self-protection & irreversible deny, lean baseline + wiki-maintenance rule
+$badStop21 = Join-Path $v21 "01-Research-Projects\demo21\paper\bad_stop.md"
+[IO.File]::WriteAllText($badStop21, "Uncited [@ghost_stop_2026] claim.`n", $enc)
+$st1 = ((@{hook_event_name="Stop"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $vp21 2>$null) -join "`n"
+$st2 = ((@{hook_event_name="Stop"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $vp21 2>$null) -join "`n"
+$st3 = ((@{hook_event_name="Stop"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $vp21 2>$null) -join "`n"
+Ok ($st1 -match '"decision":\s*"block"' -and $st2 -match '"decision":\s*"block"' -and [string]::IsNullOrWhiteSpace($st3)) "validate_paper Stop hook blocks twice on broken draft then releases on 3rd try to prevent runaway loops"
+$pr21 = Join-Path $v21 ".claude\hooks\protect_raw.py"
+$prSc21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 ".claude\scripts\paper_tools.py")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
+$prRm21 = ((@{tool_name="Bash"; tool_input=@{command="rm -rf 06-Data/raw"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
+$prFp21 = ((@{tool_name="Bash"; tool_input=@{command="git push --force origin main"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
+Ok ($prSc21 -match '"permissionDecision":\s*"ask"' -and $prRm21 -match '"permissionDecision":\s*"deny"' -and $prFp21 -match '"permissionDecision":\s*"deny"') "protect_raw guards checker scripts (ask) and hard-denies irreversible rm -rf raw and git push --force"
+$wmC21 = Join-Path $v21 ".claude\rules\wiki-maintenance.md"
+$wmA21 = Join-Path $v21 ".agents\rules\wiki-maintenance.md"
+Ok ((Test-Path $wmC21) -and (Test-Path $wmA21) -and ([IO.File]::ReadAllText($wmA21, $enc)) -notmatch "\.claude/") "wiki-maintenance path-scoped rule synced to both .claude/rules and .agents/rules"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

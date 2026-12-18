@@ -9,10 +9,12 @@ Self-contained & lightweight: avoids importing paper_tools.py or hashing source 
 Unverified-but-registered citations and bare statistics are reported by `paper_tools.py cite/results check`.
 Fails open.
 """
+import glob
 import json
 import os
 import re
 import sys
+import time
 
 CODE_FENCE = re.compile(r"```.*?```", re.S)
 CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
@@ -52,62 +54,131 @@ def load_entries(path):
         return (json.load(fh) or {}).get("entries", {})
 
 
+def _check_file(vault, path):
+    nl = path.replace("\\", "/").lower()
+    base = os.path.basename(nl)
+    is_paper = "/paper/" in nl and "/paper/versions/" not in nl and not base.startswith("worklog-") and base != "handoff.md"
+    is_plan = base == "analysis-plan.md" and "/paper/" not in nl
+    if not nl.endswith(".md") or "01-research-projects/" not in nl or not (is_paper or is_plan):
+        return []
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        text = CODE_FENCE.sub("", fh.read())
+    rel = os.path.relpath(path, vault).replace("\\", "/")
+    if is_plan:
+        problems = []
+        if not SPEC_ID_RE.search(text):
+            problems.append("%s：未发现预设规格编号（如 <项目>.s1）；请按 Templates/analysis-plan.md 补全规格 id 以便跨阶段衔接" % rel)
+        if not FALSIFY_RE.search(text):
+            problems.append("%s：未发现证伪标准（什么结果会证伪主结论）；请在威胁—检验矩阵中事前写明证伪条件" % rel)
+        return problems
+    c_entries = load_entries(os.path.join(vault, "Meta", "citation-map.json"))
+    parts = rel.split("/")
+    proj_res = (os.path.join(vault, "01-Research-Projects", parts[1], "results-ledger.json")
+                if len(parts) >= 3 and parts[0].lower() == "01-research-projects" else "")
+    res_file = proj_res if (proj_res and os.path.isfile(proj_res)) else os.path.join(vault, "Meta", "results-ledger.json")
+    r_entries = load_entries(res_file)
+    c_errs = sorted({
+        "%s：引用键 @%s 不在引文表中" % (rel, k)
+        for grp in CITE_GROUP.findall(text)
+        for k in CITE_KEY.findall(grp)
+        if k not in c_entries
+    })
+    r_errs = sorted({
+        "%s：{{res:%s}} 不在结果登记簿中" % (rel, mo.group(1))
+        for mo in PLACEHOLDER.finditer(text)
+        if mo.group(1) not in r_entries
+    })
+    prose = re.sub(r"<!--.*?-->", "", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), flags=re.S)
+    style = ["%s：双重负号“%s”（写“减少100元”，不写“减少-100元”）" % (rel, mo.group(0)) for mo in NEG_DROP.finditer(prose)][:3]
+    if STRAIGHT_Q.search(prose):
+        style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
+    if base != "outline.md":
+        for mo in list(POST_HOC_LEAK_RE.finditer(prose))[:2]:
+            style.append("%s：禁止在稿件/脚注中出现“%s”（不得交代事前/事后、预先登记或偏离分析计划）；请删除该表述" % (rel, mo.group(0)))
+        for mo in list(DEFENSIVE_LEAK_RE.finditer(prose))[:2]:
+            style.append("%s：禁止防御性/辩护性写法“%s”；请改为正面推进逻辑" % (rel, mo.group(0)))
+    if base == "outline.md":
+        qs = OPEN_Q.findall(prose)
+        if qs:
+            style.append("%s：大纲含 %d 处未决问题（如 %s）；过 S8 关卡前需清零（运行 paper_tools.py questions 查看）" % (rel, len(qs), qs[0][:30]))
+    return c_errs + r_errs + style
+
+
+def _handle_stop(data):
+    """Stop hook: verify recently edited paper drafts with a hard 3-try circuit breaker."""
+    cwd = data.get("cwd") or os.getcwd()
+    vault = find_vault(cwd)
+    if not vault:
+        return
+    now_t = time.time()
+    recent = []
+    for p in glob.glob(os.path.join(vault, "01-Research-Projects", "*", "paper", "*.md")):
+        b = os.path.basename(p).lower()
+        if b.startswith("worklog-") or b in ("handoff.md", "outline.md"):
+            continue
+        try:
+            if now_t - os.path.getmtime(p) <= 300:
+                recent.append(p)
+        except OSError:
+            continue
+    state_p = os.path.join(vault, ".erc-stop-retries.json")
+    if not recent:
+        if os.path.isfile(state_p):
+            try:
+                os.remove(state_p)
+            except OSError:
+                pass
+        return
+    problems = []
+    for p in sorted(recent):
+        problems.extend(_check_file(vault, p))
+    if not problems:
+        if os.path.isfile(state_p):
+            try:
+                os.remove(state_p)
+            except OSError:
+                pass
+        return
+    tries = 0
+    if os.path.isfile(state_p):
+        try:
+            with open(state_p, encoding="utf-8") as fh:
+                tries = int((json.load(fh) or {}).get("tries") or 0)
+        except Exception:
+            tries = 0
+    tries += 1
+    if tries >= 3:
+        try:
+            if os.path.isfile(state_p):
+                os.remove(state_p)
+        except OSError:
+            pass
+        return  # hard 3-try cap: let Claude stop and report to the researcher
+    try:
+        with open(state_p, "w", encoding="utf-8") as fh:
+            json.dump({"tries": tries}, fh)
+    except OSError:
+        pass
+    reason = ("Stop 收口校验未通过（第 %d/3 次，请修正以下问题后再结束）：\n" % tries) + "\n".join("  - " + p for p in problems[:6])
+    sys.stdout.buffer.write((json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False) + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
 def main():
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))
-        fp = ((data.get("tool_input") or {}).get("file_path") or "")
-        nl = fp.replace("\\", "/").lower()
-        base = os.path.basename(nl)
-        is_paper = "/paper/" in nl and "/paper/versions/" not in nl and not base.startswith("worklog-")
-        is_plan = base == "analysis-plan.md" and "/paper/" not in nl
-        if not nl.endswith(".md") or "01-research-projects/" not in nl or not (is_paper or is_plan):
+        if data.get("hook_event_name") == "Stop":
+            _handle_stop(data)
             return
+        fp = ((data.get("tool_input") or {}).get("file_path") or "")
         cwd = data.get("cwd") or os.getcwd()
         vault = find_vault(cwd)
         path = fp if os.path.isabs(fp) else os.path.join(cwd, fp)
-        if not vault or not os.path.isfile(path):
+        if not vault:
             return
-        with open(path, encoding="utf-8-sig", errors="replace") as fh:
-            text = CODE_FENCE.sub("", fh.read())
-        rel = os.path.relpath(path, vault).replace("\\", "/")
-        if is_plan:
-            problems = []
-            if not SPEC_ID_RE.search(text):
-                problems.append("%s：未发现预设规格编号（如 <项目>.s1）；请按 Templates/analysis-plan.md 补全规格 id 以便跨阶段衔接" % rel)
-            if not FALSIFY_RE.search(text):
-                problems.append("%s：未发现证伪标准（什么结果会证伪主结论）；请在威胁—检验矩阵中事前写明证伪条件" % rel)
-        else:
-            c_entries = load_entries(os.path.join(vault, "Meta", "citation-map.json"))
-            parts = rel.split("/")
-            proj_res = (os.path.join(vault, "01-Research-Projects", parts[1], "results-ledger.json")
-                        if len(parts) >= 3 and parts[0].lower() == "01-research-projects" else "")
-            res_file = proj_res if (proj_res and os.path.isfile(proj_res)) else os.path.join(vault, "Meta", "results-ledger.json")
-            r_entries = load_entries(res_file)
-            c_errs = sorted({
-                "%s：引用键 @%s 不在引文表中" % (rel, k)
-                for grp in CITE_GROUP.findall(text)
-                for k in CITE_KEY.findall(grp)
-                if k not in c_entries
-            })
-            r_errs = sorted({
-                "%s：{{res:%s}} 不在结果登记簿中" % (rel, mo.group(1))
-                for mo in PLACEHOLDER.finditer(text)
-                if mo.group(1) not in r_entries
-            })
-            prose = re.sub(r"<!--.*?-->", "", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), flags=re.S)
-            style = ["%s：双重负号“%s”（写“减少100元”，不写“减少-100元”）" % (rel, mo.group(0)) for mo in NEG_DROP.finditer(prose)][:3]
-            if STRAIGHT_Q.search(prose):
-                style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
-            if base != "outline.md":
-                for mo in list(POST_HOC_LEAK_RE.finditer(prose))[:2]:
-                    style.append("%s：禁止在稿件/脚注中出现“%s”（不得交代事前/事后、预先登记或偏离分析计划）；请删除该表述" % (rel, mo.group(0)))
-                for mo in list(DEFENSIVE_LEAK_RE.finditer(prose))[:2]:
-                    style.append("%s：禁止防御性/辩护性写法“%s”；请改为正面推进逻辑" % (rel, mo.group(0)))
-            if base == "outline.md":
-                qs = OPEN_Q.findall(prose)
-                if qs:
-                    style.append("%s：大纲含 %d 处未决问题（如 %s）；过 S8 关卡前需清零（运行 paper_tools.py questions 查看）" % (rel, len(qs), qs[0][:30]))
-            problems = c_errs + r_errs + style
+        problems = _check_file(vault, path)
     except Exception:
         return
     if problems:
