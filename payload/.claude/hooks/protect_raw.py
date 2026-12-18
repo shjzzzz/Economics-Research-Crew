@@ -22,6 +22,7 @@ PROTECTED = ["06-data/raw", "03-literature/_sources"]
 NO_DELETE_DIRS = ["01-research-projects", "03-literature", "04-theories", "05-methods", "08-research-notes", "02-areas", "09-writing", "10-archive", "meta"]
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 HARNESS_CFG = re.compile(r"/\.claude/(?:hooks/|scripts/|settings[^/]*\.json$)|/\.agents/(?:hooks|scripts)")  # the agent's own guard rails and checkers
+SECRET_FILE = re.compile(r"(?i)(?:^|/)(?:\.env(?:\.[^/]+)?|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials\.json)$|/(?:\.ssh|\.aws)/")
 IRREVERSIBLE_RM = re.compile(r"(?i)(?:rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|remove-item\b[^\n;]*-recurse|rmdir\s+/s)")
 FORCE_PUSH = re.compile(r"(?i)\bgit\s+push\b[^\n;]*(?:--force\b|-f\b|--force-with-lease\b)")
 DESTRUCTIVE = re.compile(
@@ -53,7 +54,7 @@ def mentions_dir(norm_cmd, dirs):
 AGY = False  # set when the input comes from Antigravity (agy) instead of Claude Code
 # agy tool names / argument keys (confirmed by a live PreToolUse probe) -> Claude equivalents
 AGY_TOOLS = {"write_file": ("Write", "Path", "file_path"), "edit_file": ("Edit", "Path", "file_path"),
-             "run_command": ("Bash", "CommandLine", "command")}
+             "read_file": ("Read", "Path", "file_path"), "run_command": ("Bash", "CommandLine", "command")}
 
 
 def done():
@@ -111,6 +112,12 @@ def main():
         AGY = '"toolCall"' in raw  # agy still needs a JSON answer when its input is unreadable
         done()
     cwd = data.get("cwd") or os.getcwd()
+
+    if tool == "Read":
+        fp = ti.get("file_path") or ""
+        if fp and SECRET_FILE.search(norm(fp)):
+            deny_hard("禁止读取密钥/凭据文件（%s），防止明文凭据写入长会话记录。" % fp)
+        done()
 
     if tool in FILE_TOOLS:
         fp = ti.get("file_path") or ti.get("notebook_path") or ""

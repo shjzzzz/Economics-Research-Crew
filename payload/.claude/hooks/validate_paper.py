@@ -162,6 +162,8 @@ def _handle_stop(data):
     except OSError:
         pass
     reason = ("Stop 收口校验未通过（第 %d/3 次，请修正以下问题后再结束）：\n" % tries) + "\n".join("  - " + p for p in problems[:6])
+    if len(reason) > 1800:
+        reason = reason[:1780] + "\n…（已截断，其余项请运行 paper_tools.py doctor 查看）"
     sys.stdout.buffer.write((json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False) + "\n").encode("utf-8"))
     sys.stdout.buffer.flush()
 

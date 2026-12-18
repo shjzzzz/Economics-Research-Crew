@@ -2148,6 +2148,12 @@ Ok ((Test-Path $wmC21) -and (Test-Path $wmA21) -and ([IO.File]::ReadAllText($wmA
 $purAsk21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 "Meta\purpose.md")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
 $aliAsk21 = ((@{tool_name="Write"; tool_input=@{file_path=(Join-Path $v21 "Meta\aliases.csv")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
 Ok ($purAsk21 -match '"permissionDecision":\s*"ask"' -and $aliAsk21 -match '"permissionDecision":\s*"ask"') "orchestrator_guard asks before editing researcher-owned Meta/purpose.md or Meta/aliases.csv"
+# 21. Long-session hardening (Lydia Hallie 20 steps): block secret file reads into transcript + cap Minor review bloat
+$envReadC = ((@{tool_name="Read"; tool_input=@{file_path=(Join-Path $v21 ".env.production")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
+$sshReadA = ((@{toolCall=@{name="read_file"; args=@{Path="C:/Users/me/.ssh/id_rsa"}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v21 ".agents\hooks\protect_raw.py") 2>$null) -join "`n"
+$normReadA = ((@{toolCall=@{name="read_file"; args=@{Path=(Join-Path $v21 "Meta\index.md")}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v21 ".agents\hooks\protect_raw.py") 2>$null) -join "`n"
+Ok ($envReadC -match '"permissionDecision":\s*"deny"' -and $sshReadA -match '"decision":\s*"deny"' -and $normReadA -match '"decision":\s*"ask"') "protect_raw hard-denies reading .env/.ssh secret files into long transcripts while allowing normal reads"
+Ok (([IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)) -match "每轮上限 5 条") "academic-reviewer caps Minor style feedback at 5 per round to prevent long-session churn"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
