@@ -20,6 +20,7 @@ task_type: open-ended
 复杂的来源查证与规则冲突可派出 `policy-analysis-agent`（按 `Templates/handoff.md` 交接，一次一个）。
 1. **锁定事项**：政策工具、约束对象、执行主体、分析时段、管辖层级与核心问题。
 2. **来源与效力**：区分法律、行政法规、部门规章、规范性文件、司法解释与学理评论；逐条记录**发文机关、文号、发布日期、生效日期、修订或废止状态、过渡条款与适用范围**；多份文件冲突时按 `policy-analysis-agent` 的冲突规则排序，无法确认的标 `待定/unverified`。
+   - **政策检索失败回退（Playwright CLI 有头浏览器）**：当国家法律法规数据库或部委/地方政府官网因 JS 动态渲染或访问限制导致 `WebSearch`/`WebFetch` 失败时，在主会话改用 `playwright-cli` **默认以有头模式启动 Edge 或 Chrome** 检索核实（未安装时先运行 `npm install -g @playwright/cli@latest` 或 `npx playwright cli`）：`playwright-cli open --headed --browser=msedge <URL>`（或 `--browser=chrome`），用 `snapshot`/`find` 核查原文条款与时效；遇登录或人机验证时交研究者在可见窗口处理，绝不绕过验证；下载的政策原文同一轮用 `orchestrator.py intake` 归位。
 3. **形式与实质分开**：区分文本规定与实际执行、直接约束对象与最终承担者；不凭合同或登记标签反推法律性质。
 4. **行为渠道**：受影响主体可能怎样调整（遵从、规避、替代、进入退出、组织形式切换、成本转嫁），对照 `Meta/mechanism-library.md`。
 5. **效率、公平与执行**：成本与收益落在谁身上，执行能力与信息条件如何约束效果。

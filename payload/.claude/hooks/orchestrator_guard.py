@@ -123,8 +123,13 @@ def main():
                 text = remind["systemMessage"] + "\n" + text
             remind = {"systemMessage": text, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}
 
-        if ai > ci:  # the researcher may skip stages: remind, do not block
-            add_remind("提醒（可跳过）：%s 属于阶段 %s，项目当前在 %s %s，前序关卡尚未通过。" % (agent, cfg["stages"][ai]["id"], sid, stage["name"]))
+        agent_sid = cfg["stages"][ai]["id"]
+        a_pos = orc.stage_pos(cfg, proj, agent_sid)
+        c_pos = orc.stage_pos(cfg, proj, sid)
+        if a_pos < 0:  # agent's stage is skipped by current profile
+            add_remind("提醒（轨道自适应）：当前项目轨道为 %s，阶段 %s 已跳过；如确需调用 %s（例如理论论文补充数值模拟）可直接继续。" % (orc.profile_name(cfg, proj), agent_sid, agent))
+        elif c_pos >= 0 and a_pos > c_pos:  # the researcher may skip stages: remind, do not block
+            add_remind("提醒（可跳过）：%s 属于阶段 %s，项目当前在 %s %s，前序关卡尚未通过。" % (agent, agent_sid, sid, stage["name"]))
         if not DONE_WHEN.search(ti.get("prompt") or ""):  # Templates/handoff.md: a brief without done_when is not sent
             add_remind("提醒：派给 %s 的简报没有写完成条件 (done_when / 完成标准)，子代理无从判断何时算完成；见 Templates/handoff.md。" % agent)
         budget = orc.retry_budget(cfg)

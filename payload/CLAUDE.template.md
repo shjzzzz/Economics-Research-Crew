@@ -17,7 +17,7 @@
 - 详细研究规则见下方 import 的 `.claude/ECONOMICS-RESEARCH.md`。
 
 ## 二、路由
-- 短问答直接回答，不扫描流程与状态；单项任务调用对应 Skill（优先于全局技能，路由表见核心协议 §1，出现 `[routing]` 按提示执行）；多阶段或续跑用 `/research-pipeline`。
+- 短问答直接回答，不扫描流程与状态；单项任务调用对应 Skill（优先于全局技能，路由表见核心协议 §1，出现 `[routing]` 按提示执行）；过关/开 PR/投稿前跑 `/verify`；多阶段或续跑用 `/research-pipeline`。
 - 新增或下载的文件在同一轮用 `orchestrator.py intake` 归位并登记。
 
 ## 三、库结构
@@ -40,6 +40,7 @@
 ## 五、技术栈与汇报
 - 默认简体中文，专业术语保留标准英文；代码、路径与报错原文保持原样。
 - 数据处理优先 pandas；回归优先 Stata（缺包从 `ssc` 或官方源装，GitHub 先说明来源），没有再找 R 包；Stata `.do` 详注后由研究者运行，Python、R 由 Agent 运行。
+- 工具分层（CLI 优先、默认零常驻 MCP）：本地脚本与 `playwright-cli --headed --browser=msedge|chrome`（文献/政策检索失败回退）、`git worktree`（`orchestrator.py worktree` 并行隔离）、`gh pr create --draft`（配合 `pr-brief` 与 `Templates/REVIEW.md`，禁止自动 merge）优先；外部 MCP 仅按需临时启用。
 - 重要改动按 **改了什么 / 为什么 / 如何验证** 汇报，写明未验证项与残余风险。
 
 @.claude/ECONOMICS-RESEARCH.md

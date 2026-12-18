@@ -29,6 +29,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -123,6 +124,44 @@ def stage_index(cfg, sid):
         if s["id"] == sid:
             return i
     return -1
+
+
+def profile_name(cfg, st):
+    return (st.get("profile") if isinstance(st, dict) else None) or cfg.get("default_profile", "empirical-causal")
+
+
+def profile_cfg(cfg, name):
+    profs = cfg.get("profiles") or {}
+    if name in profs:
+        return profs[name]
+    default_ids = [s["id"] for s in cfg["stages"]]
+    return {"label": name, "order": default_ids, "skip_stages": [], "skip_checks": {}}
+
+
+def profile_order(cfg, st):
+    valid = {s["id"] for s in cfg["stages"]}
+    p = profile_cfg(cfg, profile_name(cfg, st))
+    order = [sid for sid in p.get("order", []) if sid in valid]
+    return order or [s["id"] for s in cfg["stages"]]
+
+
+def stage_pos(cfg, st, sid):
+    order = profile_order(cfg, st)
+    return order.index(sid) if sid in order else -1
+
+
+def next_stage_id(cfg, st, sid):
+    order = profile_order(cfg, st)
+    if sid in order:
+        pos = order.index(sid)
+        return order[pos + 1] if pos + 1 < len(order) else None
+    idx = stage_index(cfg, sid)
+    return cfg["stages"][idx + 1]["id"] if 0 <= idx + 1 < len(cfg["stages"]) else None
+
+
+def skipped_checks_for(cfg, st, sid):
+    p = profile_cfg(cfg, profile_name(cfg, st))
+    return set((p.get("skip_checks") or {}).get(sid, []))
 
 
 def retry_budget(cfg):
@@ -254,7 +293,8 @@ def verify_stage(vault, cfg, st, sid):
     for pat in s.get("require_text", []):
         if not re.search(pat, blob, re.I):
             problems.append("产物中找不到必需内容：%s" % pat)
-    checks = s.get("checks", [])
+    skip_chks = skipped_checks_for(cfg, st, sid)
+    checks = [c for c in s.get("checks", []) if c not in skip_chks]
     if checks:
         files = [os.path.join(vault, a) for a in arts if os.path.isfile(os.path.join(vault, a))]
         try:
@@ -298,17 +338,72 @@ def cmd_init(a):
     sp = os.path.join(pdir, "STATE.json")
     if os.path.exists(sp):
         sys.exit("已存在 %s；用 status 查看，不重复初始化。" % sp)
+    profs = cfg.get("profiles") or {}
+    prof = a.profile or cfg.get("default_profile", "empirical-causal")
+    if profs and prof not in profs:
+        sys.exit("未知研究轨道 %s；可选：%s" % (prof, ", ".join(sorted(profs))))
+    pcfg = profile_cfg(cfg, prof)
+    order = [sid for sid in pcfg.get("order", []) if stage_index(cfg, sid) >= 0] or [s["id"] for s in cfg["stages"]]
+    skip_set = set(pcfg.get("skip_stages", []))
+    start_sid = a.start_stage or order[0]
+    if start_sid not in order:
+        sys.exit("起始阶段 %s 不在轨道 %s 的激活序列中（可选：%s）。" % (start_sid, prof, ", ".join(order)))
+    start_pos = order.index(start_sid)
     os.makedirs(pdir, exist_ok=True)
     name = os.path.basename(pdir)
-    st = {"project": name, "title": a.title or name, "active": True, "enforce": True, "status": "active",
+    stages_map = {}
+    for s in cfg["stages"]:
+        sid = s["id"]
+        if sid in skip_set or (sid in order and order.index(sid) < start_pos):
+            status = "skipped"
+        else:
+            status = "pending"
+        stages_map[sid] = {"status": status, "artifacts": [], "attempts": {}}
+    stages_map[start_sid]["status"] = "in_progress"
+    st = {"project": name, "title": a.title or name, "profile": prof,
+          "active": True, "enforce": True, "status": "active",
           "gate_state": "auto", "blockers": [],
-          "created": now(), "stage": cfg["stages"][0]["id"],
-          "stages": {s["id"]: {"status": "pending", "artifacts": [], "attempts": {}} for s in cfg["stages"]},
+          "created": now(), "stage": start_sid,
+          "stages": stages_map,
           "history": []}
-    st["stages"][st["stage"]]["status"] = "in_progress"
     save(vault, sp, st)
-    ledger_append(vault, "init", project=name, stage=st["stage"])
-    print("已创建 %s（阶段 %s）。" % (os.path.relpath(sp, vault), st["stage"]))
+    ledger_append(vault, "init", project=name, profile=prof, stage=start_sid)
+    print("已创建 %s（轨道 %s，阶段 %s）。" % (os.path.relpath(sp, vault), prof, start_sid))
+
+
+def cmd_profile(a):
+    cfg = load_cfg()
+    profs = cfg.get("profiles") or {}
+    if a.list or not a.name:
+        for k, v in profs.items():
+            mark = "（默认）" if k == cfg.get("default_profile") else ""
+            print("  %-18s %s%s" % (k, v.get("label", ""), mark))
+            print("    顺序：%s" % " → ".join(v.get("order", [])))
+            if v.get("skip_stages"):
+                print("    跳过：%s" % ", ".join(v["skip_stages"]))
+        return
+    if a.name not in profs:
+        sys.exit("未知研究轨道 %s；可选：%s" % (a.name, ", ".join(sorted(profs))))
+    vault, path, st = project_ctx(a)
+    old_prof = profile_name(cfg, st)
+    st["profile"] = a.name
+    pcfg = profile_cfg(cfg, a.name)
+    order = profile_order(cfg, st)
+    skip_set = set(pcfg.get("skip_stages", []))
+    for sid, rec in st["stages"].items():
+        if sid in skip_set and rec["status"] == "pending":
+            rec["status"] = "skipped"
+        elif sid not in skip_set and rec["status"] == "skipped":
+            rec["status"] = "pending"
+    cur = st["stage"]
+    if cur in skip_set:
+        st["stages"][cur]["status"] = "skipped"
+        nxt = next((sid for sid in order if st["stages"][sid]["status"] in ("in_progress", "pending")), order[0])
+        st["stage"] = nxt
+        st["stages"][nxt]["status"] = "in_progress"
+    save(vault, path, st)
+    ledger_append(vault, "profile_change", project=st["project"], old_profile=old_prof, profile=a.name, stage=st["stage"])
+    print("已切换研究轨道：%s → %s（%s），当前阶段：%s。" % (old_prof, a.name, pcfg.get("label", ""), st["stage"]))
 
 
 def cmd_status(a):
@@ -317,14 +412,19 @@ def cmd_status(a):
     if a.json:
         print(json.dumps(st, ensure_ascii=False, indent=2))
         return
-    print("项目：%s  状态：%s  当前阶段：%s  闸门：%s  强制：%s" % (
-        st["project"], st["status"], st["stage"], st.get("gate_state", "auto"), "开" if st.get("enforce", True) else "关"))
+    prof = profile_name(cfg, st)
+    print("项目：%s  轨道：%s  状态：%s  当前阶段：%s  闸门：%s  强制：%s" % (
+        st["project"], prof, st["status"], st["stage"], st.get("gate_state", "auto"), "开" if st.get("enforce", True) else "关"))
     if st.get("blockers"):
         print("阻塞项：%s" % "；".join(str(b) for b in st["blockers"]))
-    for s in cfg["stages"]:
-        r = st["stages"][s["id"]]
-        mark = {"passed": "✔", "in_progress": "▶", "pending": "·"}.get(r["status"], "?")
-        print(" %s %s %-6s %-12s 产物 %d" % (mark, s["id"], s["name"], r["status"], len(r["artifacts"])))
+    by_id = {s["id"]: s for s in cfg["stages"]}
+    order = profile_order(cfg, st)
+    ordered_ids = order + [s["id"] for s in cfg["stages"] if s["id"] not in order]
+    for sid in ordered_ids:
+        s = by_id[sid]
+        r = st["stages"][sid]
+        mark = {"passed": "✔", "in_progress": "▶", "pending": "·", "skipped": "⊘"}.get(r["status"], "?")
+        print(" %s %s %-6s %-12s 产物 %d" % (mark, sid, s["name"], r["status"], len(r["artifacts"])))
     run = running_dispatches(vault, cfg)
     if run:
         print("运行中/待启动的派出：%d（%s）" % (len(run), ", ".join(str(v[1]) for _, v in run)))
@@ -339,7 +439,11 @@ def cmd_next(a):
     sid = st["stage"]
     s = cfg["stages"][stage_index(cfg, sid)]
     rec = st["stages"][sid]
-    print("当前阶段 %s %s；负责：%s" % (sid, s["name"], s["owner"]))
+    prof = profile_name(cfg, st)
+    plabel = profile_cfg(cfg, prof).get("label", prof)
+    nxt = next_stage_id(cfg, st, sid)
+    print("当前阶段 %s %s（轨道：%s / %s）；负责：%s%s" % (
+        sid, s["name"], prof, plabel, s["owner"], ("；下一阶段：%s" % nxt) if nxt else "（终检）"))
     max_disp = cfg.get("max_stage_dispatches", 8)
     cur_disp = stage_dispatch_count(vault, st["project"], sid)
     agents = list(s.get("agents", [])) + [ag for ag in sorted(rec["attempts"]) if ag not in s.get("agents", [])]
@@ -506,11 +610,12 @@ def cmd_gate(a):
             entry["unmet"] = unmet
         rec["status"] = "passed"
         _append_gate_receipt(vault, st, sid, cfg["stages"][idx]["name"], entry, problems)
-        if idx + 1 < len(cfg["stages"]):
-            nxt = cfg["stages"][idx + 1]["id"]
+        nxt = next_stage_id(cfg, st, sid)
+        if nxt:
+            nxt_idx = stage_index(cfg, nxt)
             st["stage"] = nxt
             st["stages"][nxt]["status"] = "in_progress"
-            msg = "阶段 %s 已通过，进入 %s %s。" % (sid, nxt, cfg["stages"][idx + 1]["name"])
+            msg = "阶段 %s 已通过，进入 %s %s。" % (sid, nxt, cfg["stages"][nxt_idx]["name"])
         else:
             st["status"], st["active"] = "completed", False
             msg = "全部阶段通过，项目完成。"
@@ -520,12 +625,15 @@ def cmd_gate(a):
         rec["status"] = "in_progress"
         msg = "阶段 %s 退回修改（重试计数已清零）。" % sid
     elif a.decision == "return":
-        if not a.to or a.to not in st["stages"] or stage_index(cfg, a.to) > idx:
-            sys.exit("--to 必须是当前阶段或更早的阶段（如 S4）。")
-        for s in cfg["stages"][stage_index(cfg, a.to):]:
-            st["stages"][s["id"]]["status"] = "pending"
-            st["stages"][s["id"]]["attempts"] = {}
-            st["stages"][s["id"]]["last_fail"] = {}
+        order = profile_order(cfg, st)
+        cur_pos = stage_pos(cfg, st, sid)
+        to_pos = stage_pos(cfg, st, a.to) if a.to else -1
+        if not a.to or a.to not in st["stages"] or to_pos < 0 or (cur_pos >= 0 and to_pos > cur_pos):
+            sys.exit("--to 必须是当前轨道中当前阶段或更早的阶段（如 %s）。" % order[0])
+        for rsid in order[to_pos:]:
+            st["stages"][rsid]["status"] = "pending"
+            st["stages"][rsid]["attempts"] = {}
+            st["stages"][rsid]["last_fail"] = {}
         st["stage"] = a.to
         st["stages"][a.to]["status"] = "in_progress"
         entry["to"] = a.to
@@ -890,6 +998,7 @@ def build_checkpoint(vault, path, st, cfg=None):
     return {
         "ts": now(),
         "project": st["project"],
+        "profile": profile_name(cfg, st),
         "status": st.get("status", "active"),
         "stage": sid,
         "stage_name": stage.get("name", ""),
@@ -919,8 +1028,8 @@ def render_checkpoint_md(cp):
         "",
         "# Session Checkpoint — %s (%s %s)" % (cp["project"], cp["stage"], cp["stage_name"]),
         "",
-        "- **状态**：%s | **负责**：%s | **派发步数**：%s | **闸门**：%s" % (
-            cp["status"], cp["owner"], cp["dispatches"], cp["gate_state"]),
+        "- **轨道**：%s | **状态**：%s | **负责**：%s | **派发步数**：%s | **闸门**：%s" % (
+            cp.get("profile", "empirical-causal"), cp["status"], cp["owner"], cp["dispatches"], cp["gate_state"]),
         "- **下一步**：%s" % cp["next_action"],
     ]
     if cp["blockers"]:
@@ -1065,6 +1174,7 @@ def diagnose_project(vault, path, st, fix=False):
 
     return {
         "project": st["project"],
+        "profile": profile_name(cfg, st),
         "stage": sid,
         "healthy": len(issues) == 0,
         "fixed": fixed,
@@ -1190,12 +1300,109 @@ def cmd_replan(a):
             "（已同步登记至 Meta/decisions.md 走不通的路径）" if logged_de else ""))
 
 
+def cmd_worktree(a):
+    """Manage isolated git worktrees for rival identification specs, R&R revisions, or independent review."""
+    vault = find_vault(a.vault) or os.getcwd()
+    if a.action == "list":
+        r = subprocess.run(["git", "-C", vault, "worktree", "list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            sys.exit("git worktree list 失败（请确认当前目录是 git 仓库）：%s" % (r.stderr.strip() or r.stdout.strip()))
+        print(r.stdout.strip())
+        return
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", (a.slug or "").strip()).strip("-")
+    if not slug:
+        sys.exit("请提供合法分支标识（如 rival-did 或 rr-round1）。")
+    wt_root = os.path.join(vault, ".erc-worktrees")
+    wt_dir = os.path.join(wt_root, slug)
+    branch = "erc/" + slug
+    if a.action == "create":
+        os.makedirs(wt_root, exist_ok=True)
+        cmd = ["git", "-C", vault, "worktree", "add", "-b", branch, wt_dir]
+        if a.base:
+            cmd.append(a.base)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            sys.exit("创建 worktree 失败：%s" % (r.stderr.strip() or r.stdout.strip()))
+        ledger_append(vault, "worktree_create", branch=branch, path=os.path.relpath(wt_dir, vault).replace("\\", "/"))
+        print("已创建隔离 worktree：%s（分支 %s）。进入该目录运行独立实验或返修，完成后用 pr-brief + gh pr create --draft 提审。" % (
+            os.path.relpath(wt_dir, vault).replace("\\", "/"), branch))
+    elif a.action == "remove":
+        r = subprocess.run(["git", "-C", vault, "worktree", "remove", wt_dir], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            sys.exit("移除 worktree 失败（如有未提交改动请先处理）：%s" % (r.stderr.strip() or r.stdout.strip()))
+        ledger_append(vault, "worktree_remove", branch=branch, path=os.path.relpath(wt_dir, vault).replace("\\", "/"))
+        print("已移除隔离 worktree：%s。" % os.path.relpath(wt_dir, vault).replace("\\", "/"))
+
+
+def cmd_pr_brief(a):
+    """Build a structured Markdown PR body for `gh pr create --draft --body-file` (never auto-merges)."""
+    vault, path, st = project_ctx(a, need=False, readonly=True)
+    cfg = load_cfg()
+    diff_stat = ""
+    branch = ""
+    try:
+        br = subprocess.run(["git", "-C", vault, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if br.returncode == 0:
+            branch = br.stdout.strip()
+        ds = subprocess.run(["git", "-C", vault, "diff", "--stat"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if ds.returncode == 0:
+            diff_stat = ds.stdout.strip()
+    except OSError:
+        pass
+    lines = ["## 研究变更摘要（PR Brief）", ""]
+    if st:
+        prof = profile_name(cfg, st)
+        sid = st.get("stage", "")
+        problems = verify_stage(vault, cfg, st, sid) if stage_index(cfg, sid) >= 0 else []
+        lines.append("- **项目**：`%s` | **轨道**：`%s` | **阶段**：`%s` | **状态**：`%s`" % (
+            st["project"], prof, sid, st.get("status", "active")))
+        lines.append("- **阶段核验缺口**：%d 项" % len(problems))
+        if problems:
+            for p in problems[:5]:
+                lines.append("  - %s" % p)
+    else:
+        lines.append("- **项目**：无活跃项目（仓库级变更）")
+    if branch:
+        lines.append("- **当前分支**：`%s`" % branch)
+    lines += [
+        "",
+        "## 改动范围（`git diff --stat`）",
+        "```text",
+        diff_stat or "（工作区无未暂存差异；如已提交请对照基础分支查看）",
+        "```",
+        "",
+        "## 核验与评审清单（`REVIEW.md`）",
+        "- [ ] 已运行 `/verify`（`orchestrator.py doctor` / `paper_tools.py doctor` / `wiki_lint.py lint`）",
+        "- [ ] 原始层 `06-Data/raw/` 与 `03-Literature/_sources/` 未被修改",
+        "- [ ] 引文 `[@key]` 与结果 `{{res:id}}` 均已登记可复现",
+        "- [ ] 合并决定留给研究者（禁止自动 `gh pr merge`）",
+        "",
+        "> 建议命令：`gh pr create --draft --title \"<标题>\" --body-file <本文件路径>`",
+    ]
+    body = "\n".join(lines) + "\n"
+    if a.out:
+        out_p = os.path.abspath(a.out if os.path.isabs(a.out) else os.path.join(vault, a.out))
+        os.makedirs(os.path.dirname(out_p), exist_ok=True)
+        with open(out_p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+        if a.json:
+            print(json.dumps({"out": os.path.relpath(out_p, vault).replace("\\", "/"), "branch": branch}, ensure_ascii=False))
+        else:
+            print("已生成 PR 摘要：%s" % os.path.relpath(out_p, vault).replace("\\", "/"))
+        return
+    if a.json:
+        print(json.dumps({"branch": branch, "body": body}, ensure_ascii=False, indent=2))
+    else:
+        print(body, end="")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
     ap.add_argument("--project", help="项目目录名（默认：进行中的项目）")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("init"); p.add_argument("project_dir"); p.add_argument("--title"); p.set_defaults(f=cmd_init)
+    p = sub.add_parser("init"); p.add_argument("project_dir"); p.add_argument("--title"); p.add_argument("--profile", default=None, help="研究轨道（empirical-causal|data-first|theory|policy-review|revise-rr）"); p.add_argument("--start-stage", default=None, help="可选起始阶段（须属于所选轨道）"); p.set_defaults(f=cmd_init)
+    p = sub.add_parser("profile"); p.add_argument("name", nargs="?"); p.add_argument("--list", action="store_true"); p.set_defaults(f=cmd_profile)
     p = sub.add_parser("status"); p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_status)
     p = sub.add_parser("next"); p.set_defaults(f=cmd_next)
     p = sub.add_parser("artifact"); p.add_argument("paths", nargs="+"); p.add_argument("--stage"); p.add_argument("--remove", action="store_true"); p.set_defaults(f=cmd_artifact)
@@ -1246,6 +1453,15 @@ def main(argv=None):
     p.add_argument("--pending", default="", help="仍待办/下次会话接续项")
     p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_wrapup)
+    p = sub.add_parser("worktree")
+    p.add_argument("action", choices=["list", "create", "remove"], default="list", nargs="?")
+    p.add_argument("slug", nargs="?", help="隔离分支短名（如 rival-did、rr-round1）")
+    p.add_argument("--base", default="", help="可选基础 commit/branch")
+    p.set_defaults(f=cmd_worktree)
+    p = sub.add_parser("pr-brief")
+    p.add_argument("--out", default="", help="可选输出路径（供 gh pr create --draft --body-file 使用）")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_pr_brief)
     a = ap.parse_args(argv)
     a.f(a)
 

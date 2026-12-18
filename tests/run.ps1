@@ -91,7 +91,8 @@ $agentCount = (Get-ChildItem (Join-Path $v ".claude\agents") -Filter *.md).Count
 Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $skillCount)"
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
-Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { $_.BaseName -ne "paper-writer-agent" -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc) -match "(?m)^model:\s*opus") "model split is a default rule in the template; agent files default to sonnet, the writer to opus"
+$opusAgents = @("paper-writer-agent","academic-reviewer","causal-inference-agent","theory-agent")
+Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -notcontains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -contains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*opus" }).Count -eq 0) "model split is calibrated: reasoning/evaluator/writer agents use opus, execution agents use sonnet"
 $pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
 Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
 $nms = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\assets\nature.mplstyle"), $enc)
@@ -2154,6 +2155,72 @@ $sshReadA = ((@{toolCall=@{name="read_file"; args=@{Path="C:/Users/me/.ssh/id_rs
 $normReadA = ((@{toolCall=@{name="read_file"; args=@{Path=(Join-Path $v21 "Meta\index.md")}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v21 ".agents\hooks\protect_raw.py") 2>$null) -join "`n"
 Ok ($envReadC -match '"permissionDecision":\s*"deny"' -and $sshReadA -match '"decision":\s*"deny"' -and $normReadA -match '"decision":\s*"ask"') "protect_raw hard-denies reading .env/.ssh secret files into long transcripts while allowing normal reads"
 Ok (([IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)) -match "每轮上限 5 条") "academic-reviewer caps Minor style feedback at 5 per round to prevent long-session churn"
+# 22. Adaptive full-lifecycle architecture: multi-track profiles, permissions.deny merge, evaluator calibration, state-aware routing
+$profList21 = ((& $py -X utf8 $orc21 --vault $v21 profile --list 2>&1) -join "`n")
+Ok ($LASTEXITCODE -eq 0 -and $profList21 -match "empirical-causal" -and $profList21 -match "data-first" -and $profList21 -match "theory" -and $profList21 -match "policy-review" -and $profList21 -match "revise-rr") "orchestrator profile --list exposes all 5 adaptive research tracks"
+& $py -X utf8 $orc21 --vault $v21 init 01-Research-Projects\demo-th --profile theory *> $null
+$thSt21 = Get-Content (Join-Path $v21 "01-Research-Projects\demo-th\STATE.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+& $py -X utf8 $orc21 --vault $v21 --project demo-th gate --decision pass --force --note "s1 ok" *> $null
+& $py -X utf8 $orc21 --vault $v21 --project demo-th gate --decision pass --force --note "s2 ok" *> $null
+& $py -X utf8 $orc21 --vault $v21 --project demo-th gate --decision pass --force --note "s3 ok" *> $null
+$thStAfter = Get-Content (Join-Path $v21 "01-Research-Projects\demo-th\STATE.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+Ok ($thSt21.profile -eq "theory" -and $thSt21.stages.S4.status -eq "skipped" -and $thSt21.stages.S5.status -eq "skipped" -and $thStAfter.stage -eq "S6") "theory profile skips S4/S5 and advances directly from S3 to S6"
+& $py -X utf8 $orc21 --vault $v21 init 01-Research-Projects\demo-df --profile data-first *> $null
+& $py -X utf8 $orc21 --vault $v21 --project demo-df gate --decision pass --force --note "s1 ok" *> $null
+$dfSt21 = Get-Content (Join-Path $v21 "01-Research-Projects\demo-df\STATE.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$dfOut21 = Join-Path $v21 "01-Research-Projects\demo-df\paper\outline.md"
+New-Item -ItemType Directory -Force (Split-Path $dfOut21 -Parent) | Out-Null
+[IO.File]::WriteAllText($dfOut21, "# Outline`n⟦问：待数据确认⟧`n", $enc)
+& $py -X utf8 $orc21 --vault $v21 --project demo-df artifact $dfOut21 *> $null
+& $py -X utf8 $orc21 --vault $v21 --project demo-df verify *> $null
+$dfVerRc = $LASTEXITCODE
+Ok ($dfSt21.stage -eq "S8" -and $dfVerRc -eq 0) "data-first profile routes S1 -> S8 living outline and exempts S8 no_open_questions during exploration"
+& $py -X utf8 $orc21 --vault $v21 --project demo-df profile empirical-causal *> $null
+$dfSwitched = Get-Content (Join-Path $v21 "01-Research-Projects\demo-df\STATE.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+Ok ($LASTEXITCODE -eq 0 -and $dfSwitched.profile -eq "empirical-causal") "orchestrator profile dynamically switches an active project track"
+& $py -X utf8 $orc21 --vault $v21 --project demo-th gate --decision stop --note "close demo-th" *> $null
+& $py -X utf8 $orc21 --vault $v21 --project demo-df gate --decision stop --note "close demo-df" *> $null
+& $py -X utf8 $orc21 --vault $v21 init 01-Research-Projects\demo-rr --profile revise-rr --start-stage S11 *> $null
+$rrSt21 = Get-Content (Join-Path $v21 "01-Research-Projects\demo-rr\STATE.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$rhC21 = Join-Path $v21 ".claude\hooks\routing_hint.py"
+$rhA21 = Join-Path $v21 ".agents\hooks\routing_hint.py"
+$rtS11C = ((@{prompt="帮我改写引言"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rhC21 2>$null) -join "`n"
+$rtS11A = ((@{hookEventName="PreInvocation"; invocationNum=0; lastUserInput="帮我改写引言"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rhA21 2>$null) -join "`n"
+Ok ($rrSt21.stage -eq "S11" -and $rrSt21.stages.S1.status -eq "skipped" -and $rtS11C -match "/paper-refine" -and $rtS11C -match "revise-rr" -and $rtS11A -match "/paper-refine") "revise-rr profile starts at S11 and state-aware routing adapts intro rewrite to /paper-refine on both Claude Code and agy"
+$mh21 = Join-Path $pkg "tools\merge_hooks.py"
+$sn21 = Join-Path $payload ".claude\settings.hooks.json"
+$stTmp21 = Join-Path $v21 ".claude\settings.deny-test.json"
+[IO.File]::WriteAllText($stTmp21, '{"permissions":{"allow":["Bash(pytest)"]}}', $enc)
+& $py -X utf8 $mh21 $stTmp21 $sn21 *> $null
+& $py -X utf8 $mh21 $stTmp21 $sn21 *> $null
+$set21 = Get-Content $stTmp21 -Raw -Encoding UTF8 | ConvertFrom-Json
+$deny21 = @($set21.permissions.deny)
+Ok (($deny21 -contains "Read(.env)") -and ($deny21 -contains "Bash(git push * --force*)") -and ($deny21 -contains "Bash(rm -rf 06-Data/raw*)") -and (@($set21.permissions.allow) -contains "Bash(pytest)") -and (($deny21 | Select-Object -Unique).Count -eq $deny21.Count)) "merge_hooks idempotently installs deterministic permissions.deny rules while preserving user allow rules"
+$agRev21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)
+$agCau21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\causal-inference-agent.md"), $enc)
+$agThy21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\theory-agent.md"), $enc)
+$agEco21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\econometrics-agent.md"), $enc)
+Ok ($agRev21 -match "(?m)^model:\s*opus" -and $agRev21 -match "(?m)^effort:\s*high" -and $agCau21 -match "(?m)^model:\s*opus" -and $agThy21 -match "(?m)^model:\s*opus" -and $agEco21 -match "(?m)^model:\s*sonnet") "reasoning and evaluator agents are calibrated to opus/high while execution agent stays sonnet"
+$scP21 = ((@{cwd=$v21; source="compact"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
+Ok ($scP21 -match "轨道：revise-rr" -and $scP21 -match "写作防膨胀") "SessionStart(compact) injects active profile and writing context-hygiene hint in S8-S12"
+$litSk21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\literature-review\SKILL.md"), $enc)
+$polSk21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\policy-analysis\SKILL.md"), $enc)
+$litAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\literature-agent.md"), $enc)
+$polAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\policy-analysis-agent.md"), $enc)
+Ok ($litSk21 -match "playwright-cli open --headed --browser=msedge" -and $litSk21 -match "--browser=chrome" -and $polSk21 -match "playwright-cli open --headed --browser=msedge" -and $polSk21 -match "--browser=chrome" -and $litAg21 -match "--headed --browser=msedge" -and $polAg21 -match "--headed --browser=msedge") "literature and policy skills/agents specify headed Edge/Chrome playwright-cli fallback on retrieval failure"
+# 23. Full-stack Claude Code CLI surface: /verify skill, Templates/REVIEW.md, worktree + gh pr-brief, gh merge deny
+$verSkC21 = Join-Path $v21 ".claude\skills\verify\SKILL.md"
+$verSkA21 = Join-Path $v21 ".agents\skills\verify\SKILL.md"
+$revTpl21 = Join-Path $v21 "Templates\REVIEW.md"
+Ok ((Test-Path $verSkC21) -and (Test-Path $verSkA21) -and ([IO.File]::ReadAllText($verSkA21, $enc)) -notmatch "\.claude/" -and (Test-Path $revTpl21) -and ([IO.File]::ReadAllText($revTpl21, $enc)) -match "Minor / Nit 每轮最多报告 5 条") "/verify skill (Claude + agy) and Templates/REVIEW.md are installed and synced"
+$prBr21 = ((& $py -X utf8 $orc21 --vault $v21 pr-brief --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ($LASTEXITCODE -eq 0 -and $prBr21.body -match "revise-rr" -and $prBr21.body -match "gh pr create --draft" -and $prBr21.body -match "禁止自动") "orchestrator pr-brief generates draft PR summary bound to active profile without auto-merge"
+Ok (($deny21 -contains "Bash(gh pr merge *)") -and ($deny21 -contains "Bash(gh api *merge*)") -and ($deny21 -contains "Bash(git restore *)") -and ($deny21 -contains "Bash(git checkout -- *)")) "permissions.deny blocks irreversible gh merge and git checkout/restore commands"
+$wtDir21 = Join-Path $v21 ".git"
+[IO.File]::WriteAllText($wtDir21, "gitdir: /tmp/fake-worktree`n", $enc)
+$scWt21 = ((@{cwd=$v21; source="startup"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
+Remove-Item -LiteralPath $wtDir21 -Force -ErrorAction SilentlyContinue
+Ok ($scWt21 -match "ERC Worktree 隔离环境" -and $scWt21 -match "gh pr create --draft") "SessionStart detects git worktree isolation and surfaces /verify + gh draft PR workflow"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

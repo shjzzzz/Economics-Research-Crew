@@ -35,6 +35,17 @@
       ]
     },
     {
+      "skill": "verify",
+      "patterns": [
+        "全面核验",
+        "提交前检查",
+        "跑一遍检查",
+        "验一下",
+        "端到端(核验|检查)",
+        "\\bverify\\b"
+      ]
+    },
+    {
       "skill": "wiki-lint",
       "patterns": [
         "体检",

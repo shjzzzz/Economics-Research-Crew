@@ -92,6 +92,15 @@ def main(settings_path, snippet_path, python_cmd=None):
                     if snippet_timeout is not None and "timeout" not in h:
                         h["timeout"] = snippet_timeout
                         changed = True
+    if isinstance(snippet.get("permissions"), dict):
+        deny_want = snippet["permissions"].get("deny") or []
+        if deny_want:
+            perms = settings.setdefault("permissions", {})
+            deny_have = perms.setdefault("deny", [])
+            for rule in deny_want:
+                if rule not in deny_have:
+                    deny_have.append(rule)
+                    changed = True
     if changed or not os.path.exists(settings_path):
         os.makedirs(os.path.dirname(os.path.abspath(settings_path)), exist_ok=True)
         with open(settings_path, "w", encoding="utf-8", newline="\n") as fh:

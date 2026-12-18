@@ -5,7 +5,7 @@
 ## 1. 它是什么
 一组面向经济学、管理学、财政学、社会学等实证社会科学的通用 AI 研究与写作框架，不绑定具体研究主题：
 - **7 个专业 Subagent**（`.claude/agents/` / `.agents/agents/`）：各有职责、工具权限与 `data_access_level` 隔离。
-- **18 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 16 个 S1–S12 研究写作与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
+- **19 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 17 个 S1–S12 研究写作、端到端核验与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
 - **单源项目规则**（`CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
 - **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `07-Code/<语言>/<项目>/`。
@@ -22,9 +22,9 @@ claude
 请读取 CLAUDE.local.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
 只检查配置与目录，不修改知识库。报告已发现的 Agent、Skills、路径与潜在冲突。
 ```
-再用 `/agents` 确认 **7 个 Agent**，`/skills` 确认 **18 个 Skill**。
+再用 `/agents` 确认 **7 个 Agent**，`/skills` 确认 **19 个 Skill**。
 
-## 3. 18 个必装 Skill 速查
+## 3. 19 个必装 Skill 速查
 | 命令 | 阶段 / 何时用 | 核心产出 |
 |---|---|---|
 | `/research-question <主题>` | S1：主题收敛为可检验研究问题与 estimand（苏格拉底防越位） | ≤3 候选（仅获明确指令后）、理想 vs 准实验对比、可行性评估、`PROJECT.md` |
@@ -151,7 +151,8 @@ claude
 
 ## 11. 自定义、扩展与常见问题
 - **自定义**：修改 `.claude/agents/*.md`、`.claude/skills/<name>/SKILL.md`、`Meta/style-guide.md`、`Meta/ai-tells.json` 后运行 `Test-EconomicsResearchCrew.ps1` 检查结构。升级用 `-Update`：未改过的 ERC 文件就地更新、不留备份；你改过的规范与模板不覆盖，只在控制台列出；账本（`Meta/index.md`、`log`、`decisions`、`memory/` 等）从不改动。
-- **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 18 个 Skill 重叠时必装 Skill 优先。
+- **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 19 个 Skill 重叠时必装 Skill 优先。
+- **搭配 Agentero 读文献（可选）**：[Agentero](https://github.com/poco-ai/agentero)（MIT）是本地 PDF 阅读与批注工作台。**不要用它打开研究库**：它会在库里建 `papers/`、`.agentero/`，与四层目录冲突。做法是另建一个阅读库（如 `D:\agentero-vault`），在那里读 PDF、批注、导入 Zotero；读完后 ① PDF 交 `/ingest-source` 两步摄入（进 `03-Literature/_sources/` 并登记 SHA256），② 题录用 `agentero paper export --format bibtex`（或 `--format text --style gbt7714`，均离线）导出，再 `paper_tools.py cite import <文件> --dry-run` 预览后导入，条目照常 `unverified`、核实或 `cite confirm` 后才能引用。若想让 Claude Code 只读查询阅读库里的批注与笔记，可自行添加其 stdio MCP（安装器不配置）：`claude mcp add agentero -- agentero mcp serve --vault D:\agentero-vault`；在 Agentero 的 设置 → 通用 → MCP 中把“读取全文”“修改知识库”“联网”三个开关保持关闭；它的 S3/WebDAV/Git 同步只能用于阅读库，永不指向研究库。上游追踪清单见 `tools/upstreams/agentero.json`。
 - **`-WithUpstream`**：需同时指定 `-RepoUrl`，在隔离目录构建，不自动导入会冲突的上游 dispatcher。
 - **验证回归**：运行 `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1`（全在临时目录运行，不触碰真实知识库）。
 - **Windows 实战注意（来自真实项目）**：① Windows PowerShell 5.1 里不要用 `&&` 串联命令，改用 `;`；含复杂引号的 Python 逻辑写成独立 `.py` 脚本再执行，不在命令行里内联拼接。② `Set-Content -Encoding UTF8` 在 5.1 下会写入 BOM，Stata 批处理会在首行报错；生成 `.do` 用 Python `open(..., encoding="utf-8")` 无 BOM 写入。③ Stata 导出的含中文 CSV 常为 GB18030，入簿前先转为无 BOM UTF-8，否则 `results import` 解码失败。④ `protect_raw` hook 按命令字符串同时匹配“删除动词”和受保护目录名；整理旧稿时对核心目录用 `Move-Item` 归档到 `10-Archive/`，与对 `07-Code/`、`06-Data/processed/` 的删除分成两次独立命令。

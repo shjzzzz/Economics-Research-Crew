@@ -86,21 +86,27 @@ def main():
                 tag = "ERC 压缩后状态恢复" if src == "compact" else "ERC 活跃研究状态"
                 cp_file = os.path.join(os.path.dirname(p_path), "CHECKPOINT.md")
                 cp_hint = ("；快照：`%s`" % os.path.relpath(cp_file, vault).replace("\\", "/")) if os.path.isfile(cp_file) else ""
+                prof = orc.profile_name(cfg, st)
                 lines.append(
-                    "[%s] 项目：%s；当前阶段：%s %s（负责：%s）；退出条件缺口：%d 项%s；"
+                    "[%s] 项目：%s（轨道：%s）；当前阶段：%s %s（负责：%s）；退出条件缺口：%d 项%s；"
                     "恢复上下文请先运行 `python .claude/scripts/orchestrator.py next` 并读取 `Meta/decisions.md`。"
-                    % (tag, st.get("project", ""), sid, stage["name"], stage["owner"], len(problems), cp_hint)
+                    % (tag, st.get("project", ""), prof, sid, stage["name"], stage["owner"], len(problems), cp_hint)
                 )
                 if src == "compact" and problems:
                     lines.append("  未满足退出条件（前 %d 项）：%s" % (
                         min(3, len(problems)), "；".join(str(p) for p in problems[:3])
                     ))
+                if src == "compact" and sid in ("S8", "S10", "S11", "S12"):
+                    lines.append("  [写作防膨胀] 长稿局部改写用 `paper_tools.py envelope --section <节>`，换节前写 `paper_tools.py handoff --write`。")
         purpose = os.path.join(vault, "Meta", "purpose.md")
         if os.path.isfile(purpose):
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
                     lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
         src = data.get("source") or "startup"
+        git_marker = os.path.join(vault, ".git")
+        if os.path.isfile(git_marker):
+            lines.append("[ERC Worktree 隔离环境] 当前位于独立 git worktree 分支；完成后运行 `/verify` 与 `orchestrator.py pr-brief`，再用 `gh pr create --draft` 提交评审（禁止自动 merge）。")
         if src == "clear":
             rdir = os.path.join(vault, ".claude", "rules")
             hdir = os.path.join(vault, ".claude", "hooks")

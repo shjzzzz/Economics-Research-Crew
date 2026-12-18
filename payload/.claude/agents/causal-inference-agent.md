@@ -5,8 +5,8 @@ tools: Read, Grep, Glob, WebSearch, WebFetch, Write
 disallowedTools: Bash, PowerShell
 data_access_level: redacted
 task_type: open-ended
-model: sonnet
-effort: medium
+model: opus
+effort: high
 ---
 
 # Causal Inference Agent（识别审计）

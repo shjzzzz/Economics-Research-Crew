@@ -5,8 +5,8 @@ tools: Read, Grep, Glob, WebSearch, WebFetch
 disallowedTools: Write, Edit, MultiEdit, NotebookEdit, Bash, PowerShell
 data_access_level: verified_only
 task_type: open-ended
-model: sonnet
-effort: medium
+model: opus
+effort: high
 ---
 
 # Academic Reviewer（独立审稿）

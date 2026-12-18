@@ -14,7 +14,7 @@ task_type: open-ended
 `ORC = python .claude/scripts/orchestrator.py`。`STATE.json` 与 `Meta/run-ledger.jsonl` 只经 `ORC` 修改。
 
 ## 2. 开始与恢复
-- **新项目**：先给一页计划并等研究者同意，再按 `Templates/research-project.md` 建 `PROJECT.md`，`ORC init 01-Research-Projects/<项目名>`。
+- **新项目（自适应轨道）**：先给一页计划并等研究者同意，再按 `Templates/research-project.md` 建 `PROJECT.md`，按论文类型选轨道初始化：`ORC init 01-Research-Projects/<项目名> --profile <轨>`（可选 `--start-stage Sn`；默认 `empirical-causal` 实证因果，另支持 `data-first` 数据先行/活大纲、`theory` 理论模型、`policy-review` 政策综述、`revise-rr` 已有初稿/返修）。中途改轨用 `ORC profile <轨>`，查看全部轨道用 `ORC profile --list`。
 - **恢复**：`ORC status`、`ORC next`（卡壳或长会话续跑先跑 `ORC doctor` 一键诊断残留派发/缺口/红线），读 `CHECKPOINT.md`（如有）、`PROJECT.md`、`Meta/decisions.md`、`Meta/constraints.md` 与近期 `Meta/log.md`，从断点继续。
 - **已有稿件或结果**：直接从对应阶段开始，不补走前面的流程。
 - **长会话压缩/交接前**：运行 `ORC checkpoint --write` 落盘快照（`PreCompact` hook 也会自动执行），避免上下文压缩丢失阶段状态。

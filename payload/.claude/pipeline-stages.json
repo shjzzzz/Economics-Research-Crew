@@ -4,6 +4,47 @@
   "stale_minutes": 30,
   "max_parallel_cap": 3,
   "max_stage_dispatches": 8,
+  "default_profile": "empirical-causal",
+  "profiles": {
+    "empirical-causal": {
+      "label": "实证因果（标准全链路）",
+      "order": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11", "S12"],
+      "skip_stages": [],
+      "skip_checks": {}
+    },
+    "data-first": {
+      "label": "数据先行（活大纲→探索→识别→理论→文献）",
+      "order": ["S1", "S8", "S5", "S4", "S3", "S2", "S6", "S7", "S9", "S10", "S11", "S12"],
+      "skip_stages": [],
+      "skip_checks": {
+        "S8": ["no_open_questions"]
+      }
+    },
+    "theory": {
+      "label": "理论/数理模型",
+      "order": ["S1", "S2", "S3", "S6", "S7", "S8", "S9", "S10", "S11", "S12"],
+      "skip_stages": ["S4", "S5"],
+      "skip_checks": {
+        "S12": ["specs_logged", "results_reproduced", "package_ready"]
+      }
+    },
+    "policy-review": {
+      "label": "制度/政策评估与文献综述",
+      "order": ["S1", "S2", "S3", "S6", "S7", "S8", "S9", "S10", "S11", "S12"],
+      "skip_stages": ["S4", "S5"],
+      "skip_checks": {
+        "S12": ["specs_logged", "results_reproduced", "package_ready"]
+      }
+    },
+    "revise-rr": {
+      "label": "已有初稿 / 审稿返修（R&R）",
+      "order": ["S6", "S7", "S9", "S11", "S12"],
+      "skip_stages": ["S1", "S2", "S3", "S4", "S5", "S8", "S10"],
+      "skip_checks": {
+        "S12": ["specs_logged", "package_ready"]
+      }
+    }
+  },
   "stages": [
     {
       "id": "S1",
@@ -66,7 +107,7 @@
       "advisory_checks": [
         "results_reproduced"
       ],
-      "gate": "是否按计划执行、记录偏离，把跑过的每个规格登记入 Meta/spec-ledger.json、核心结果登记入 Meta/results-ledger.json？"
+      "gate": "是否按计划执行，把跑过的每个规格登记入 Meta/spec-ledger.json、核心结果登记入 Meta/results-ledger.json？"
     },
     {
       "id": "S6",

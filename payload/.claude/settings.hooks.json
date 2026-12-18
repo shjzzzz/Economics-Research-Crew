@@ -1,4 +1,22 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Bash(git * --hard*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)",
+      "Bash(rm -rf 06-Data/raw*)",
+      "Bash(rm -rf 03-Literature/_sources*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {

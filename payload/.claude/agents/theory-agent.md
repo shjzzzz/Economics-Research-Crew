@@ -5,8 +5,8 @@ tools: Read, Grep, Glob, Write, Edit
 disallowedTools: Bash, PowerShell
 data_access_level: verified_only
 task_type: open-ended
-model: sonnet
-effort: medium
+model: opus
+effort: high
 ---
 
 # Theory Agent（形式理论与机制）
