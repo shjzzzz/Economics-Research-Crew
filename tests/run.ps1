@@ -2221,6 +2221,12 @@ $wtDir21 = Join-Path $v21 ".git"
 $scWt21 = ((@{cwd=$v21; source="startup"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
 Remove-Item -LiteralPath $wtDir21 -Force -ErrorAction SilentlyContinue
 Ok ($scWt21 -match "ERC Worktree 隔离环境" -and $scWt21 -match "gh pr create --draft") "SessionStart detects git worktree isolation and surfaces /verify + gh draft PR workflow"
+$tplW21 = [IO.File]::ReadAllText((Join-Path $v21 "CLAUDE.local.md"), $enc)
+$pwRuleC21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\rules\paper-writing.md"), $enc)
+$pwRuleA21 = [IO.File]::ReadAllText((Join-Path $v21 ".agents\rules\paper-writing.md"), $enc)
+$inRef21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-draft\references\intro.md"), $enc)
+$rtRef21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-draft\references\results-tables-figures.md"), $enc)
+Ok ($tplW21 -match "QJE 八段落" -and $tplW21 -match "宏大叙事" -and $tplW21 -match "图表之外不解释标准误与置信区间" -and $tplW21 -match "纵向因变量" -and $pwRuleC21 -match "QJE 八段落" -and $pwRuleA21 -match "纵向因变量" -and $inRef21 -match "全局默认：QJE 八段落设计" -and $rtRef21 -match "先说结论，再分开详细阐述" -and $rtRef21 -match "纵向因变量") "global writing rules enforce QJE 8-paragraph grand-narrative intro, conclusion-first no-prose-SE/CI interpretation, template figure style and vertical DV tables"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }
