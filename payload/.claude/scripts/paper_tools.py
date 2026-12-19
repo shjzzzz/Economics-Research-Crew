@@ -92,6 +92,7 @@ Network: Crossref public API only, sending the title/DOI of the CITED work (neve
 generic User-Agent, no credentials. Disable with --offline or ERC_OFFLINE=1.
 """
 import argparse
+import copy
 import csv
 import datetime
 import difflib
@@ -108,6 +109,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -255,6 +257,20 @@ def offline(args=None):
     return bool(getattr(args, "offline", False)) or os.environ.get("ERC_OFFLINE") == "1"
 
 
+def _get_json(url, timeout):
+    """GET JSON; a rate-limited answer (429/503) is retried twice after the wait the server asks for (at most 10 s)."""
+    req = urllib.request.Request(url, headers={"User-Agent": "EconomicsResearchCrew/1.0 (citation check)"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as ex:
+            if ex.code not in (429, 503) or attempt == 2:
+                raise
+            wait = str((ex.headers or {}).get("Retry-After") or "")
+            time.sleep(min(int(wait) if wait.isdigit() else 2 ** attempt, 10))
+
+
 def crossref_agency(doi):
     """Query Crossref DOI registration agency (e.g. crossref, datacite, medra, cnki).
     Returns agency id string, "" if unknown/404, or None on network error. Supports ERC_CROSSREF_MOCK."""
@@ -266,10 +282,8 @@ def crossref_agency(doi):
         val = data.get("agency:" + doi.lower(), "")
         return val if val is None else str(val).strip().lower()
     url = "https://api.crossref.org/works/" + urllib.parse.quote(doi, safe="/") + "/agency"
-    req = urllib.request.Request(url, headers={"User-Agent": "EconomicsResearchCrew/1.0 (citation check)"})
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            payload = json.loads(r.read().decode("utf-8"))
+        payload = _get_json(url, 10)
         ag = ((payload.get("message") or {}).get("agency") or {}).get("id") or ""
         return str(ag).strip().lower()
     except urllib.error.HTTPError as ex:
@@ -296,10 +310,8 @@ def crossref_fetch(doi=None, title=None):
         url = "https://api.crossref.org/works?" + urllib.parse.urlencode(
             {"query.bibliographic": title, "rows": 3,
              "select": "DOI,title,subtitle,issued,container-title,author,updated-by"})
-    req = urllib.request.Request(url, headers={"User-Agent": "EconomicsResearchCrew/1.0 (citation check)"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            payload = json.loads(r.read().decode("utf-8"))
+        payload = _get_json(url, 15)
     except urllib.error.HTTPError as ex:
         return [] if (doi and ex.code == 404) else None
     except Exception:
@@ -321,6 +333,7 @@ def crossref_fetch(doi=None, title=None):
                     "venue": (it.get("container-title") or [""])[0],
                     "authors": [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in authors],
                     "families": [a.get("family") or a.get("name") or "" for a in authors],
+                    "refs": [str(r["DOI"]).strip().lower() for r in (it.get("reference") or []) if isinstance(r, dict) and r.get("DOI")],
                     "updates": [{"type": u.get("type") or u.get("label"), "doi": u.get("DOI"),
                                  "date": ((u.get("updated") or {}).get("date-parts") or [[]])[0]}
                                 for u in (it.get("updated-by") or []) if isinstance(u, dict)]})
@@ -476,6 +489,37 @@ def cmap(vault, for_write=False):
     return path, load(path, {"version": 1, "entries": {}})
 
 
+def update_entry(vault, key, fn):
+    """Run fn(entry), which may ask Crossref, without holding the lock; then save only the fields it changed. Saving per entry
+    keeps the finished ones when a long check is interrupted. An entry edited or confirmed meanwhile is left alone."""
+    old = cmap(vault)[1]["entries"].get(key)
+    if not old:
+        sys.exit("没有这个 key：%s" % key)
+    e = copy.deepcopy(old)
+    out = fn(e)
+    if e != old:
+        path, m = cmap(vault, for_write=True)
+        cur = m["entries"].get(key)
+        if cur and all(cur.get(f) == old.get(f) for f in ("title", "doi", "year", "authors", "status")):
+            for f in set(old) | set(e):
+                if e.get(f) != old.get(f):
+                    if f in e:
+                        cur[f] = e[f]
+                    else:
+                        cur.pop(f, None)
+            save(path, m)
+        else:
+            print("%-24s 检查期间被另一个会话改动，未写入，请重跑" % key)
+        orc.release_lock(path)
+    return out
+
+
+def verify_keys(vault, keys, off):
+    for k in keys:
+        if (cmap(vault)[1]["entries"].get(k) or {}).get("status") not in OK_STATUS:
+            print("%-24s %s" % (k, update_entry(vault, k, lambda e: verify_entry(e, off))))
+
+
 def cmd_cite_add(a):
     vault = vault_of(a)
     path, m = cmap(vault, for_write=True)
@@ -505,23 +549,13 @@ def cmd_cite_add(a):
 
 def cmd_cite_verify(a):
     vault = vault_of(a)
-    path, m = cmap(vault, for_write=True)
-    keys = list(m["entries"]) if a.all or not a.key else [a.key]
-    for k in keys:
-        e = m["entries"].get(k)
-        if not e:
-            sys.exit("没有这个 key：%s" % k)
-        if e.get("status") in OK_STATUS:
-            continue
-        st = verify_entry(e, offline(a))
-        print("%-24s %s" % (k, st))
-    save(path, m)
+    verify_keys(vault, list(cmap(vault)[1]["entries"]) if a.all or not a.key else [a.key], offline(a))
 
 
 def cmd_cite_retraction(a):
     """Re-ask Crossref whether cited works were retracted since they were added (status is not touched)."""
     vault = vault_of(a)
-    path, m = cmap(vault, for_write=True)
+    _, m = cmap(vault)
     keys = [a.key] if a.key else sorted(m["entries"])
     if offline(a):
         sys.exit("--offline 下无法查询撤稿状态。")
@@ -543,13 +577,16 @@ def cmd_cite_retraction(a):
             print("%-24s Crossref 无此 DOI 记录，未判定撤稿状态（请核对 DOI）" % k)
             continue
         before = (e.get("retraction") or {}).get("state")
-        st = _record_retraction(e, cands[0] if cands else None)
+
+        def record(x):
+            st = _record_retraction(x, cands[0])
+            if st and st["state"] != before:
+                x.pop("retraction_ack", None)
+            return st
+        st = update_entry(vault, k, record)
         if st:
             found += 1
             print("%-24s %s%s" % (k, st["state"], "（新发现）" if st["state"] != before else ""))
-            if st["state"] != before:
-                e.pop("retraction_ack", None)
-    save(path, m)
     checked = len(keys) - skipped - missing - unavailable
     print("检查 %d 条有 DOI 的引文：撤稿/恢复/关注声明 %d 条，未见撤稿 %d 条；Crossref 无此 DOI 记录 %d 条、不可用 %d 条（均未判定）；"
           "无 DOI 跳过 %d 条（中文与法规文献请人工核对）。" % (checked, found, checked - found, missing, unavailable, skipped))
@@ -750,7 +787,7 @@ def _import_records(a, vault, path, m, recs, label, base_dir=None):
     template = read_text(tpl_path) if os.path.isfile(tpl_path) else ""
     tag = "[dry-run] " if a.dry_run else ""
     st_n = {"new": 0, "dup": 0, "skip": 0, "notes": 0, "pdf": 0}
-    new_notes = []
+    new_notes, new_keys = [], []
     for rec in recs:
         title = rec.get("title") or ""
         if not title:
@@ -775,7 +812,7 @@ def _import_records(a, vault, path, m, recs, label, base_dir=None):
             for fld in ("note_path", "locator", "claim_scope", "pdf", "sha256", "zotero_key"):
                 if old.get(fld) and not e.get(fld):
                     e[fld] = old[fld]
-        st = verify_entry(e, unverified_only)
+        st = verify_entry(e, True)
         src_rel = sha = None
         if a.attach:
             pdf = refmgr.resolve_pdf(rec.get("files", []), base_dir, a.pdf_dir, pdf_index)
@@ -806,6 +843,7 @@ def _import_records(a, vault, path, m, recs, label, base_dir=None):
                 new_notes.append((key, os.path.splitext(os.path.basename(rel))[0], title, 1 if (src_rel and sha) else 0))
         m["entries"][key] = e
         taken.add(key)
+        new_keys.append(key)
         refmgr.index_entry(dup_index, key, e)
         st_n["new"] += 1
         if not a.dry_run:
@@ -815,6 +853,9 @@ def _import_records(a, vault, path, m, recs, label, base_dir=None):
         save(path, m)
         if new_notes:
             _index_and_log(vault, label, new_notes, st_n)
+        if not unverified_only:
+            orc.release_lock(path)
+            verify_keys(vault, new_keys, False)
     print("%s导入 %d 条（跳过重复 %d、无效 %d）；新建文献笔记 %d 篇；复制 PDF %d 个。" % (
         tag, st_n["new"], st_n["dup"], st_n["skip"], st_n["notes"], st_n["pdf"]))
     if st_n["new"]:
@@ -2582,8 +2623,26 @@ ABSTRACT_SIG_RE = re.compile(r"\d+\s*%\s*(?:的)?水平(?:上)?显著|significan
 DECIMAL_NUM_RE = re.compile(r"(?<!\d)\d+\.\d+(?!\d)")
 
 
+NOT_BODY_RE = re.compile(r"\s*(?:[-*+>|!$<\[]|\d+[.、)]|\*\*|(?:注|资料来源|数据来源|摘要|关键词|Note|Source|Abstract|Keywords|JEL)\s*[:：]|(?:假[说设]|命题|Hypothesis|Proposition|H)\s*\d)")
+
+
+def fragment_runs(text, n):
+    """(line, count) for n or more one-sentence body paragraphs in a row with nothing but blank lines between them."""
+    lines, run, out, nxt = strip_code(text).split("\n"), [], [], 0
+    for no, para in prose_paragraphs(text):
+        one = len([s for s in SENT_SPLIT.split(para) if s.strip()]) == 1 and para.rstrip()[-1:] in "。！？.!?" and not NOT_BODY_RE.match(para)
+        if run and (not one or any(x.strip() for x in lines[nxt:no - 1])):
+            out.append(run)
+            run = []
+        if one:
+            run.append(no)
+        nxt = next((i for i in range(no, len(lines)) if not lines[i].strip()), len(lines))
+    return [(r[0], len(r)) for r in out + [run] if len(r) >= n]
+
+
 def scan_text(text, cfg, rules):
-    hits = []
+    hits = [(no, "碎段", "连续 %d 个单句段" % k, "通读这几段：哪些分段把主张与它的证据或含义拆开了；该合并的合并，有意独立的短段保留")
+            for no, k in fragment_runs(text, cfg.get("fragment_run", 4))]
     max_zh, max_en = cfg.get("max_sentence_chars_zh", 90), cfg.get("max_sentence_words_en", 40)
     connectives = tuple(cfg.get("connective_starts_zh", []) + cfg.get("connective_starts_en", []))
     raw_lines = text.splitlines()
@@ -3642,6 +3701,24 @@ def png_dpi(path):
     return None, width
 
 
+def pdf_type3(path):
+    """True if a PDF figure carries Type 3 (bitmap-like) fonts, which many journals reject; object streams are unpacked."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(32 << 20)
+    except OSError:
+        return False
+    if re.search(rb"/Subtype\s*/Type3\b", data):
+        return True
+    for m in re.finditer(rb"/ObjStm\b[^>]*>>\s*stream\r?\n", data):
+        try:
+            if re.search(rb"/Subtype\s*/Type3\b", zlib.decompressobj().decompress(data[m.end():])):
+                return True
+        except zlib.error:
+            continue
+    return False
+
+
 def layout_problems(vault, project=None):
     errors, warns = [], []
     figs = {}
@@ -3705,6 +3782,8 @@ def layout_problems(vault, project=None):
                 warns.append((rel, "缺矢量版（PDF），出版图同名导出 PDF 和 300 dpi PNG"))
             if vector and ".png" not in exts:
                 warns.append((rel, "缺 PNG 版（300 dpi，供 Word 与预览）"))
+            if ".pdf" in exts and pdf_type3(os.path.join(root, stem + ".pdf")):
+                warns.append((rel + ".pdf", "内嵌 Type 3 字体，期刊常退回且文字不可编辑；用 Templates/plot-style 的样式（pdf.fonttype: 42）重新导出"))
             if ".png" in exts:
                 dpi, width = png_dpi(os.path.join(root, stem + ".png"))
                 if dpi is not None and dpi < 295:
@@ -4063,10 +4142,8 @@ def _crossref_refs(doi):
     """Return set of referenced DOIs (lowercased) for a DOI via Crossref, or None if unavailable."""
     if not doi:
         return None
-    msg, err = crossref_fetch(doi)
-    if err or not isinstance(msg, dict):
-        return None
-    return {str(r.get("DOI", "")).strip().lower() for r in (msg.get("reference") or []) if r.get("DOI")}
+    cands = crossref_fetch(doi=doi)
+    return set(cands[0].get("refs") or []) if cands else None
 
 
 def cmd_cite_relevance(a):

@@ -6,9 +6,9 @@
   "url": "https://github.com/K-Dense-AI/scientific-agent-skills",
   "license": "MIT",
   "policy": "ship MIT scientific-visualization skill with upstream LICENSE and align ERC Matplotlib/ggplot2/Stata plot templates to K-Dense publication standards; wet-lab/bioinformatics/chemistry skills excluded",
-  "last_audited_tag": "",
+  "last_audited_tag": "v2.72.0",
   "last_audited_sha": "157fc7be",
-  "last_audited_date": "2026-12-18",
+  "last_audited_date": "2026-12-19",
   "last_audit_note": "Initial tracking at 157fc7be: harmonized marker size (~4.5pt), line-width hierarchy (data > frame > CI) and colorblind/B&W-safe geometric shapes across erc.mplstyle, erc_theme.R and erc_graph.do. See reviews/scientific-agent-skills-2026-12-18.md.",
   "adopted_patterns": [
     {
@@ -26,13 +26,32 @@
   "explicitly_excluded": [
     {
       "id": "wet_lab_and_bio",
-      "keywords": ["biopython", "rdkit", "scanpy", "alphafold", "protein", "genomics", "clinical", "chem"],
+      "keywords": [
+        "biopython",
+        "rdkit",
+        "scanpy",
+        "alphafold",
+        "protein",
+        "genomics",
+        "clinical",
+        "chem"
+      ],
       "reason": "Bioinformatics/chemistry/wet-lab skills outside economics and social science scope"
     }
   ],
   "capabilities": {
     "scientific_visualization": {
-      "keywords": ["scientific-visualization", "matplotlib", "ggplot", "publication", "colorblind", "okabe", "viridis", "mplstyle", "figure"],
+      "keywords": [
+        "scientific-visualization",
+        "matplotlib",
+        "ggplot",
+        "publication",
+        "colorblind",
+        "okabe",
+        "viridis",
+        "mplstyle",
+        "figure"
+      ],
       "files": [
         "payload/.claude/skills/scientific-visualization/",
         "payload/Templates/plot-style/erc.mplstyle",

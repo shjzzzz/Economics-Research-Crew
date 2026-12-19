@@ -7,9 +7,9 @@
   "license": "CC-BY-SA-4.0",
   "policy": "design-pattern-only; no text, code or prompt copying; StatsPAI binding, de-AIGC/watermark removal, p-hacking engine, vendored community collections and numeric benchmark are excluded",
   "last_audited_tag": "v2026.07",
-  "last_audited_sha": "0e0f2dbd",
-  "last_audited_date": "2026-12-17",
-  "last_audit_note": "2026-12-09: reviewed per reviews/aers-2026-12-09.md",
+  "last_audited_sha": "4d917aa8",
+  "last_audited_date": "2026-12-19",
+  "last_audit_note": "2026-12-19: reviewed per reviews/aers-2026-12-19.md",
   "adopted_patterns": [
     {
       "id": "spec-ledger",

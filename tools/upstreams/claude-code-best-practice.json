@@ -7,9 +7,9 @@
   "license": "MIT",
   "policy": "design-pattern-only; adopt Claude Code native harness/hooks/rules practices while keeping build_platform.py dual-platform compatibility; third-party showcases, videos and sponsor links excluded",
   "last_audited_tag": "",
-  "last_audited_sha": "cee187ab",
-  "last_audited_date": "2026-12-18",
-  "last_audit_note": "Initial audit at cee187ab: adopted minimal redlines + <important if> scoping and smart advisory hooks. See reviews/claude-code-best-practice-2026-12-18.md.",
+  "last_audited_sha": "33d3e286",
+  "last_audited_date": "2026-12-19",
+  "last_audit_note": "2026-12-19: reviewed per reviews/claude-code-best-practice-2026-12-19.md",
   "adopted_patterns": [
     {
       "id": "minimal-redlines-and-important-if",
@@ -34,13 +34,28 @@
   "explicitly_excluded": [
     {
       "id": "third_party_showcase",
-      "keywords": ["sponsor", "video", "podcast", "startup", "star history", "subscribe", "weather"],
+      "keywords": [
+        "sponsor",
+        "video",
+        "podcast",
+        "startup",
+        "star history",
+        "subscribe",
+        "weather"
+      ],
       "reason": "Community showcases, podcasts and sponsor links are not transferable harness mechanisms"
     }
   ],
   "capabilities": {
     "hooks_and_advisory": {
-      "keywords": ["hook", "additionalContext", "PreToolUse", "PostToolUse", "PreCompact", "SessionStart"],
+      "keywords": [
+        "hook",
+        "additionalContext",
+        "PreToolUse",
+        "PostToolUse",
+        "PreCompact",
+        "SessionStart"
+      ],
       "files": [
         "payload/.claude/settings.hooks.json",
         "payload/.claude/hooks/orchestrator_guard.py",
@@ -48,7 +63,14 @@
       ]
     },
     "rules_and_memory": {
-      "keywords": ["CLAUDE.md", "rules/", "important if", "memory", "compact", "context window"],
+      "keywords": [
+        "CLAUDE.md",
+        "rules/",
+        "important if",
+        "memory",
+        "compact",
+        "context window"
+      ],
       "files": [
         "payload/CLAUDE.template.md",
         "payload/.claude/ECONOMICS-RESEARCH.md",
@@ -57,7 +79,13 @@
       ]
     },
     "skills_and_subagents": {
-      "keywords": ["subagent", "context: fork", "skill", "progressive disclosure", "orchestration"],
+      "keywords": [
+        "subagent",
+        "context: fork",
+        "skill",
+        "progressive disclosure",
+        "orchestration"
+      ],
       "files": [
         "payload/.claude/agents/",
         "payload/.claude/skills/"

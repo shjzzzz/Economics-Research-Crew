@@ -7,9 +7,9 @@
   "license": "MIT",
   "policy": "design-pattern-only; autonomous rewriting, scheduled self-editing and keyed research integrations are excluded",
   "last_audited_tag": "v0.22.0",
-  "last_audited_sha": "f8245927",
-  "last_audited_date": "2026-12-17",
-  "last_audit_note": "2026-12-13: reviewed per reviews/obsidian-second-brain-2026-12-13.md",
+  "last_audited_sha": "ae54a920",
+  "last_audited_date": "2026-12-19",
+  "last_audit_note": "2026-12-19: reviewed per reviews/obsidian-second-brain-2026-12-19.md",
   "adopted_patterns": [
     {
       "id": "freshness-policy",

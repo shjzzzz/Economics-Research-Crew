@@ -151,6 +151,59 @@ rc, out = run("polish", "scan", w(proj + "/paper/s.md", "老人在2018年首次�
 rc2, out2 = run("polish", "scan", w(proj + "/paper/s2.md", "本文首次考察了这一问题，变量 da0071 缺失较多。\n"))
 chk("[夸大" not in out and "[工作记录" not in out and "[夸大" in out2 and "[工作记录" in out2, "polish scan tells 首次报告诊断 and footnote ids from novelty claims and variable codes")
 
+# citation ledger under slow or rate-limited Crossref, PDF fonts, fragmented paragraphs
+import io, urllib.error, urllib.request, zlib
+calls, waits = [], []
+
+
+def limited(req, timeout=0):
+    calls.append(1)
+    if len(calls) < 3:
+        raise urllib.error.HTTPError("u", 429, "slow down", {"Retry-After": "7"}, None)
+    return io.BytesIO(b'{"message": {"title": ["T"], "reference": [{"DOI": "10.1/ABC"}, {"key": "no doi"}]}}')
+
+
+real_open, real_sleep = urllib.request.urlopen, P.time.sleep
+mocked = os.environ.pop("ERC_CROSSREF_MOCK", None)
+urllib.request.urlopen, P.time.sleep = limited, waits.append
+refs = P._crossref_refs("10.1/x")
+urllib.request.urlopen, P.time.sleep = real_open, real_sleep
+if mocked:
+    os.environ["ERC_CROSSREF_MOCK"] = mocked
+chk(len(calls) == 3 and waits == [7, 7], "a rate-limited Crossref answer is retried after the wait the server asks for")
+chk(refs == {"10.1/abc"}, "cite relevance reads the core paper's reference list from Crossref")
+cm = os.path.join(v, "Meta", "citation-map.json")
+
+
+def put(status):
+    w("Meta/citation-map.json", json.dumps({"version": 1, "entries": {"k1": {"key": "k1", "title": "T", "status": status}}}))
+
+
+def verify(e):
+    free.append(not P.orc._HELD)
+    e["status"], e["note_verify"] = "verified", "ok"
+    if len(free) == 2:
+        put("confirmed")  # the researcher confirms it in another session while Crossref is being asked
+
+
+free = []
+put("unverified")
+P.update_entry(v, "k1", verify)
+first = json.load(open(cm, encoding="utf-8"))["entries"]["k1"]["status"]
+put("unverified")
+P.update_entry(v, "k1", verify)
+chk(free == [True, True] and not P.orc._HELD and first == "verified" and json.load(open(cm, encoding="utf-8"))["entries"]["k1"]["status"] == "confirmed",
+    "cite verify asks Crossref without holding the lock and keeps a confirmation made meanwhile")
+for name, body in (("t3", b"<< /Type /Font /Subtype /Type3 >>"), ("tt", b"<< /Type /Font /Subtype /TrueType >>"),
+                   ("t3z", b"<< /Type /ObjStm /N 1 >>\nstream\n" + zlib.compress(b"<< /Subtype /Type3 >>") + b"\nendstream")):
+    w(proj + "/output/figures/%s.pdf" % name, "")
+    open(os.path.join(v, proj, "output", "figures", name + ".pdf"), "wb").write(b"%PDF-1.5\n" + body)
+t3 = [x for x in P.layout_problems(v)[1] if "Type 3" in x]
+chk(len(t3) == 2 and not any("/tt.pdf" in x for x in t3), "layout check flags Type 3 fonts in PDF figures, object streams included")
+frag = "## 一、引言\n\n" + "\n\n".join("这是第%s个单句段。" % c for c in "甲乙丙丁")
+runs = P.fragment_runs(frag, 4), P.fragment_runs(frag.replace("这是第丙", "## 二、背景\n\n这是第丙"), 4), P.fragment_runs(frag.replace("这是第丙个单句段。", "注：表注。"), 4)
+chk(runs == ([(3, 4)], [], []), "polish scan reports a run of one-sentence paragraphs but not across headings or notes")
+
 shutil.rmtree(v, ignore_errors=True)
 print("empirical selftest: " + ("ALL OK" if ok else "SOME FAILED"))
 sys.exit(0 if ok else 1)

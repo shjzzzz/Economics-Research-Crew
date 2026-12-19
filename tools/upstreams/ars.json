@@ -5,8 +5,8 @@
   "license": "CC-BY-NC-4.0",
   "policy": "design-pattern-only; never copy code or prompts verbatim",
   "last_audited_tag": "v3.24.6",
-  "last_audited_sha": "58c9e98e",
-  "last_audited_date": "2026-12-17",
+  "last_audited_sha": "52dcd54f",
+  "last_audited_date": "2026-12-19",
   "adopted_patterns": [
     {
       "id": "socratic-non-generation-guardrail",
@@ -145,6 +145,20 @@
       "tests": [
         "polish check catches a flipped sign and a number glued to Chinese text; year ranges are not signs"
       ]
+    },
+    {
+      "id": "tightening-demotes-side-findings",
+      "adopted": "2026-12-19",
+      "note": "paper-polish: side findings get no conclusion of their own when a passage is tightened.",
+      "tests": [],
+      "untested": "writing/review judgement rule in a SKILL.md; no deterministic check"
+    },
+    {
+      "id": "defect-needs-both-quotes",
+      "adopted": "2026-12-19",
+      "note": "academic-review: a mismatch is reported only with both conflicting texts quoted.",
+      "tests": [],
+      "untested": "writing/review judgement rule in a SKILL.md; no deterministic check"
     }
   ],
   "capability_map": [
@@ -290,5 +304,5 @@
       "reason": "与 ARS 特定商业模型路由或外语 README 翻译相关，不适用 ERC 架构"
     }
   ],
-  "last_audit_note": "2026-12-13: reviewed per reviews/ars-2026-12-13.md"
+  "last_audit_note": "2026-12-19: reviewed per reviews/ars-2026-12-19.md"
 }

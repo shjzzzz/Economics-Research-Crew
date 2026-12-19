@@ -6,7 +6,7 @@
   "url": "https://github.com/ShaishavMaisuria/research-paper-lifecycle-skills",
   "license": "Apache-2.0",
   "policy": "design-pattern-only; native stdlib rewrite; CS-conference CFP/ACM-TAPS/IEEE-PDF-eXpress/Overleaf/poster rails are excluded",
-  "last_audited_tag": "",
+  "last_audited_tag": "v1.0.0",
   "last_audited_sha": "cf30d6452cc6fd0570dd760eb65696f4a3485398",
   "last_audited_date": "2026-12-19",
   "last_audit_note": "2026-12-19: initial audit per reviews/rpls-2026-12-19.md; adopted 5 architecture patterns and 6 skill/tooling mechanisms natively",

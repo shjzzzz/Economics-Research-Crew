@@ -111,7 +111,14 @@ def hold_lock(path, timeout=60):
         _HELD[key] = _lock(path, timeout)
     except TimeoutError:
         sys.exit("另一个会话正在写 %s，等待 %d 秒后仍未释放；本次没有写入，请稍后重试。" % (path, timeout))
-    atexit.register(_unlock, _HELD[key])
+    atexit.register(release_lock, path)
+
+
+def release_lock(path):
+    """Give the write lock back before the process exits (a long job that saves entry by entry)."""
+    fh = _HELD.pop(os.path.normcase(os.path.abspath(path)), None)
+    if fh:
+        _unlock(fh)
 
 
 def wjson(path, obj):

@@ -7,10 +7,27 @@
   "license": "MIT",
   "policy": "design-pattern-only; no code copied; desktop UI, sync/remote vaults, discovery feeds, agent hosting (ACP) and networked citation conversion are excluded",
   "last_audited_tag": "v0.20.5",
-  "last_audited_sha": "d04440a0",
-  "last_audited_date": "2026-12-17",
-  "last_audit_note": "First audit at a7ea2745 (latest release v0.20.3): 2 INSPIRE candidates (annotation-embed-locator, wiki-rename-transaction), rest already in ERC or excluded. See reviews/agentero-2026-12-13.md.",
-  "adopted_patterns": [],
+  "last_audited_sha": "23fbfbae",
+  "last_audited_date": "2026-12-19",
+  "last_audit_note": "2026-12-19: reviewed per reviews/agentero-2026-12-19.md",
+  "adopted_patterns": [
+    {
+      "id": "rate-limit-backoff",
+      "adopted": "2026-12-19",
+      "note": "Crossref 429/503 answers are retried twice after Retry-After (at most 10 s each).",
+      "tests": [
+        "a rate-limited Crossref answer is retried after the wait the server asks for"
+      ]
+    },
+    {
+      "id": "per-entry-verdict-save",
+      "adopted": "2026-12-19",
+      "note": "cite verify / retraction / import --verify query without the write lock, save entry by entry and never overwrite an entry changed meanwhile.",
+      "tests": [
+        "cite verify asks Crossref without holding the lock and keeps a confirmation made meanwhile"
+      ]
+    }
+  ],
   "candidate_patterns": [
     {
       "id": "annotation-embed-locator",
