@@ -2,6 +2,9 @@
 type: venue-template
 venue: 财政研究
 verified_against_official: false
+source_url: ""
+verified_at: ""
+max_age_days: 180
 ---
 
 # 《财政研究》档案（待核对）

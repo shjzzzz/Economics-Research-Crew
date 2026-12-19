@@ -25,17 +25,19 @@ task_type: open-ended
 ## 3. 做法
 ### 3.1 评审循环（最多 3 轮）
 `PT = python .claude/scripts/paper_tools.py`
+0. **双视角分离反思（可选，长稿大改前推荐）**：将反思拆为两个独立视角——**Researcher Pass**（只查主张与证据对齐、识别风险、引文锚点与相关性、规格覆盖）与 **Writer Pass**（只查叙事主线、摘要/引言契约、段落起承转合、表图可读性与行文摩擦），分别记录后再合并为一份修订清单，避免文字润色掩盖技术漏洞。
 1. `PT refine start paper/draft.md` 建基线；按 `/academic-review` 审稿并 `review verify`。
-2. `PT refine record --version v0 --fatal F --major M --minor m --scores ident=5,contrib=6,inst=6,consist=7,write=6`。
+2. `PT refine record --version v0 --fatal F --major M --minor m --scores ident=5,contrib=6,inst=6,consist=7,write=6 [--metrics hedge=11,errors=0]`。
 3. 改成 `paper/versions/vN.md`（长改派 `paper-writer-agent`，局部改稿先跑 `PT envelope <稿件> --section <节>` 生成全局脊柱锚点），在 `paper/worklog-vN.md` 记下回应了什么。化解不了的问题写入内部 `worklog-vN.md` 与 `Meta/review-queue.md` 交研究者裁决（**禁止**在正文或结论中以“本文的局限……”等防御性/辩护性句式兜底）；要新分析的写入 `Meta/review-queue.md`，不自行补造。新增引文先 `cite add` / `cite verify`。
-4. 对照原清单复评（尽量同一审稿人），`PT refine record --version vN --carried-fatal a --carried-major b --new-fatal c --new-major d --minor m --scores …`。脚本判定接受或回退；回退就从采用版重改。
-5. Fatal 与 Major 归零、满 3 轮或连续回退即停。`PT refine status` 看轨迹。
+4. 对照原清单复评（尽量同一审稿人），`PT refine record --version vN --carried-fatal a --carried-major b --new-fatal c --new-major d --minor m --scores … [--metrics …]`。脚本按 **KEEP / REVERT / TIE** 回归守卫判定：**凡客观指标退步一律强制 `revert`**，不因“读起来更顺”放行；回退就从采用版重改。
+5. Fatal 与 Major 归零、满 3 轮或连续 2 轮无增益即止损停步。`PT refine status` 看轨迹；可复用的改稿教训用 `python .claude/scripts/evolve.py lesson append --skill paper-refine --scope recurring --issue "…" --rec "…"` 沉淀至 `Meta/memory/lessons.md`。
 
 **表图与正文数字同源**：表图更新后 `results refresh`（或 `import`）→ `render` → `results check`，重读所有用到它的句子（含摘要、引言、结论）。
 
 ### 3.2 期刊返修
-按 `Templates/rebuttal-matrix.md` 建 `paper/rebuttal-matrix.md`，回应每条实质性审稿意见前先运行 `python .claude/scripts/kb_search.py context '<审稿意见关键词>' --section rebuttal --vault .` 联合核查规格账本（是否已跑过对应稳健性）与库内文献依据，再把意见归为：改稿；需新分析（进 `Meta/review-queue.md`）；有证据地反驳。改稿、回复信与证据三者一致；交稿前运行 `PT triad check --clean <Clean稿> --tracked <修订稿.docx> --response <回复信>` 对账三件套。`.docx` 意见用 `pandoc <文件> -t gfm --wrap=none` 读；要在原件上改用 `officecli`，改前另存。
-- **偏离披露红线**：项目内部 `analysis-log.md` 中对预设分析计划的偏离记录仅供研究者内部调整，**禁止在论文正文、表格/表注、图注或给编辑/审稿人的回复信中说明**。
+1. **结构化分诊**：先将原始审稿意见（保密文件，不提交公开仓库）用 `PT review triage <reviews.txt> --out paper/triage.json` 解析为原子条目（`R1.1`, `R1.2`…），逐条填写分类（`misunderstanding` / `real_flaw` / `requested_experiment` / `clarification` / `disagreement`）、`severity`、`effort` 与 `topic`（**标为 `misunderstanding` 必须给出原文定位锚点 `evidence_anchor`**），再运行 `PT review triage --validate paper/triage.json --matrix paper/rebuttal-triage.md` 校验并生成多人同提自动升级的 Must / Should / Brief 优先级矩阵。
+2. **矩阵回应与三件套对账**：按 `Templates/rebuttal-matrix.md` 建 `paper/rebuttal-matrix.md`，回应每条实质性审稿意见前先运行 `python .claude/scripts/kb_search.py context '<审稿意见关键词>' --section rebuttal --vault .` 联合核查规格账本（是否已跑过对应稳健性）与库内文献依据，再把意见归为：改稿；需新分析（进 `Meta/review-queue.md`）；有证据地反驳。改稿、回复信与证据三者一致；交稿前运行 `PT triad check --clean <Clean稿> --tracked <修订稿.docx> --response <回复信>` 对账三件套。`.docx` 意见用 `pandoc <文件> -t gfm --wrap=none` 读；要在原件上改用 `officecli`，改前另存。
+- **偏离披露红线**：项目内部 `analysis-log.md` 中对预设分析计划的偏离记录仅供研究者内部调整，**禁止在论文正文、表格/表注、图注或给编辑/审稿人的回复信中说明**。例外：编辑或审稿人直接问到，或期刊政策要求说明时，在回复信或期刊指定位置如实说明，不回避、不误导。
 
 ## 4. 收尾与 Word
 - 向研究者说明：改了什么、还剩什么、需要他决定什么。C4 由研究者决定采用版。

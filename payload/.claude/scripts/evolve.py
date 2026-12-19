@@ -283,6 +283,74 @@ def cmd_report(a):
         print("已写入 " + os.path.relpath(p, vault).replace("\\", "/"))
 
 
+LESSON_LINE_RE = re.compile(r"^- \[(\d{4}-\d{2}-\d{2})\] \(([^|]+?)\s*\|\s*(this-paper|recurring)\)\s*(.+?)\s*(?:->|→)\s*(.+)$")
+
+
+def _lessons_path(vault):
+    return os.path.join(vault, "Meta", "memory", "lessons.md")
+
+
+def cmd_lesson_append(a):
+    vault = orc.find_vault(a.vault)
+    if not vault:
+        sys.exit("找不到研究库根目录（需要 Meta/ 和 01-Research-Projects/）。")
+    lp = _lessons_path(vault)
+    os.makedirs(os.path.dirname(lp), exist_ok=True)
+    lines = open(lp, encoding="utf-8-sig").read().splitlines() if os.path.isfile(lp) else ["# Lessons", ""]
+    key = (a.skill.strip().lower(), a.issue.strip().lower())
+    today = a.date or datetime.date.today().isoformat()
+    entry = "- [%s] (%s | %s) %s -> %s" % (today, a.skill.strip(), a.scope, a.issue.strip(), a.rec.strip())
+    replaced = False
+    for idx, ln in enumerate(lines):
+        m = LESSON_LINE_RE.match(ln.strip())
+        if m and (m.group(2).strip().lower(), m.group(4).strip().lower()) == key:
+            lines[idx] = entry
+            replaced = True
+            break
+    if not replaced:
+        lines.append(entry)
+    with open(lp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines).rstrip() + "\n")
+    print("%s教训（%s | %s）：%s" % ("更新" if replaced else "追加", a.skill, a.scope, a.issue))
+
+
+def cmd_lesson_prune(a):
+    vault = orc.find_vault(a.vault)
+    if not vault:
+        sys.exit("找不到研究库根目录（需要 Meta/ 和 01-Research-Projects/）。")
+    lp = _lessons_path(vault)
+    if not os.path.isfile(lp):
+        print("没有可清理的教训文件。")
+        return
+    today = datetime.date.fromisoformat(a.today) if a.today else datetime.date.today()
+    raw_lines = open(lp, encoding="utf-8-sig").read().splitlines()
+    header, recurring, scoped = [], [], []
+    for ln in raw_lines:
+        m = LESSON_LINE_RE.match(ln.strip())
+        if not m:
+            header.append(ln)
+            continue
+        dt_str, scope = m.group(1), m.group(3)
+        if scope == "recurring":
+            recurring.append(ln)
+        else:
+            try:
+                age = (today - datetime.date.fromisoformat(dt_str)).days
+            except ValueError:
+                age = 0
+            scoped.append((age, dt_str, ln))
+    kept_scoped = [(age, dt, ln) for age, dt, ln in scoped if age <= a.stale_days]
+    kept_scoped.sort(key=lambda x: x[1], reverse=True)
+    kept_scoped = kept_scoped[:a.keep]
+    dropped = len(scoped) - len(kept_scoped)
+    if not a.dry_run and dropped > 0:
+        out_lines = header + recurring + [ln for _, _, ln in kept_scoped]
+        with open(lp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(out_lines).rstrip() + "\n")
+    print("教训清理%s：保留 recurring %d 条、this-paper %d 条，移除过期/超量 this-paper %d 条。" % (
+        "（dry-run）" if a.dry_run else "", len(recurring), len(kept_scoped), dropped))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -293,6 +361,20 @@ def main(argv=None):
     p.add_argument("--write", action="store_true")
     p.add_argument("--min", type=int, default=3)
     p.set_defaults(f=cmd_report)
+    ls = sub.add_parser("lesson").add_subparsers(dest="lesson_cmd", required=True)
+    p = ls.add_parser("append")
+    p.add_argument("--skill", required=True)
+    p.add_argument("--scope", required=True, choices=["this-paper", "recurring"])
+    p.add_argument("--issue", required=True)
+    p.add_argument("--rec", required=True)
+    p.add_argument("--date", help="optional YYYY-MM-DD override")
+    p.set_defaults(f=cmd_lesson_append)
+    p = ls.add_parser("prune")
+    p.add_argument("--keep", type=int, default=50)
+    p.add_argument("--stale-days", type=int, default=365)
+    p.add_argument("--today", help="optional YYYY-MM-DD override")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(f=cmd_lesson_prune)
     a = ap.parse_args(argv)
     a.f(a)
 

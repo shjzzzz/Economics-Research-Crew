@@ -15,7 +15,7 @@ These invariants authorize evidence, not a particular implementation.
 
 ## Model profiles
 
-Treat a runtime explicitly identified as **GPT-5.6 Sol** or **Terra** as a strong-model profile. Match the runtime-provided model name case-insensitively; do not infer a strong profile from fluent output alone. Treat an unidentified model as the default profile.
+Treat a runtime explicitly identified as **GPT-5.6 Sol**, **GPT-5.6 Terra**, **Claude Opus 5.5** or **Claude Fable 5.2** as a strong-model profile. Match the runtime-provided model name case-insensitively; do not infer a strong profile from fluent output alone. Treat an unidentified model as the default profile.
 
 - **Strong profile:** use high freedom for chart interpretation, mark association, pixel-centre localisation, conflict classification, and selection among compatible tools.
 - **Default profile:** prefer registered deterministic extraction. Use model reasoning to propose configuration and review overlays, but do not let it silently repair numeric output.

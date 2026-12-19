@@ -95,7 +95,8 @@ def _check_file(vault, path):
     if STRAIGHT_Q.search(prose):
         style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
     if base != "outline.md":
-        for mo in list(POST_HOC_LEAK_RE.finditer(prose))[:2]:
+        is_reply = base.startswith(("rebuttal", "response", "reply"))  # replies answer truthfully when asked
+        for mo in [] if is_reply else list(POST_HOC_LEAK_RE.finditer(prose))[:2]:
             style.append("%s：禁止在稿件/脚注中出现“%s”（不得交代事前/事后、预先登记或偏离分析计划）；请删除该表述" % (rel, mo.group(0)))
         for mo in list(DEFENSIVE_LEAK_RE.finditer(prose))[:2]:
             style.append("%s：禁止防御性/辩护性写法“%s”；请改为正面推进逻辑" % (rel, mo.group(0)))

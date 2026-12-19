@@ -1996,10 +1996,60 @@ def parse_scores(s):
     return out
 
 
+def parse_metrics(s):
+    """Parse 'hedge=11,errors=0,clarity:max=4.2' -> {key: (float_val, 'min'|'max')}."""
+    out = {}
+    for part in (s or "").split(","):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        k = k.strip()
+        direction = "min"
+        if k.endswith(":max"):
+            k, direction = k[:-4].strip(), "max"
+        elif k.endswith(":min"):
+            k, direction = k[:-4].strip(), "min"
+        try:
+            out[k] = (float(v), direction)
+        except ValueError:
+            sys.exit("指标必须是数字：%s" % part)
+    return out
+
+
+def _metric_guard(prev_m, cur_m):
+    """Compare shared measurable metrics. Returns ('REVERT'|'KEEP'|'TIE', detail) or (None, '')."""
+    shared = sorted(set(prev_m) & set(cur_m))
+    if not shared:
+        return None, ""
+    regressed, improved = [], []
+    for k in shared:
+        pv, pd = prev_m[k]
+        cv, cd = cur_m[k]
+        direction = cd or pd or "min"
+        if direction == "max":
+            if cv < pv:
+                regressed.append("%s %.3g→%.3g" % (k, pv, cv))
+            elif cv > pv:
+                improved.append("%s %.3g→%.3g" % (k, pv, cv))
+        else:
+            if cv > pv:
+                regressed.append("%s %.3g→%.3g" % (k, pv, cv))
+            elif cv < pv:
+                improved.append("%s %.3g→%.3g" % (k, pv, cv))
+    if regressed:
+        return "REVERT", "客观指标退步（%s）" % "，".join(regressed)
+    if improved:
+        return "KEEP", "客观指标改善（%s）" % "，".join(improved)
+    return "TIE", "客观指标无变化（%s）" % "，".join(shared)
+
+
 def decide(prev, cur):
-    """Accept a revision only if Fatal did not increase AND either Major strictly decreased, or Major is equal
-    and the total score (same dimensions in both reviews) is not lower. Revert when the scored dimensions differ
-    (not comparable) or any dimension dropped by 2 or more points."""
+    """Accept a revision only if Fatal did not increase, no measurable metric regressed, AND either Major
+    strictly decreased, measurable metrics improved, or Major is equal and total score is not lower."""
+    pm, cm = prev.get("metrics") or {}, cur.get("metrics") or {}
+    m_verdict, m_detail = _metric_guard(pm, cm)
+    if m_verdict == "REVERT":
+        return "revert", m_detail
     if cur["fatal"] > prev["fatal"]:
         return "revert", "Fatal 数增加（%d → %d）" % (prev["fatal"], cur["fatal"])
     if set(prev["scores"]) != set(cur["scores"]):
@@ -2009,7 +2059,10 @@ def decide(prev, cur):
     if drops:
         return "revert", "维度分下降 ≥2：" + ", ".join(drops)
     if cur["major"] < prev["major"]:
-        return "accept", "Fatal 未增加，Major 减少（%d → %d）" % (prev["major"], cur["major"])
+        suffix = "；" + m_detail if m_verdict == "KEEP" else ""
+        return "accept", "Fatal 未增加，Major 减少（%d → %d）%s" % (prev["major"], cur["major"], suffix)
+    if m_verdict == "KEEP" and cur["major"] == prev["major"]:
+        return "accept", "Fatal 与 Major 未增加，" + m_detail
     if cur["major"] == prev["major"] and cur["scores"] and sum(cur["scores"].values()) >= sum(prev["scores"].values()):
         return "accept", "Fatal 与 Major 未增加，总分不低于上一采用版"
     return "revert", "没有可确认的改进（Fatal %d → %d，Major %d → %d）" % (prev["fatal"], cur["fatal"], prev["major"], cur["major"])
@@ -2088,28 +2141,37 @@ def cmd_refine_record(a):
             sys.exit("carried 不能超过基线（%s）的条数：Fatal %d、Major %d。" % (base["version"], base["fatal"], base["major"]))
         a.fatal = a.carried_fatal + (a.new_fatal or 0)
         a.major = a.carried_major + (a.new_major or 0)
+    metrics = parse_metrics(getattr(a, "metrics", ""))
     rec = {"version": ver, "fatal": a.fatal, "major": a.major, "minor": a.minor, "scores": parse_scores(a.scores),
            "method": "checklist" if checklist else "direct", "note": a.note or "", "ts": now()}
+    if metrics:
+        rec["metrics"] = metrics
     if cite_delta and (cite_delta["added"] or cite_delta["removed"]):
         rec["citations"] = cite_delta
     if checklist:
         rec["carried"] = {"fatal": a.carried_fatal, "major": a.carried_major}
         rec["new"] = {"fatal": a.new_fatal or 0, "major": a.new_major or 0}
     if not st["rounds"]:
-        rec["decision"], rec["reason"] = "baseline", "基线"
+        rec["decision"], rec["reason"], rec["verdict"] = "baseline", "基线", "BASELINE"
         st["current"] = ver
     else:
         rounds_done = len(st["rounds"]) - 1
         if rounds_done >= st["max_rounds"]:
             sys.exit("已达最多 %d 轮精修；交研究者在 C4 检查点决定。" % st["max_rounds"])
         rec["decision"], rec["reason"] = decide(base, rec)
+        mv, _ = _metric_guard(base.get("metrics") or {}, rec.get("metrics") or {})
         if rec["decision"] == "accept":
+            rec["verdict"] = "KEEP"
             st["current"] = ver
+        else:
+            rec["verdict"] = "TIE" if mv == "TIE" and rec["fatal"] == base["fatal"] and rec["major"] == base["major"] else "REVERT"
     st["rounds"].append(rec)
     save(rp, st)
-    orc.ledger_append(vault, "refine_record", version=ver, decision=rec["decision"], fatal=a.fatal, major=a.major)
+    orc.ledger_append(vault, "refine_record", version=ver, decision=rec["decision"], verdict=rec.get("verdict", ""), fatal=a.fatal, major=a.major)
     left = st["max_rounds"] - (len(st["rounds"]) - 1)
-    print("%s：%s（%s）。当前采用版本：%s；还剩 %d 轮。" % (ver, rec["decision"], rec["reason"], st["current"], max(left, 0)))
+    print("%s：%s [%s]（%s）。当前采用版本：%s；还剩 %d 轮。" % (ver, rec["decision"], rec.get("verdict", ""), rec["reason"], st["current"], max(left, 0)))
+    if len(st["rounds"]) >= 3 and all(r.get("decision") == "revert" for r in st["rounds"][-2:]):
+        print("提示：连续 2 轮无实质改进（diminishing returns），建议止损并交研究者在 C4 裁决。")
     if rec.get("citations"):
         print("本轮引文变动：新增 %s；删除 %s。" % (", ".join(rec["citations"]["added"]) or "无",
                                                    ", ".join(rec["citations"]["removed"]) or "无"))
@@ -2138,6 +2200,15 @@ def cmd_refine_status(a):
 CLAIM_TAG_RE = re.compile(r"<!--\s*claim:\s*([A-Za-z0-9_-]+)\s*-->")
 OUTLINE_CLAIM_ROW_RE = re.compile(r"^\|\s*(C[A-Za-z0-9_-]+)\s*\|([^\n]+)", re.M)
 CAUSAL_VERB_RE = re.compile(r"(导致|致使|引起|显著提高|显著降低|显著促进|显著抑制|因果效应|\bcauses?\b|\binduces?\b|\bdrives?\b)", re.I)
+PRIORITY_OVERCLAIM_RE = re.compile(
+    r"(首次(提出|发现|揭示|证明|检验|构建|测算)|填补了.{0,16}空白|\bwe are the first\b|\bfirst to (?:show|demonstrate|prove|estimate)\b|\bstate-of-the-art\b)",
+    re.I,
+)
+SIG_OVERCLAIM_RE = re.compile(
+    r"(统计上?显著|显著(?:提高|降低|促进|抑制|增加|减少|改善|恶化|相关)|\bstatistically significant\b)",
+    re.I,
+)
+EVIDENCE_HINT_RE = re.compile(r"(\{\{res:|表\s*\d|图\s*\d|Table\s+\d|Figure\s+\d|\bp\s*[<≤=]\s*0\.\d|\bt\s*=\s*-?\d|\d+\.\d+\s*%)", re.I)
 
 
 def claim_limited_to_association(rest):
@@ -2192,6 +2263,11 @@ def claim_problems(vault, files, strict=False, project=None):
             seen_claims.update(eff_cids)
             if PLACEHOLDER.search(para) and not eff_cids:
                 warns.append("%s：含 {{res:...}} 的段落缺少 <!-- claim: Cn --> 标注" % rel)
+            if not para.lstrip().startswith("#"):
+                if PRIORITY_OVERCLAIM_RE.search(para) and not eff_cids and not draft_keys(para):
+                    (errors if strict else warns).append("%s：出现优先权/开创性宣称但缺少主张标注或文献对比（OVERCLAIM）" % rel)
+                if SIG_OVERCLAIM_RE.search(para) and not EVIDENCE_HINT_RE.search(para) and not draft_keys(para):
+                    warns.append("%s：出现显著性表述但段落内未见结果占位符、表图引用或统计量支撑（UNBACKED_SIG）" % rel)
             for cid in eff_cids:
                 if outline_claims and cid not in outline_claims:
                     errors.append("%s：主张 %s 未在 outline.md 主张清单中定义" % (rel, cid))
@@ -3704,6 +3780,813 @@ def cmd_triad_check(a):
     sys.exit(1 if errors else 0)
 
 
+# ------------------------------------------------------------------ citation relevance gate (lexical + optional co-citation)
+_EN_STOP = {
+    "the", "and", "for", "with", "from", "that", "this", "into", "over", "under", "between", "among",
+    "using", "based", "study", "analysis", "evidence", "empirical", "paper", "effect", "effects",
+    "impact", "impacts", "role", "china", "chinese", "data", "panel", "model", "models",
+}
+
+
+def _content_tokens(text):
+    """Language-agnostic content tokens: lowercased English words (len>=3) + CJK bigrams."""
+    low = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", " ", (text or "").lower())
+    toks = set()
+    for w in re.findall(r"[a-z]{3,}", low):
+        if w not in _EN_STOP:
+            toks.add(w)
+    for seg in re.findall(r"[\u4e00-\u9fff]{2,}", low):
+        for i in range(len(seg) - 1):
+            toks.add(seg[i:i + 2])
+    return toks
+
+
+def _crossref_refs(doi):
+    """Return set of referenced DOIs (lowercased) for a DOI via Crossref, or None if unavailable."""
+    if not doi:
+        return None
+    msg, err = crossref_fetch(doi)
+    if err or not isinstance(msg, dict):
+        return None
+    return {str(r.get("DOI", "")).strip().lower() for r in (msg.get("reference") or []) if r.get("DOI")}
+
+
+def cmd_cite_relevance(a):
+    """Advisory topical relevance gate for citations: lexical fit + optional core-key co-citation.
+    Never removes references automatically; emits LOW_RELEVANCE warnings for researcher review."""
+    vault = vault_of(a)
+    _, m = cmap(vault)
+    entries = m["entries"]
+    thesis_txt = read_text(a.thesis) if os.path.isfile(a.thesis) else a.thesis
+    thesis_toks = _content_tokens(thesis_txt)
+    if not thesis_toks:
+        sys.exit("论点文本为空，无法计算主题重合度。")
+    used = sorted({k for f in a.files for k in draft_keys(read_text(f))}) if a.files else sorted(entries)
+    core_keys = set(a.core_key or [])
+    core_refs = set()
+    cocite_checked = False
+    if core_keys and not offline(a):
+        for ck in sorted(core_keys):
+            ce = entries.get(ck) or {}
+            refs = _crossref_refs(ce.get("doi"))
+            if refs is not None:
+                cocite_checked = True
+                core_refs |= refs
+    rows, warns = [], []
+    for k in used:
+        e = entries.get(k)
+        if not e:
+            continue
+        cand_txt = " ".join(str(e.get(fld) or "") for fld in ("title", "venue", "claim_scope"))
+        ctoks = _content_tokens(cand_txt)
+        inter = thesis_toks & ctoks
+        score = round(len(inter) / max(min(len(thesis_toks), len(ctoks)), 1), 4) if ctoks else 0.0
+        doi_l = str(e.get("doi") or "").strip().lower()
+        cocited = (k in core_keys) or (bool(doi_l) and doi_l in core_refs)
+        flag = "RELEVANCE_OK"
+        if score < a.min_score and not cocited:
+            flag = "LOW_RELEVANCE"
+            warns.append("@%s（%s）主题词面重合 %.3f < %.3f%s；请人工核对是否承重，不自动删除" % (
+                k, (e.get("title") or "")[:40], score, a.min_score,
+                " 且未见于核心文献共引" if cocite_checked else ""))
+        rows.append({"key": k, "title": e.get("title", ""), "lexical_score": score,
+                     "cocited": cocited, "status": flag})
+    if a.json:
+        print(json.dumps({"thesis_tokens": len(thesis_toks), "cocite_checked": cocite_checked,
+                          "low_relevance": sum(1 for r in rows if r["status"] == "LOW_RELEVANCE"),
+                          "entries": rows}, ensure_ascii=False, indent=2))
+    else:
+        print_findings([], warns)
+        print("引文相关性复核（advisory）：检查 %d 条，LOW_RELEVANCE 预警 %d 条（仅提示，不自动删除）。" % (
+            len(rows), len(warns)))
+    sys.exit(0)
+
+
+# ------------------------------------------------------------------ double-blind anonymization & reversal manifest
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+ORCID_RE = re.compile(r"\b\d{4}-\d{4}-\d{4}-\d{3}[0-9X]\b")
+GRANT_RE = re.compile(
+    r"(国家自然科学基金|国家社会科学基金|教育部人文社科|博士后科学基金|基金项目|资助项目|项目批准号|项目编号|"
+    r"\bNSFC\b|\bGrant\s*(?:No\.?|#)?\s*[A-Z0-9-]{4,}|\\thanks\{)",
+    re.I,
+)
+SELF_CITE_RE = re.compile(
+    r"(我们在(?:前文|此前|以往|前期|另一篇)|笔者(?:曾|此前|在前期)|作者此前|"
+    r"\bour\s+(?:previous|prior|earlier)\s+(?:work|paper|study|results?)\b|"
+    r"\bwe\s+(?:previously|earlier)\s+(?:showed|found|proposed|demonstrated)\b)",
+    re.I,
+)
+IDENT_URL_RE = re.compile(r"https?://(?:github\.com|gitlab\.com|bitbucket\.org|orcid\.org|scholar\.google\.com|[\w-]+\.github\.io)/[^\s)\]>\"']+", re.I)
+ACK_HEADING_RE = re.compile(r"^(?:#{1,4}\s*|\*\*)(?:致谢|鸣谢|作者简介|基金项目|Acknowledgments?|Acknowledgements?|Funding|Author\s+Note)", re.I)
+ANON_PLACEHOLDER_RE = re.compile(r"(\[?\s*(?:Anonymous|ANONYMOUS|REDACTED|匿名作者|匿名处理|待补作者)\s*\]?|anonymous\.4open\.science)", re.I)
+SUPP_LEAK_NAMES = {".git", "AUTHORS", "AUTHORS.md", "CONTRIBUTORS", "CONTRIBUTORS.md"}
+
+
+def anonymize_scan_files(vault, files, names=(), supp_dir=None):
+    """Scan draft files (md/tex/txt/docx/xlsx/pptx) and optional supplementary dir for double-blind leaks."""
+    findings = []
+    name_pats = [re.compile(re.escape(n.strip()), re.I) for n in names if n.strip()]
+
+    def add(sev, kind, path, line_no, snippet):
+        findings.append({"severity": sev, "kind": kind, "file": relpath(path, vault),
+                         "line": line_no, "snippet": snippet.strip()[:120]})
+
+    for f in files:
+        if not os.path.isfile(f):
+            add("ERROR", "missing-file", f, 0, "找不到文件")
+            continue
+        ext = os.path.splitext(f)[1].lower()
+        if ext in OFFICE_EXT:
+            try:
+                for p in _office_people(f, False):
+                    add("ERROR", "office-metadata", f, 0, "Office 作者元数据：%s" % p)
+            except Exception as ex:
+                add("WARN", "office-read-error", f, 0, str(ex))
+            if ext == ".docx":
+                txt = _docx_accepted_text(f)
+            else:
+                continue
+        else:
+            txt = read_text(f)
+        for i, line in enumerate(txt.splitlines(), 1):
+            if ACK_HEADING_RE.search(line.strip()):
+                add("ERROR", "ack-or-author-block", f, i, line)
+            if EMAIL_RE.search(line):
+                add("ERROR", "email", f, i, EMAIL_RE.search(line).group(0))
+            if ORCID_RE.search(line):
+                add("ERROR", "orcid", f, i, ORCID_RE.search(line).group(0))
+            if GRANT_RE.search(line):
+                add("ERROR", "grant-funding", f, i, line)
+            if IDENT_URL_RE.search(line):
+                add("ERROR", "identifying-url", f, i, IDENT_URL_RE.search(line).group(0))
+            if ABS_PATH_RE.search(line):
+                add("WARN", "abs-path", f, i, line)
+            if SELF_CITE_RE.search(line):
+                add("WARN", "first-person-self-cite", f, i, line)
+            for np in name_pats:
+                if np.search(line):
+                    add("ERROR", "author-or-affiliation-name", f, i, line)
+    if supp_dir and os.path.isdir(supp_dir):
+        for root, dirs, fs in os.walk(supp_dir):
+            for d in list(dirs):
+                if d in SUPP_LEAK_NAMES:
+                    add("ERROR", "supp-vcs-metadata", os.path.join(root, d), 0, "补充材料包含 %s 目录" % d)
+                    dirs.remove(d)
+            for fn in fs:
+                p = os.path.join(root, fn)
+                if fn in SUPP_LEAK_NAMES:
+                    add("WARN", "supp-author-file", p, 0, "补充材料包含作者标识文件 %s" % fn)
+                elif os.path.splitext(fn)[1].lower() in OFFICE_EXT:
+                    try:
+                        for nm in _office_people(p, False):
+                            add("ERROR", "supp-office-metadata", p, 0, "Office 作者元数据：%s" % nm)
+                    except Exception:
+                        pass
+    return findings
+
+
+def cmd_anonymize_scan(a):
+    vault = vault_of(a)
+    names = [x for x in (a.names or "").split(",") if x.strip()]
+    findings = anonymize_scan_files(vault, a.files, names=names, supp_dir=a.supp)
+    errs = [x for x in findings if x["severity"] == "ERROR"]
+    warns = [x for x in findings if x["severity"] == "WARN"]
+    if a.manifest:
+        lines = [
+            "# Anonymization Reversal Manifest（切勿随双盲稿件上传）",
+            "",
+            "- 生成时间：%s" % now(),
+            "- 扫描对象：%s" % ", ".join(relpath(f, vault) for f in a.files),
+            "",
+            "| 状态 | 级别 | 类型 | 文件 | 行号 | 原始片段（录用后还原依据） |",
+            "|---|---|---|---|---|---|",
+        ]
+        for x in findings:
+            snip = x["snippet"].replace("|", "\\|").replace("\n", " ")
+            lines.append("| pending | %s | %s | `%s` | %d | %s |" % (
+                x["severity"], x["kind"], x["file"], x["line"], snip))
+        os.makedirs(os.path.dirname(os.path.abspath(a.manifest)), exist_ok=True)
+        with open(a.manifest, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(lines) + "\n")
+    if a.json:
+        print(json.dumps({"ok": not errs and (not a.strict or not warns), "errors": len(errs),
+                          "warnings": len(warns), "findings": findings, "manifest": a.manifest or ""},
+                         ensure_ascii=False, indent=2))
+    else:
+        print_findings(
+            ["[%s] %s:%d — %s" % (x["kind"], x["file"], x["line"], x["snippet"]) for x in errs],
+            ["[%s] %s:%d — %s" % (x["kind"], x["file"], x["line"], x["snippet"]) for x in warns],
+        )
+        print("双盲匿名化扫描：错误 %d，警告 %d。%s" % (
+            len(errs), len(warns), ("已写入可逆清单 " + relpath(a.manifest, vault)) if a.manifest else ""))
+    fail = bool(errs) or (a.strict and bool(warns))
+    sys.exit(1 if fail else 0)
+
+
+def cmd_anonymize_restore_check(a):
+    vault = vault_of(a)
+    errors, warns = [], []
+    for f in a.files:
+        txt = _docx_accepted_text(f) if f.lower().endswith(".docx") else read_text(f)
+        for i, line in enumerate(txt.splitlines(), 1):
+            m = ANON_PLACEHOLDER_RE.search(line)
+            if m:
+                errors.append("%s:%d 仍残留匿名占位符 %r" % (relpath(f, vault), i, m.group(0)))
+    if a.manifest:
+        if not os.path.isfile(a.manifest):
+            errors.append("找不到匿名还原清单 %s" % relpath(a.manifest, vault))
+        else:
+            pending = sum(1 for ln in read_text(a.manifest).splitlines() if ln.startswith("| pending |"))
+            if pending:
+                warns.append("%s 仍有 %d 项待核对还原（请确认录用终稿已恢复作者/基金/链接并将状态改为 restored）" % (
+                    relpath(a.manifest, vault), pending))
+    if a.json:
+        print(json.dumps({"ok": not errors, "errors": errors, "warnings": warns}, ensure_ascii=False, indent=2))
+    else:
+        print_findings(errors, warns)
+        print("录用还原核查：错误 %d，警告 %d。" % (len(errors), len(warns)))
+    sys.exit(1 if errors else 0)
+
+
+# ------------------------------------------------------------------ structured review triage & priority matrix
+TRIAGE_CLASSES = ("misunderstanding", "real_flaw", "requested_experiment", "clarification", "disagreement")
+TRIAGE_LEVELS = ("high", "medium", "low")
+REVIEWER_HDR_RE = re.compile(r"^\s*(?:#{1,3}\s*)?(?:Reviewer\s*#?\s*(\d+)|审稿人\s*#?\s*(\d+)|专家\s*([一二三四五六七八九十\d]+))", re.I)
+CONCERN_ITEM_RE = re.compile(r"^\s*(?:[-*]|\d+[\.\)）、]|\(\d+\)|（\d+）)\s+(.+)$")
+SEV_WEIGHT = {"high": 3, "medium": 2, "low": 1}
+EFF_WEIGHT = {"low": 3, "medium": 2, "high": 1}
+
+
+def parse_raw_reviews(text):
+    """Parse raw reviewer comments into atomic concern dicts R<n>.<k>."""
+    concerns = []
+    rev_idx, item_idx = 0, 0
+    for line in text.splitlines():
+        m = REVIEWER_HDR_RE.match(line)
+        if m:
+            rev_idx += 1
+            item_idx = 0
+            continue
+        im = CONCERN_ITEM_RE.match(line)
+        if im:
+            if rev_idx == 0:
+                rev_idx = 1
+            item_idx += 1
+            body = im.group(1).strip()
+            concerns.append({
+                "id": "R%d.%d" % (rev_idx, item_idx),
+                "reviewer": "R%d" % rev_idx,
+                "text": body,
+                "classification": None,
+                "severity": None,
+                "effort": None,
+                "evidence_anchor": "",
+                "response_strategy": "",
+                "topic": "",
+            })
+    return concerns
+
+
+def cmd_review_triage(a):
+    vault = vault_of(a)
+    if a.validate:
+        data = load(a.validate, None)
+        if not isinstance(data, dict) or not isinstance(data.get("concerns"), list):
+            sys.exit("无效的 triage JSON：%s" % a.validate)
+        concerns = data["concerns"]
+        errors = []
+        topic_revs = {}
+        for c in concerns:
+            cid = c.get("id", "?")
+            cls = c.get("classification")
+            sev = c.get("severity")
+            eff = c.get("effort")
+            if cls not in TRIAGE_CLASSES:
+                errors.append("%s 缺少有效 classification（须为 %s）" % (cid, "/".join(TRIAGE_CLASSES)))
+            if sev not in TRIAGE_LEVELS:
+                errors.append("%s 缺少有效 severity（high/medium/low）" % cid)
+            if eff not in TRIAGE_LEVELS:
+                errors.append("%s 缺少有效 effort（high/medium/low）" % cid)
+            if cls == "misunderstanding" and not str(c.get("evidence_anchor") or "").strip():
+                errors.append("%s 标为 misunderstanding 但缺少原文定位锚点 evidence_anchor" % cid)
+            tp = str(c.get("topic") or "").strip().lower()
+            if tp:
+                topic_revs.setdefault(tp, set()).add(c.get("reviewer", ""))
+        if errors:
+            if a.json:
+                print(json.dumps({"ok": False, "errors": errors}, ensure_ascii=False, indent=2))
+            else:
+                print_findings(errors, [])
+            sys.exit(1)
+        ranked = []
+        for c in concerns:
+            tp = str(c.get("topic") or "").strip().lower()
+            multi = bool(tp and len(topic_revs.get(tp, ())) >= 2)
+            base_sev = c["severity"]
+            eff_sev = "high" if (multi and base_sev == "medium") else ("medium" if (multi and base_sev == "low") else base_sev)
+            score = SEV_WEIGHT[eff_sev] * 2 + EFF_WEIGHT[c["effort"]] + (2 if multi else 0)
+            band = "MUST" if eff_sev == "high" else ("SHOULD" if eff_sev == "medium" else "BRIEF")
+            row = dict(c, effective_severity=eff_sev, multi_reviewer=multi, priority_score=score, band=band)
+            ranked.append(row)
+        ranked.sort(key=lambda r: (-r["priority_score"], r["id"]))
+        total_w = sum(r["priority_score"] for r in ranked) or 1
+        if a.budget:
+            for r in ranked:
+                r["budget_alloc"] = max(int(round(a.budget * r["priority_score"] / total_w)), 50)
+        if a.matrix:
+            mlines = [
+                "# 审稿意见分诊与优先级矩阵",
+                "",
+                "| 级别 | ID | 审稿人 | 类别 | 有效严重度 | 工作量 | 多人同提 | 原文锚点 | 回应策略 |%s" % (" 字数预算 |" if a.budget else ""),
+                "|---|---|---|---|---|---|---|---|---|%s" % ("---|" if a.budget else ""),
+            ]
+            for r in ranked:
+                bud = (" %d |" % r["budget_alloc"]) if a.budget else ""
+                mlines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |%s" % (
+                    r["band"], r["id"], r["reviewer"], r["classification"], r["effective_severity"],
+                    r["effort"], "是" if r["multi_reviewer"] else "否",
+                    r.get("evidence_anchor", "") or "—", r.get("response_strategy", "") or "—", bud))
+            os.makedirs(os.path.dirname(os.path.abspath(a.matrix)), exist_ok=True)
+            with open(a.matrix, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n".join(mlines) + "\n")
+        if a.json:
+            print(json.dumps({"ok": True, "count": len(ranked), "ranked": ranked}, ensure_ascii=False, indent=2))
+        else:
+            print("审稿分诊校验通过：共 %d 条（MUST %d / SHOULD %d / BRIEF %d）。" % (
+                len(ranked),
+                sum(1 for r in ranked if r["band"] == "MUST"),
+                sum(1 for r in ranked if r["band"] == "SHOULD"),
+                sum(1 for r in ranked if r["band"] == "BRIEF"),
+            ))
+        sys.exit(0)
+    if not a.review or not os.path.isfile(a.review):
+        sys.exit("请提供审稿意见文件，或用 --validate <triage.json> 校验并生成优先级矩阵。")
+    concerns = parse_raw_reviews(read_text(a.review))
+    if not concerns:
+        sys.exit("未解析到编号/列表形式的审稿意见条目；请先加 Reviewer #N 标题与列表项。")
+    payload = {"source": relpath(a.review, vault), "ts": now(), "concerns": concerns}
+    if a.out:
+        save(a.out, payload)
+    if a.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print("已解析 %d 条审稿意见（%d 位审稿人）%s；请填写 classification/severity/effort（misunderstanding 必填 evidence_anchor）后运行 --validate。" % (
+            len(concerns), len({c["reviewer"] for c in concerns}), (" -> " + relpath(a.out, vault)) if a.out else ""))
+    sys.exit(0)
+
+
+# ------------------------------------------------------------------ originality & self-recycling pre-check
+def _shingles(text, k=5):
+    """Mixed Chinese/English k-grams for zero-dependency overlap estimation."""
+    units = re.findall(r"[\u4e00-\u9fff]|[a-z0-9]+", (text or "").lower())
+    if len(units) < k:
+        return set()
+    return {" ".join(units[i:i + k]) for i in range(len(units) - k + 1)}
+
+
+def cmd_originality_check(a):
+    vault = vault_of(a)
+    if not os.path.isfile(a.draft):
+        sys.exit("找不到草稿 %s" % a.draft)
+    draft_txt = strip_code(read_text(a.draft))
+    draft_sh = _shingles(draft_txt, a.k)
+    matches, internal_dups = [], []
+    for src in (a.against or []):
+        if not os.path.isfile(src):
+            continue
+        ssh = _shingles(strip_code(read_text(src)), a.k)
+        if not draft_sh or not ssh:
+            continue
+        inter = draft_sh & ssh
+        ratio = round(len(inter) / max(len(draft_sh), 1), 4)
+        if ratio >= a.threshold:
+            matches.append({"source": relpath(src, vault), "overlap": ratio, "shared_shingles": len(inter),
+                            "sample": sorted(inter)[:3]})
+    paras = [p.strip() for p in re.split(r"\r?\n\s*\r?\n", draft_txt) if len(p.strip()) >= 60 and not p.strip().startswith("#")]
+    psh = [_shingles(p, a.k) for p in paras]
+    for i in range(len(paras)):
+        for j in range(i + 1, len(paras)):
+            if not psh[i] or not psh[j]:
+                continue
+            ov = len(psh[i] & psh[j]) / max(min(len(psh[i]), len(psh[j])), 1)
+            if ov >= 0.4:
+                internal_dups.append({"para_a": i + 1, "para_b": j + 1, "overlap": round(ov, 3),
+                                      "excerpt": paras[i][:60]})
+    sents = [s.strip() for s in re.split(r"[。！？.!?;\n]+", draft_txt) if 20 <= len(s.strip()) <= 90]
+    distinctive = sorted(set(sents), key=lambda s: -len(s))[:a.distinctive]
+    caveat = "范围说明：本工具仅基于本地 k-gram 对比已提供的对照文献与稿件内部段落，不访问出版商私有库，不能替代知网/iThenticate 官方查重。"
+    flagged = bool(matches or internal_dups)
+    if a.json:
+        print(json.dumps({"flagged": flagged, "caveat": caveat, "source_matches": matches,
+                          "internal_duplicates": internal_dups, "distinctive_phrases": distinctive},
+                         ensure_ascii=False, indent=2))
+    else:
+        for m in matches:
+            print("警告  与 %s 重合 %.1f%%（%d 个 %d-gram）" % (m["source"], m["overlap"] * 100, m["shared_shingles"], a.k))
+        for d in internal_dups:
+            print("警告  稿件内部第 %d 段与第 %d 段重复 %.1f%%（%s…）" % (d["para_a"], d["para_b"], d["overlap"] * 100, d["excerpt"]))
+        print("原创性预检：对照源命中 %d 份，内部重复 %d 处，提取高辨识短语 %d 条。" % (
+            len(matches), len(internal_dups), len(distinctive)))
+        print(caveat)
+    sys.exit(2 if flagged and a.strict else 0)
+
+
+# ------------------------------------------------------------------ venue template freshness check
+def cmd_venue_check(a):
+    vault = vault_of(a)
+    if not os.path.isfile(a.file):
+        sys.exit("找不到期刊模板 %s" % a.file)
+    txt = read_text(a.file)
+    fm = {}
+    m = re.match(r"^---\s*\n(.*?)\n---", txt, re.S)
+    if m:
+        for line in m.group(1).splitlines():
+            km = re.match(r"^([A-Za-z0-9_]+):\s*(.*)$", line.strip())
+            if km:
+                fm[km.group(1)] = km.group(2).strip().strip("\"'")
+    warns = []
+    verified = fm.get("verified_against_official", "").lower() == "true"
+    src_url = fm.get("source_url", "")
+    vdate = fm.get("verified_at", "")
+    max_age = int(fm.get("max_age_days") or 180)
+    if not verified:
+        warns.append("verified_against_official 不为 true：使用前必须按期刊官网最新投稿须知核验")
+    if not src_url:
+        warns.append("缺少 source_url（官方投稿须知链接）")
+    if not vdate:
+        warns.append("缺少 verified_at（最近核验日期 YYYY-MM-DD）")
+    else:
+        try:
+            age = (datetime.date.today() - datetime.date.fromisoformat(vdate[:10])).days
+            if age > max_age:
+                warns.append("上次核验距今 %d 天（超过 %d 天上限），规则可能已变更，请重新核验" % (age, max_age))
+        except ValueError:
+            warns.append("verified_at 日期格式无效：%s" % vdate)
+    if a.json:
+        print(json.dumps({"ok": not warns, "file": relpath(a.file, vault), "venue": fm.get("venue", ""),
+                          "verified": verified, "warnings": warns}, ensure_ascii=False, indent=2))
+    else:
+        print_findings([], warns)
+        print("期刊模板新鲜度核查（%s）：%s" % (fm.get("venue") or os.path.basename(a.file),
+                                            "通过" if not warns else ("发现 %d 项待核验" % len(warns))))
+    sys.exit(1 if (warns and a.strict) else 0)
+
+
+# ------------------------------------------------------------------ venue init (CFP / Author Guidelines parser for econ/mgmt/soc/interdisciplinary)
+DISCIPLINE_DEFAULTS = {
+    "econ": {"label": "经济学", "cite": "作者—年份制（AER / 经济研究体例）", "extras": ["JEL 分类号", "数据与代码复现包政策"]},
+    "mgmt": {"label": "管理学", "cite": "APA / 管理世界作者—年份制", "extras": ["伦理审批/IRB（实验与问卷）", "量表与样本可得性声明"]},
+    "soc": {"label": "社会学", "cite": "ASA / Chicago / 社会学研究体例", "extras": ["伦理审批/IRB 与受访者脱敏说明", "田野/调查数据获取说明"]},
+    "interdisciplinary": {"label": "交叉学科", "cite": "作者—年份制（按目标期刊官网核准）", "extras": ["跨学科术语口径说明", "数据/代码与伦理声明"]},
+}
+
+
+def parse_venue_guidelines(text):
+    """Extract social-science submission rules from CFP / author guidelines text; unknowns stay empty."""
+    out = {}
+    m_wc = re.search(r"(\d[\d,]{2,})\s*(?:字|汉字|字符)(?:以内|以下|左右)?", text)
+    if m_wc:
+        out["max_chars"] = int(m_wc.group(1).replace(",", ""))
+    m_ew = re.search(r"(\d[\d,]{2,})\s*words?", text, re.I)
+    if m_ew:
+        out["max_words"] = int(m_ew.group(1).replace(",", ""))
+    m_pg = re.search(r"(\d{1,3})\s*(?:页|pages?)", text, re.I)
+    if m_pg:
+        out["max_pages"] = int(m_pg.group(1))
+    if re.search(r"双盲|double[- ]blind", text, re.I):
+        out["blind"] = "double-blind"
+    elif re.search(r"单盲|single[- ]blind", text, re.I):
+        out["blind"] = "single-blind"
+    if re.search(r"\bJEL\b", text, re.I):
+        out["jel_required"] = True
+    if re.search(r"复现|replication|data availability|数据与代码", text, re.I):
+        out["replication_policy"] = "需核验数据与代码公开/复现包政策"
+    if re.search(r"\bIRB\b|伦理审查|伦理审批|ethics approval", text, re.I):
+        out["irb_policy"] = "涉及人类受试者/实验/调查需伦理审批声明"
+    if re.search(r"\bAI\b|生成式人工智能|大语言模型|generative AI", text, re.I):
+        out["ai_policy"] = "需核验 AI 使用披露政策"
+    m_dl = re.search(r"(?:截止|deadline)[^0-9]{0,12}(\d{4}[-/年]\d{1,2}[-/月]\d{1,2})", text, re.I)
+    if m_dl:
+        out["deadline"] = m_dl.group(1).replace("年", "-").replace("月", "-").replace("/", "-")
+    return out
+
+
+def cmd_venue_init(a):
+    vault = vault_of(a)
+    disc = DISCIPLINE_DEFAULTS[a.discipline]
+    raw = ""
+    if a.cfp:
+        raw = read_text(a.cfp) if os.path.isfile(a.cfp) else a.cfp
+    parsed = parse_venue_guidelines(raw) if raw else {}
+    slug = re.sub(r"[^a-z0-9-]+", "-", a.slug.lower()).strip("-") or "custom-venue"
+    out_path = os.path.abspath(a.out) if a.out else os.path.join(vault, "Templates", "venues", "venue-%s.md" % slug)
+    verified = "true" if (a.source_url and raw) else "false"
+    vdate = datetime.date.today().isoformat() if verified == "true" else ""
+    lines = [
+        "---",
+        "type: venue-template",
+        "venue: %s" % a.name,
+        "discipline: %s" % a.discipline,
+        "verified_against_official: %s" % verified,
+        'source_url: "%s"' % (a.source_url or ""),
+        'verified_at: "%s"' % vdate,
+        "max_age_days: 180",
+        "---",
+        "",
+        "# %s 投稿档案（%s）" % (a.name, disc["label"]),
+        "",
+        "> 规则以官网最新投稿须知/征文启事为准；未解析项标注“待人工核验”，不得凭记忆补全。",
+        "",
+        "## 体例与学科规范",
+        "- 学科口径：%s；默认引文体例：%s" % (disc["label"], disc["cite"]),
+        "- 学科专项核对：%s" % "、".join(disc["extras"]),
+        "",
+        "## 解析到的投稿要素",
+        "- 篇幅上限：%s" % (
+            ", ".join(x for x in (
+                ("%d 中文字" % parsed["max_chars"]) if "max_chars" in parsed else "",
+                ("%d 英文词" % parsed["max_words"]) if "max_words" in parsed else "",
+                ("%d 页" % parsed["max_pages"]) if "max_pages" in parsed else "",
+            ) if x) or "待人工核验"
+        ),
+        "- 匿名评审：%s" % parsed.get("blind", "待人工核验"),
+        "- 截止日期：%s" % parsed.get("deadline", "常年征稿或待人工核验"),
+        "- JEL 分类号：%s" % ("要求提供" if parsed.get("jel_required") else ("经济学建议核验" if a.discipline == "econ" else "视期刊要求")),
+        "- 复现与数据政策：%s" % parsed.get("replication_policy", "待人工核验"),
+        "- 伦理审批（IRB）：%s" % parsed.get("irb_policy", "待人工核验"),
+        "- AI 使用披露：%s" % parsed.get("ai_policy", "待人工核验"),
+    ]
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines) + "\n")
+    if a.json:
+        print(json.dumps({"file": relpath(out_path, vault), "discipline": a.discipline,
+                          "verified": verified == "true", "parsed": parsed}, ensure_ascii=False, indent=2))
+    else:
+        print("已生成期刊/年会档案：%s（%s，解析出 %d 项规则）。" % (relpath(out_path, vault), disc["label"], len(parsed)))
+    sys.exit(0)
+
+
+# ------------------------------------------------------------------ length budget (social-science char/word budget)
+def cmd_length_budget(a):
+    """Section-level Chinese char / English word budget diagnostics tailored for econ/mgmt/soc journals."""
+    if not os.path.isfile(a.draft):
+        sys.exit("找不到稿件 %s" % a.draft)
+    txt = strip_code(read_text(a.draft))
+    sections = []
+    cur_title, cur_buf = "前言/摘要", []
+    for ln in txt.splitlines():
+        hm = re.match(r"^(#{1,2})\s+(.+)$", ln.strip())
+        if hm:
+            sections.append((cur_title, "\n".join(cur_buf)))
+            cur_title, cur_buf = hm.group(2).strip(), []
+        else:
+            cur_buf.append(ln)
+    sections.append((cur_title, "\n".join(cur_buf)))
+    sec_stats = []
+    tot_cjk, tot_en = 0, 0
+    for title, body in sections:
+        cjk = len(re.findall(r"[\u4e00-\u9fff]", body))
+        en = len(re.findall(r"[A-Za-z0-9]+", body))
+        if cjk == 0 and en == 0:
+            continue
+        tot_cjk += cjk
+        tot_en += en
+        sec_stats.append({"section": title, "cjk_chars": cjk, "en_words": en})
+    metric_key = "cjk_chars" if (a.max_chars or (not a.max_words and tot_cjk >= tot_en)) else "en_words"
+    total = tot_cjk if metric_key == "cjk_chars" else tot_en
+    limit = a.max_chars if metric_key == "cjk_chars" else a.max_words
+    for s in sec_stats:
+        s["share_pct"] = round(100.0 * s[metric_key] / max(total, 1), 1)
+    over = (total - limit) if (limit and total > limit) else 0
+    advice = []
+    if over > 0:
+        advice.append("总篇幅超出上限 %d（当前 %d / 上限 %d）；优先将稳健性副表、逐步求导证明与扩展异质性移入在线附录（Online Appendix），并精简文献综述中的逐篇罗列，严禁删减核心识别检验、样本瀑布与关键引文。" % (
+            over, total, limit))
+        for s in sorted(sec_stats, key=lambda x: -x["share_pct"])[:3]:
+            if s["share_pct"] >= 35.0:
+                advice.append("章节“%s”占比达 %.1f%%，建议优先评估结构精简或拆分附录。" % (s["section"], s["share_pct"]))
+    if a.json:
+        print(json.dumps({"metric": metric_key, "total": total, "limit": limit, "over": over,
+                          "cjk_chars": tot_cjk, "en_words": tot_en, "sections": sec_stats, "advice": advice},
+                         ensure_ascii=False, indent=2))
+    else:
+        print("篇幅预算诊断（%s）：中文 %d 字 / 英文 %d 词%s" % (
+            a.discipline, tot_cjk, tot_en, ("（上限 %d，超出 %d）" % (limit, over)) if limit else ""))
+        for s in sec_stats:
+            print("  %-24s  中文 %5d  英文 %5d  占比 %5.1f%%" % (s["section"][:24], s["cjk_chars"], s["en_words"], s["share_pct"]))
+        for adv in advice:
+            print("建议  " + adv)
+    sys.exit(1 if (over > 0 and a.strict) else 0)
+
+
+# ------------------------------------------------------------------ camera-ready check (social-science final manuscript rails)
+def cmd_camera_ready_check(a):
+    """Post-acceptance final manuscript checklist for econ/mgmt/soc/interdisciplinary journals."""
+    vault = vault_of(a)
+    errors, warns = [], []
+    combined = []
+    for f in a.files:
+        if not os.path.isfile(f):
+            errors.append("找不到终稿文件 %s" % relpath(f, vault))
+            continue
+        txt = _docx_accepted_text(f) if f.lower().endswith(".docx") else read_text(f)
+        combined.append(txt)
+        for i, line in enumerate(txt.splitlines(), 1):
+            m = ANON_PLACEHOLDER_RE.search(line)
+            if m:
+                errors.append("%s:%d 终稿仍残留匿名占位符 %r" % (relpath(f, vault), i, m.group(0)))
+    full = "\n".join(combined)
+    if a.manifest:
+        if not os.path.isfile(a.manifest):
+            errors.append("找不到匿名还原清单 %s" % relpath(a.manifest, vault))
+        else:
+            pending = sum(1 for ln in read_text(a.manifest).splitlines() if ln.startswith("| pending |"))
+            if pending:
+                warns.append("还原清单 %s 仍有 %d 项状态为 pending，请确认已逐一还原" % (relpath(a.manifest, vault), pending))
+    if not re.search(r"(?:摘要|Abstract)", full, re.I):
+        warns.append("未检测到摘要（Abstract / 摘要）段落")
+    if not re.search(r"(?:关键词|Keywords?)", full, re.I):
+        warns.append("未检测到关键词（Keywords / 关键词）")
+    if not re.search(r"(?:致谢|基金|Acknowledgments?|Acknowledgements?|Funding)", full, re.I):
+        warns.append("未检测到作者致谢或基金资助声明（录用终稿通常需恢复）")
+    if not re.search(r"(?:数据.*可得|复现|replication|data availability|AI\s*披露|人工智能|generative AI)", full, re.I):
+        warns.append("未检测到数据可得性/复现说明或 AI 使用披露声明")
+    if a.discipline == "econ" and not re.search(r"\bJEL\b", full, re.I):
+        warns.append("经济学终稿建议核对是否遗漏 JEL 分类号")
+    if a.discipline in ("mgmt", "soc", "interdisciplinary") and not re.search(r"(\bIRB\b|伦理|ethics|利益冲突|conflict of interest)", full, re.I):
+        warns.append("%s终稿建议核对是否需补充伦理审批（IRB）或利益冲突声明" % DISCIPLINE_DEFAULTS[a.discipline]["label"])
+    if a.json:
+        print(json.dumps({"ok": not errors, "discipline": a.discipline, "errors": errors, "warnings": warns},
+                         ensure_ascii=False, indent=2))
+    else:
+        print_findings(errors, warns)
+        print("录用终稿核查（%s）：错误 %d，警告 %d。" % (DISCIPLINE_DEFAULTS[a.discipline]["label"], len(errors), len(warns)))
+    sys.exit(1 if errors else 0)
+
+
+# ------------------------------------------------------------------ Overleaf / LaTeX + Word dual-ecosystem status check
+TEX_INPUT_RE = re.compile(r"\\(?:input|include)\{([^}]+)\}")
+TEX_FIG_RE = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")
+CONFLICT_RE = re.compile(r"^(?:<{7}|={7}|>{7})", re.M)
+
+
+def cmd_overleaf_status(a):
+    """Inspect a LaTeX/Overleaf project directory (and flag dual Word/LaTeX drift if .docx coexists)."""
+    root = os.path.abspath(a.dir)
+    if not os.path.isdir(root):
+        sys.exit("找不到目录 %s" % a.dir)
+    tex_files, bib_files, docx_files = [], [], []
+    for dp, dirs, fs in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in (".git", "_erc-tmp", "node_modules")]
+        for fn in fs:
+            p = os.path.join(dp, fn)
+            low = fn.lower()
+            if low.endswith(".tex"):
+                tex_files.append(p)
+            elif low.endswith(".bib"):
+                bib_files.append(p)
+            elif low.endswith(".docx") and not fn.startswith("~$"):
+                docx_files.append(p)
+    main_tex = [p for p in tex_files if "\\documentclass" in read_text(p)]
+    errors, warns = [], []
+    if not main_tex:
+        errors.append("未找到含 \\documentclass 的主 .tex 文件")
+    for tf in tex_files:
+        txt = read_text(tf)
+        rel = os.path.relpath(tf, root).replace("\\", "/")
+        if CONFLICT_RE.search(txt):
+            errors.append("%s 存在未解决的 Git/Overleaf 合并冲突标记" % rel)
+        for inc in TEX_INPUT_RE.findall(txt):
+            cand = inc if inc.endswith(".tex") else inc + ".tex"
+            if not os.path.isfile(os.path.join(root, cand)) and not os.path.isfile(os.path.join(os.path.dirname(tf), cand)):
+                errors.append("%s 引用了不存在的子文件 %s" % (rel, inc))
+        for fig in TEX_FIG_RE.findall(txt):
+            base = os.path.join(root, fig)
+            found = os.path.isfile(base) or any(os.path.isfile(base + ext) for ext in (".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg"))
+            if not found:
+                errors.append("%s 引用了缺失图件 %s" % (rel, fig))
+    if docx_files and tex_files:
+        warns.append("目录同时存在 %d 个 .tex 与 %d 个 .docx（双轨协作风险），请明确单一正本并用 paper_tools.py sync 保持同步" % (
+            len(tex_files), len(docx_files)))
+    overleaf_remote = False
+    git_cfg = os.path.join(root, ".git", "config")
+    if os.path.isfile(git_cfg) and "git.overleaf.com" in read_text(git_cfg):
+        overleaf_remote = True
+    if a.json:
+        print(json.dumps({"ok": not errors, "main_tex": [os.path.relpath(p, root).replace("\\", "/") for p in main_tex],
+                          "bib_count": len(bib_files), "docx_count": len(docx_files),
+                          "overleaf_remote": overleaf_remote, "errors": errors, "warnings": warns},
+                         ensure_ascii=False, indent=2))
+    else:
+        print_findings(errors, warns)
+        print("Overleaf/LaTeX 状态：主文件 %d，.bib %d，.docx %d，Overleaf 远端 %s；错误 %d，警告 %d。" % (
+            len(main_tex), len(bib_files), len(docx_files), "是" if overleaf_remote else "否", len(errors), len(warns)))
+    sys.exit(1 if errors else 0)
+
+
+# ------------------------------------------------------------------ conference poster / 1-page research brief check
+POSTER_PILLARS = [
+    ("研究问题", r"(研究问题|核心问题|背景与问题|\bquestion\b|\bmotivation\b)"),
+    ("识别与数据/方法", r"(识别策略|研究设计|数据与方法|实证方法|\bidentification\b|\bmethod|\bdata\b)"),
+    ("核心发现", r"(核心发现|主要结论|基准结果|估计结果|\bfindings?\b|\bresults?\b)"),
+    ("政策或管理启示", r"(政策启示|政策含义|管理启示|实践意义|\bimplications?\b|\bpolicy\b|\btakeaway\b)"),
+]
+
+
+def cmd_poster_check(a):
+    """Check density, 4 social-science pillars, figure presence, and 30s pitch timing for a poster or 1-page brief."""
+    if not os.path.isfile(a.file):
+        sys.exit("找不到海报/简报文件 %s" % a.file)
+    txt = strip_code(read_text(a.file))
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", txt))
+    en = len(re.findall(r"[A-Za-z0-9]+", txt))
+    errors, warns = [], []
+    if cjk > a.max_chars:
+        errors.append("中文总字数 %d 超过海报/简报上限 %d（信息过密，建议精简为要点与图表）" % (cjk, a.max_chars))
+    if en > a.max_words:
+        errors.append("英文总词数 %d 超过海报/简报上限 %d（信息过密，建议精简为要点与图表）" % (en, a.max_words))
+    missing = [name for name, pat in POSTER_PILLARS if not re.search(pat, txt, re.I)]
+    for name in missing:
+        warns.append("缺少社科海报/简报必备要素：%s" % name)
+    has_fig = bool(re.search(r"(!\[.*?\]\(.*?\)|图\s*\d|表\s*\d|Figure\s+\d|Table\s+\d|\\includegraphics)", txt, re.I))
+    if not has_fig:
+        warns.append("未检测到图表引用（学术海报/一页纸简报建议至少包含 1 张核心图或关键结果表）")
+    pitch_sec = None
+    pm = re.search(r"(?:^|\n)##?\s*(?:30\s*秒|电梯陈述|Elevator\s+Pitch|Pitch)[^\n]*\n(.*?)(?=\n##?\s|\Z)", txt, re.I | re.S)
+    if pm:
+        pb = pm.group(1)
+        pitch_sec = round(len(re.findall(r"[\u4e00-\u9fff]", pb)) / 3.8 + len(re.findall(r"[A-Za-z0-9]+", pb)) / 2.4, 1)
+        if pitch_sec > 40:
+            warns.append("电梯陈述预估 %.1f 秒（超过 40 秒上限），建议压缩至 30 秒内" % pitch_sec)
+    if a.json:
+        print(json.dumps({"ok": not errors, "cjk_chars": cjk, "en_words": en, "missing_pillars": missing,
+                          "has_figure": has_fig, "pitch_sec": pitch_sec, "errors": errors, "warnings": warns},
+                         ensure_ascii=False, indent=2))
+    else:
+        print_findings(errors, warns)
+        print("海报/一页纸简报核查：中文 %d 字 / 英文 %d 词，缺失要素 %d 项；错误 %d，警告 %d。" % (
+            cjk, en, len(missing), len(errors), len(warns)))
+    sys.exit(1 if errors else 0)
+
+
+# ------------------------------------------------------------------ Q&A rehearsal deterministic transcript grader
+HEDGE_OPENER_RE = re.compile(
+    r"^(?:嗯+|呃+|那个|其实呢|这个怎么说|好问题[，,、。!]?\s*(?:我觉得|可能|大概)|"
+    r"well[,\s]+|um+[,\s]+|uh+[,\s]+|that'?s a great question[.,!\s]+(?:i think|maybe|perhaps|sort of))",
+    re.I,
+)
+FILLER_RE = re.compile(r"(?:那个|就是说|然后呢|其实吧|\bum+\b|\buh+\b|\blike\b|\bkind of\b|\bsort of\b)", re.I)
+YESNO_Q_RE = re.compile(r"(?:吗[？?]?$|是不是|能否|是否|\b(?:is|are|do|does|did|can|could|would|will)\b)", re.I)
+DIRECT_YESNO_RE = re.compile(r"^(?:是|不是|对|不对|能|不能|会|不会|可以|不可以|不会的|是的|没有|有|\byes\b|\bno\b|\bpartially\b)", re.I)
+
+
+def cmd_qa_grade(a):
+    """Deterministically grade a Q&A drill transcript (Q:/A: blocks) for duration, hedge openers, fillers, and buried answers."""
+    if not os.path.isfile(a.transcript):
+        sys.exit("找不到演练记录 %s" % a.transcript)
+    txt = read_text(a.transcript)
+    blocks = re.split(r"(?m)^(?=(?:Q\d*|问\d*)[:：])", txt)
+    items, issues_total = [], 0
+    for blk in blocks:
+        qm = re.search(r"^(?:Q\d*|问\d*)[:：]\s*(.+)", blk.strip(), re.M)
+        am = re.search(r"^(?:A\d*|答\d*)[:：]\s*(.+)", blk.strip(), re.M | re.S)
+        if not qm:
+            continue
+        q = qm.group(1).strip()
+        ans = am.group(1).strip() if am else ""
+        cjk_n = len(re.findall(r"[\u4e00-\u9fff]", ans))
+        en_n = len(re.findall(r"[A-Za-z0-9]+", ans))
+        est_sec = round(cjk_n / 3.8 + en_n / 2.4, 1)  # ~228 zh chars/min or ~144 en words/min
+        flags = []
+        if not ans:
+            flags.append("unanswered")
+        else:
+            if est_sec > a.max_sec:
+                flags.append("over_max_time(%.1fs>%ds)" % (est_sec, a.max_sec))
+            elif est_sec > a.target_sec:
+                flags.append("over_target_time(%.1fs>%ds)" % (est_sec, a.target_sec))
+            if HEDGE_OPENER_RE.search(ans):
+                flags.append("hedge_opener")
+            if len(FILLER_RE.findall(ans)) >= 3:
+                flags.append("high_filler")
+            if YESNO_Q_RE.search(q) and not DIRECT_YESNO_RE.search(ans[:30]):
+                flags.append("buried_yesno_answer")
+        issues_total += len(flags)
+        items.append({"question": q[:80], "est_sec": est_sec, "flags": flags})
+    ready = bool(items) and all(not it["flags"] for it in items)
+    if a.json:
+        print(json.dumps({"ready": ready, "questions": len(items), "issues": issues_total, "items": items},
+                         ensure_ascii=False, indent=2))
+    else:
+        for idx, it in enumerate(items, 1):
+            st = "PASS" if not it["flags"] else ("RE-DRILL: " + ", ".join(it["flags"]))
+            print("  Q%d (%.1fs) [%s] %s" % (idx, it["est_sec"], st, it["question"]))
+        print("Q&A 演练评分：%d 题，待复练项 %d 处（目标 %ds / 上限 %ds）。" % (
+            len(items), issues_total, a.target_sec, a.max_sec))
+    sys.exit(0 if ready else 1)
+
+
 def cmd_doctor(a):
     """Unified one-command manuscript doctor: aggregates cite, results, claim, format, lint and questions checks."""
     import io
@@ -3764,6 +4647,10 @@ def main(argv=None):
     p.set_defaults(f=cmd_cite_confirm)
     p = c.add_parser("check"); p.add_argument("files", nargs="+"); p.add_argument("--strict", action="store_true")
     p.set_defaults(f=cmd_cite_check)
+    p = c.add_parser("relevance"); p.add_argument("files", nargs="*"); p.add_argument("--thesis", required=True)
+    p.add_argument("--core-key", action="append"); p.add_argument("--min-score", type=float, default=0.08)
+    p.add_argument("--offline", action="store_true"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_cite_relevance)
     p = c.add_parser("bib"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_cite_bib)
     p = c.add_parser("list"); p.set_defaults(f=cmd_cite_list)
     p = c.add_parser("sample"); p.add_argument("--n", type=int, default=3); p.add_argument("--seed", type=int)
@@ -3841,7 +4728,9 @@ def main(argv=None):
     p.add_argument("--fatal", type=int); p.add_argument("--major", type=int)
     p.add_argument("--carried-fatal", type=int); p.add_argument("--carried-major", type=int)
     p.add_argument("--new-fatal", type=int); p.add_argument("--new-major", type=int)
-    p.add_argument("--minor", type=int, default=0); p.add_argument("--scores", default=""); p.add_argument("--note")
+    p.add_argument("--minor", type=int, default=0); p.add_argument("--scores", default="")
+    p.add_argument("--metrics", default="", help="measurable guard metrics e.g. hedge=11,errors=0,clarity:max=4.2")
+    p.add_argument("--note")
     p.set_defaults(f=cmd_refine_record)
     p = f.add_parser("status"); p.set_defaults(f=cmd_refine_status)
 
@@ -3860,6 +4749,58 @@ def main(argv=None):
     p.add_argument("--review", required=True); p.add_argument("--manuscript", required=True)
     p.add_argument("--offline", action="store_true"); p.add_argument("--strict", action="store_true")
     p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_review_verify)
+    p = rv_sub.add_parser("triage")
+    p.add_argument("review", nargs="?"); p.add_argument("--out"); p.add_argument("--validate")
+    p.add_argument("--matrix"); p.add_argument("--budget", type=int)
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_review_triage)
+
+    an = top.add_parser("anonymize").add_subparsers(dest="cmd", required=True)
+    p = an.add_parser("scan"); p.add_argument("files", nargs="+"); p.add_argument("--names", default="")
+    p.add_argument("--supp"); p.add_argument("--manifest"); p.add_argument("--strict", action="store_true")
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_anonymize_scan)
+    p = an.add_parser("restore-check"); p.add_argument("files", nargs="+"); p.add_argument("--manifest")
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_anonymize_restore_check)
+
+    og = top.add_parser("originality").add_subparsers(dest="cmd", required=True)
+    p = og.add_parser("check"); p.add_argument("draft"); p.add_argument("--against", nargs="*", default=[])
+    p.add_argument("--k", type=int, default=5); p.add_argument("--threshold", type=float, default=0.05)
+    p.add_argument("--distinctive", type=int, default=10); p.add_argument("--strict", action="store_true")
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_originality_check)
+
+    vn = top.add_parser("venue").add_subparsers(dest="cmd", required=True)
+    p = vn.add_parser("check"); p.add_argument("file"); p.add_argument("--strict", action="store_true")
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_venue_check)
+    p = vn.add_parser("init"); p.add_argument("slug"); p.add_argument("--name", required=True)
+    p.add_argument("--discipline", default="econ", choices=["econ", "mgmt", "soc", "interdisciplinary"])
+    p.add_argument("--cfp", default=""); p.add_argument("--source-url", default="")
+    p.add_argument("--out", default=""); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_venue_init)
+
+    ln_sub = top.add_parser("length").add_subparsers(dest="cmd", required=True)
+    p = ln_sub.add_parser("budget"); p.add_argument("draft")
+    p.add_argument("--max-chars", type=int); p.add_argument("--max-words", type=int)
+    p.add_argument("--discipline", default="econ", choices=["econ", "mgmt", "soc", "interdisciplinary"])
+    p.add_argument("--strict", action="store_true"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_length_budget)
+
+    cr = top.add_parser("camera-ready").add_subparsers(dest="cmd", required=True)
+    p = cr.add_parser("check"); p.add_argument("files", nargs="+"); p.add_argument("--manifest")
+    p.add_argument("--discipline", default="econ", choices=["econ", "mgmt", "soc", "interdisciplinary"])
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_camera_ready_check)
+
+    ov = top.add_parser("overleaf").add_subparsers(dest="cmd", required=True)
+    p = ov.add_parser("status"); p.add_argument("dir"); p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_overleaf_status)
+
+    ps = top.add_parser("poster").add_subparsers(dest="cmd", required=True)
+    p = ps.add_parser("check"); p.add_argument("file")
+    p.add_argument("--max-chars", type=int, default=1200); p.add_argument("--max-words", type=int, default=800)
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_poster_check)
+
+    qa = top.add_parser("qa").add_subparsers(dest="cmd", required=True)
+    p = qa.add_parser("grade"); p.add_argument("transcript")
+    p.add_argument("--target-sec", type=int, default=45); p.add_argument("--max-sec", type=int, default=75)
+    p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_qa_grade)
 
     pk = top.add_parser("package").add_subparsers(dest="cmd", required=True)
     p = pk.add_parser("check"); p.add_argument("dir"); p.add_argument("--fix", action="store_true")

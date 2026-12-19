@@ -46,6 +46,17 @@
       ]
     },
     {
+      "skill": "rehearse-qa",
+      "patterns": [
+        "答辩演练",
+        "模拟提问",
+        "组会\\s*Q&?A",
+        "宣讲问答",
+        "报告(问答|追问)演练",
+        "\\brehearse.?qa\\b"
+      ]
+    },
+    {
       "skill": "wiki-lint",
       "patterns": [
         "体检",

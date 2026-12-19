@@ -96,7 +96,7 @@ Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::Re
 $pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
 Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
 $nms = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\assets\nature.mplstyle"), $enc)
-Ok ($nms -match "Microsoft YaHei" -and $nms -match "pdf.fonttype: 42" -and ([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\SKILL.md"), $enc)) -match "经济学论文配图（默认 Nature 风格）") "Nature figure style is the default for paper figures, with CJK fallback and embedded fonts"
+Ok ($nms -match "Microsoft YaHei" -and $nms -match "pdf.fonttype: 42" -and ([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\SKILL.md"), $enc)) -match "经济学论文配图（默认 ``Templates/plot-style/``）") "plot-style templates are the default for paper figures; Nature style keeps CJK fallback and embedded fonts"
 $rl = Join-Path $pkg "tests\repo_lint.py"
 & $py -X utf8 $rl $pkg *> $null; $rlTree = $LASTEXITCODE
 & $py -X utf8 $rl --selftest *> $null; $rlSelf = $LASTEXITCODE
@@ -1157,9 +1157,10 @@ Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue
 # --- 13. architecture, wiki isolation & argument spine upgrades ---------------
 }
 if (Begin-Sec "13" "architecture & spine upgrades") {
-# 13a. checker verifies all 18 skills (including paper-polish & 2 MIT plot skills)
+# 13a. checker verifies every shipped skill (count read from payload, not hardcoded)
+$nSk13 = @(Get-ChildItem (Join-Path $payload ".claude\skills") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "SKILL.md") }).Count
 $chkText = ((& $shell -NoProfile -File $checker -VaultPath $v12 2>&1) -join "`n")
-Ok ($LASTEXITCODE -eq 0 -and $chkText -match "18 skills") "checker reports and validates all 18 skills"
+Ok ($LASTEXITCODE -eq 0 -and $chkText -match "\b$nSk13 skills") "checker reports and validates every shipped skill"
 # 13b. pure agy & codex installs generate folder-map / link-map via .agents/scripts/wiki_lint.py
 Ok ((Test-Path (Join-Path $v10b "Meta\folder-map.md")) -and (Test-Path (Join-Path $v10b "Meta\link-map.md"))) "agy-only install generates both maps"
 Ok ((MapBlock (Join-Path $v10b "AGENTS.md")) -notmatch "尚未生成") "agy-only AGENTS.md map block refreshed"
@@ -1568,7 +1569,7 @@ Ok ($lintDom4 -notmatch 'pd/DOMAIN\.md[^\n]*domain-drift') "a project DOMAIN.md 
 # subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)
-Ok ($ecAg -match 'PowerShell' -and $ecAg -match '(?m)^effort:\s*medium' -and $rvAg -match '(?m)^disallowedTools:.*PowerShell' -and $rvAg -match '(?m)^effort:\s*medium') "agents declare PowerShell tool, disallowedTools and effort levels"
+Ok ($ecAg -match 'PowerShell' -and $ecAg -match '(?m)^effort:\s*medium' -and $rvAg -match '(?m)^disallowedTools:.*PowerShell' -and $rvAg -match '(?m)^effort:\s*high') "agents declare PowerShell tool, disallowedTools and effort levels"
 # native Claude Code CLI validator (strict mode) when claude is installed
 $claudeBin = Get-Command claude -ErrorAction SilentlyContinue
 if ($claudeBin) {
@@ -1619,7 +1620,7 @@ $sgScope18 = ($sgTxt18 -match "## 读取范围") -and ($sgTxt18 -match "/paper-p
 Ok $sgScope18 "style-guide declares a per-stage reading scope so skills do not load it whole"
 $erTxt18 = [IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)
 $dcTxt18 = [IO.File]::ReadAllText((Join-Path $payload "Meta\decisions.md"), $enc)
-Ok (($erTxt18 -match "上下文纪律") -and ($dcTxt18 -match "走不通的路径")) "context discipline rule and dead-ends log are shipped"
+Ok (($erTxt18 -match "上下文(?:与台账)?纪律") -and ($dcTxt18 -match "走不通的路径")) "context discipline rule and dead-ends log are shipped"
 $ciTxt18 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\causal-inference-audit\SKILL.md"), $enc)
 Ok (($ciTxt18 -match "DML") -and ($ciTxt18 -match "test_calibration") -and ($ciTxt18 -match "不提供识别")) "causal audit covers DML and causal forest without treating them as identification"
 # lightweight validate_paper catches both unknown [@key] and unknown {{res:id}}
@@ -2229,6 +2230,163 @@ $rtRef21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-draft\re
 Ok ($tplW21 -match "QJE 八段落" -and $tplW21 -match "宏大叙事" -and $tplW21 -match "图表之外不解释标准误与置信区间" -and $tplW21 -match "纵向因变量" -and $pwRuleC21 -match "QJE 八段落" -and $pwRuleA21 -match "纵向因变量" -and $inRef21 -match "全局默认：QJE 八段落设计" -and $rtRef21 -match "先说结论，再分开详细阐述" -and $rtRef21 -match "纵向因变量") "global writing rules enforce QJE 8-paragraph grand-narrative intro, conclusion-first no-prose-SE/CI interpretation, template figure style and vertical DV tables"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# --- 22. RPLS-inspired lifecycle patterns (native stdlib rewrite) -------------
+if (Begin-Sec "22" "RPLS lifecycle patterns") {
+$v22 = New-Vault
+Run-Install $v22 @("-Platform","all") | Out-Null
+$pt22 = Join-Path $v22 ".claude\scripts\paper_tools.py"
+$ev22 = Join-Path $v22 ".claude\scripts\evolve.py"
+$orc22 = Join-Path $v22 ".claude\scripts\orchestrator.py"
+& $py -X utf8 $orc22 --vault $v22 init 01-Research-Projects\rpls-demo *> $null
+$pdir22 = Join-Path $v22 "01-Research-Projects\rpls-demo\paper"
+New-Item -ItemType Directory -Force $pdir22 | Out-Null
+
+# 1) refine record --metrics regression guard (KEEP / REVERT / TIE)
+$dr22 = Join-Path $pdir22 "draft.md"
+[IO.File]::WriteAllText($dr22, "# Draft`n正文内容。`n", $enc)
+& $py -X utf8 $pt22 --vault $v22 --project rpls-demo refine start $dr22 *> $null
+& $py -X utf8 $pt22 --vault $v22 --project rpls-demo refine record --version v0 --fatal 0 --major 2 --scores ident=6,write=6 --metrics hedge=10,errors=0 *> $null
+Copy-Item (Join-Path $pdir22 "versions\v0.md") (Join-Path $pdir22 "versions\v1.md")
+$rfRev = ((& $py -X utf8 $pt22 --vault $v22 --project rpls-demo refine record --version v1 --carried-fatal 0 --carried-major 1 --scores ident=6,write=7 --metrics hedge=14,errors=0 2>&1) -join "`n")
+Copy-Item (Join-Path $pdir22 "versions\v0.md") (Join-Path $pdir22 "versions\v2.md")
+$rfKeep = ((& $py -X utf8 $pt22 --vault $v22 --project rpls-demo refine record --version v2 --carried-fatal 0 --carried-major 2 --scores ident=6,write=6 --metrics hedge=6,errors=0 2>&1) -join "`n")
+Ok ($rfRev -match "revert \[REVERT\]" -and $rfRev -match "客观指标退步" -and $rfKeep -match "accept \[KEEP\]" -and $rfKeep -match "客观指标改善") "refine record --metrics forces revert on measurable metric regression and reports KEEP/REVERT/TIE"
+
+# 2) evolve lesson append/prune with scope and dedup
+& $py -X utf8 $ev22 --vault $v22 lesson append --skill paper-refine --scope recurring --issue "over-hedging" --rec "state claim once" --date 2024-01-01 *> $null
+& $py -X utf8 $ev22 --vault $v22 lesson append --skill paper-refine --scope recurring --issue "over-hedging" --rec "state claim once then qualify" --date 2024-01-02 *> $null
+& $py -X utf8 $ev22 --vault $v22 lesson append --skill paper-draft --scope this-paper --issue "stale temp note" --rec "drop after submit" --date 2024-01-01 *> $null
+& $py -X utf8 $ev22 --vault $v22 lesson prune --stale-days 365 --today 2026-12-19 *> $null
+$lsTxt22 = [IO.File]::ReadAllText((Join-Path $v22 "Meta\memory\lessons.md"), $enc)
+Ok (([regex]::Matches($lsTxt22, "over-hedging")).Count -eq 1 -and $lsTxt22 -match "state claim once then qualify" -and $lsTxt22 -notmatch "stale temp note") "evolve lesson append deduplicates by (skill, issue) and prune removes stale this-paper while keeping recurring"
+
+# 3) venue check freshness
+$vnUnv = ((& $py -X utf8 $pt22 --vault $v22 venue check (Join-Path $v22 "Templates\venues\venue-economic-research.md") --json 2>&1) -join "`n") | ConvertFrom-Json
+$vnFreshP = Join-Path $pdir22 "venue-ok.md"
+[IO.File]::WriteAllText($vnFreshP, "---`ntype: venue-template`nvenue: AER`nverified_against_official: true`nsource_url: https://www.aeaweb.org/journals/aer`nverified_at: $((Get-Date).ToString('yyyy-MM-dd'))`nmax_age_days: 180`n---`n", $enc)
+$vnOk = ((& $py -X utf8 $pt22 --vault $v22 venue check $vnFreshP --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ((-not $vnUnv.ok) -and $vnOk.ok) "venue check flags unverified or stale venue templates and passes fresh verified profiles"
+
+# 4) orchestrator dashboard local HTML
+$dashOut = Join-Path $pdir22 "dashboard.html"
+& $py -X utf8 $orc22 --vault $v22 --project rpls-demo dashboard --out $dashOut *> $null
+$dashHtml = [IO.File]::ReadAllText($dashOut, $enc)
+Ok ($LASTEXITCODE -eq 0 -and (Test-Path $dashOut) -and $dashHtml -match "ERC Dashboard" -and $dashHtml -match "S1" -and $dashHtml -notmatch "https?://cdn") "orchestrator dashboard renders self-contained local HTML with stage and ledger counts"
+
+# 5) & 6) anonymize scan + manifest + restore-check
+$anonSrc = Join-Path $pdir22 "anon-test.md"
+[IO.File]::WriteAllText($anonSrc, "# 论文`n作者：张三，alice@example.edu`n我们在前文中证明了该结论。`n本项目受国家自然科学基金72000001资助。`n代码见 https://github.com/alice/repo `n", $enc)
+$manP = Join-Path $pdir22 "anonymization-manifest.md"
+$anScan = ((& $py -X utf8 $pt22 --vault $v22 anonymize scan $anonSrc --names "张三" --manifest $manP --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ((-not $anScan.ok) -and $anScan.errors -ge 4 -and (Test-Path $manP) -and ([IO.File]::ReadAllText($manP, $enc) -match "grant-funding")) "anonymize scan catches identity leaks and writes reversal manifest"
+$restBad = Join-Path $pdir22 "rest-bad.md"
+$restOk = Join-Path $pdir22 "rest-ok.md"
+[IO.File]::WriteAllText($restBad, "作者：[Anonymous]`n正文。`n", $enc)
+[IO.File]::WriteAllText($restOk, "作者：张三`n正文。`n", $enc)
+& $py -X utf8 $pt22 --vault $v22 anonymize restore-check $restBad *> $null; $rcBad = $LASTEXITCODE
+& $py -X utf8 $pt22 --vault $v22 anonymize restore-check $restOk *> $null; $rcOk = $LASTEXITCODE
+Ok ($rcBad -eq 1 -and $rcOk -eq 0) "anonymize restore-check flags leftover anonymous placeholders and passes restored draft"
+
+# 7) cite relevance advisory gate
+& $py -X utf8 $pt22 --vault $v22 cite add --key tax2024 --title "Corporate Tax Enforcement and Compliance" --year 2024 --offline *> $null
+& $py -X utf8 $pt22 --vault $v22 cite add --key astro2024 --title "Exoplanet Atmospheric Spectroscopy" --year 2024 --offline *> $null
+$relDoc = Join-Path $pdir22 "rel-draft.md"
+[IO.File]::WriteAllText($relDoc, "Tax enforcement affects compliance [@tax2024; @astro2024].`n", $enc)
+$relRes = ((& $py -X utf8 $pt22 --vault $v22 cite relevance $relDoc --thesis "Corporate tax enforcement and firm tax compliance behavior" --offline --json 2>&1) -join "`n") | ConvertFrom-Json
+$relRc = $LASTEXITCODE
+$astroSt = ($relRes.entries | Where-Object { $_.key -eq "astro2024" }).status
+$taxSt = ($relRes.entries | Where-Object { $_.key -eq "tax2024" }).status
+Ok ($relRc -eq 0 -and $taxSt -eq "RELEVANCE_OK" -and $astroSt -eq "LOW_RELEVANCE") "cite relevance flags off-topic citations as advisory LOW_RELEVANCE without failing"
+
+# 8) review triage parse + anchor validation + multi-reviewer escalation
+$revRaw = Join-Path $pdir22 "raw-reviews.txt"
+[IO.File]::WriteAllText($revRaw, "Reviewer #1`n1. Parallel trends test is missing.`n2. Clarify sample period.`nReviewer #2`n1. Parallel trends assumption needs event study.`n", $enc)
+$triJ = Join-Path $pdir22 "triage.json"
+& $py -X utf8 $pt22 --vault $v22 review triage $revRaw --out $triJ *> $null
+$tObj = [IO.File]::ReadAllText($triJ, $enc) | ConvertFrom-Json
+$tObj.concerns[0].classification = "misunderstanding"; $tObj.concerns[0].severity = "medium"; $tObj.concerns[0].effort = "low"; $tObj.concerns[0].topic = "pretrend"
+$tObj.concerns[1].classification = "clarification"; $tObj.concerns[1].severity = "low"; $tObj.concerns[1].effort = "low"; $tObj.concerns[1].topic = "sample"
+$tObj.concerns[2].classification = "requested_experiment"; $tObj.concerns[2].severity = "medium"; $tObj.concerns[2].effort = "medium"; $tObj.concerns[2].topic = "pretrend"
+[IO.File]::WriteAllText($triJ, ($tObj | ConvertTo-Json -Depth 6), $enc)
+& $py -X utf8 $pt22 --vault $v22 review triage --validate $triJ *> $null; $triFailRc = $LASTEXITCODE
+$tObj.concerns[0].evidence_anchor = "Section 4.2, Figure 2"
+[IO.File]::WriteAllText($triJ, ($tObj | ConvertTo-Json -Depth 6), $enc)
+$triMat = Join-Path $pdir22 "triage-matrix.md"
+$triOk = ((& $py -X utf8 $pt22 --vault $v22 review triage --validate $triJ --matrix $triMat --budget 1000 --json 2>&1) -join "`n") | ConvertFrom-Json
+$triOkRc = $LASTEXITCODE
+Ok ($triFailRc -eq 1 -and $triOkRc -eq 0 -and ($triOk.ranked | Where-Object { $_.id -eq "R1.1" }).effective_severity -eq "high" -and (Test-Path $triMat)) "review triage parses reviews, enforces evidence_anchor for misunderstanding, and builds prioritized matrix"
+
+# 9) originality check (overlap + internal duplication + caveat)
+$priorP = Join-Path $pdir22 "prior.md"
+$origP = Join-Path $pdir22 "orig-draft.md"
+$dupSent = "本文利用全国税收调查数据与金税三期准自然实验检验了税收征管数字化对企业纳税遵从度的因果效应与作用机制并进行了多重稳健性检验。"
+[IO.File]::WriteAllText($priorP, "$dupSent`n其他背景文字。`n", $enc)
+[IO.File]::WriteAllText($origP, "$dupSent`n`n$dupSent`n", $enc)
+$ogRes = ((& $py -X utf8 $pt22 --vault $v22 originality check $origP --against $priorP --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ($ogRes.flagged -and $ogRes.source_matches.Count -ge 1 -and $ogRes.internal_duplicates.Count -ge 1 -and $ogRes.caveat -match "不能替代") "originality check detects overlap against prior work, internal duplication, and prints scope caveat"
+
+# 10) claim check overclaiming audit
+$ocDoc = Join-Path $pdir22 "overclaim.md"
+[IO.File]::WriteAllText($ocDoc, "本文首次提出了财政透明度影响地方债务的新框架。`n`n改革实施后企业创新产出显著提高。`n", $enc)
+$ocOut = ((& $py -X utf8 $pt22 --vault $v22 claim check $ocDoc 2>&1) -join "`n")
+Ok ($ocOut -match "OVERCLAIM" -and $ocOut -match "UNBACKED_SIG") "claim check flags unbacked priority and unsupported significance overclaiming"
+
+# 11) qa grade deterministic transcript grader
+$qaBad = Join-Path $pdir22 "qa-bad.md"
+$qaGood = Join-Path $pdir22 "qa-good.md"
+[IO.File]::WriteAllText($qaBad, "Q1: 平行趋势假设是否成立吗？`nA1: 嗯，好问题我觉得可能要看情况，那个就是说然后呢我们后面再看看。`n", $enc)
+[IO.File]::WriteAllText($qaGood, "Q1: 平行趋势假设是否成立吗？`nA1: 是的，事件研究法显示政策前四期系数均不显著异于零（图2），且Rambachan-Roth敏感性检验支持核心结论。`n", $enc)
+$qgBad = ((& $py -X utf8 $pt22 --vault $v22 qa grade $qaBad --json 2>&1) -join "`n") | ConvertFrom-Json
+$qgGood = ((& $py -X utf8 $pt22 --vault $v22 qa grade $qaGood --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ((-not $qgBad.ready) -and ($qgBad.items[0].flags -contains "hedge_opener") -and ($qgBad.items[0].flags -contains "buried_yesno_answer") -and $qgGood.ready) "qa grade evaluates transcript timing, hedge openers, and buried answers"
+
+# 12) venue init (econ/mgmt/soc/interdisciplinary CFP/guidelines parser)
+$cfpP = Join-Path $pdir22 "cfp.txt"
+[IO.File]::WriteAllText($cfpP, "征文启事：字数15000字以内，双盲评审，需提供JEL分类号、数据与代码复现包、伦理审查IRB说明与生成式AI披露，截止日期2027-03-15。`n", $enc)
+$vnInitOut = Join-Path $pdir22 "venue-demo-soc.md"
+$viRes = ((& $py -X utf8 $pt22 --vault $v22 venue init demo-soc --name "中国管理与社会科学年会" --discipline interdisciplinary --cfp $cfpP --source-url "https://example.edu/cfp" --out $vnInitOut --json 2>&1) -join "`n") | ConvertFrom-Json
+$viTxt = [IO.File]::ReadAllText($vnInitOut, $enc)
+Ok ($viRes.verified -and $viRes.parsed.max_chars -eq 15000 -and $viRes.parsed.blind -eq "double-blind" -and $viTxt -match "交叉学科" -and $viTxt -match "IRB") "venue init parses social-science CFP/guidelines for econ/mgmt/soc/interdisciplinary and writes venue profile"
+
+# 13) length budget (social-science char/word budget + Online Appendix advice)
+$lenDoc = Join-Path $pdir22 "len-draft.md"
+$longBody = ("实证稳健性检验与异质性分析结果。" * 25)
+[IO.File]::WriteAllText($lenDoc, "# 引言`n核心研究问题与边际贡献。`n# 实证结果`n$longBody`n", $enc)
+$lbRes = ((& $py -X utf8 $pt22 --vault $v22 length budget $lenDoc --max-chars 200 --discipline econ --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ($lbRes.over -gt 0 -and $lbRes.sections.Count -ge 2 -and ($lbRes.advice -join " ") -match "Online Appendix") "length budget computes section char/word shares and flags over-limit draft with appendix advice"
+
+# 14) camera-ready check (econ JEL vs mgmt/soc IRB + de-anonymization)
+$crBad = Join-Path $pdir22 "cr-bad.md"
+$crSoc = Join-Path $pdir22 "cr-soc.md"
+[IO.File]::WriteAllText($crBad, "# 论文`n作者：[Anonymous]`n摘要：本文研究财政透明度。`n", $enc)
+[IO.File]::WriteAllText($crSoc, "# 论文`n作者：李四`n摘要：本文研究组织信任。`n关键词：信任`n致谢：国家社科基金资助。`n数据可得性：匿名问卷数据可申请获取。`n", $enc)
+& $py -X utf8 $pt22 --vault $v22 camera-ready check $crBad --discipline econ *> $null; $crBadRc = $LASTEXITCODE
+$crSocRes = ((& $py -X utf8 $pt22 --vault $v22 camera-ready check $crSoc --discipline soc --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ($crBadRc -eq 1 -and $crSocRes.ok -and ($crSocRes.warnings -join " ") -match "IRB") "camera-ready check enforces de-anonymization and discipline-specific JEL/IRB disclosures"
+
+# 15) overleaf status (LaTeX + Word dual-ecosystem check)
+$ovDir = Join-Path $pdir22 "ov-proj"
+New-Item -ItemType Directory -Force $ovDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $ovDir "main.tex"), "\documentclass{article}`n\input{missing_sec}`n\includegraphics{fig1}`n<<<<<<< HEAD`n", $enc)
+[IO.File]::WriteAllText((Join-Path $ovDir "draft.docx"), "placeholder", $enc)
+$ovRes = ((& $py -X utf8 $pt22 --vault $v22 overleaf status $ovDir --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ((-not $ovRes.ok) -and $ovRes.errors.Count -ge 3 -and ($ovRes.warnings -join " ") -match "双轨协作") "overleaf status flags missing tex inputs/figures, conflict markers, and Word/LaTeX coexistence warning"
+
+# 16) poster check (conference poster / 1-page research brief)
+$psDoc = Join-Path $pdir22 "poster.md"
+[IO.File]::WriteAllText($psDoc, "# 税收征管数字化与企业纳税遵从`n## 研究问题`n数字化征管如何影响纳税遵从？`n## 识别策略与数据`n利用金税三期准自然实验与全国税收调查数据。`n## 核心发现`n有效税率提升 1.8 个百分点，见图1。`n## 政策启示`n完善智慧税务与分类分级风险管理。`n## 30秒电梯陈述`n本文利用金税三期准自然实验检验数字化征管对企业纳税遵从的因果效应。`n", $enc)
+$psRes = ((& $py -X utf8 $pt22 --vault $v22 poster check $psDoc --json 2>&1) -join "`n") | ConvertFrom-Json
+Ok ($psRes.ok -and $psRes.missing_pillars.Count -eq 0 -and $psRes.has_figure -and $psRes.pitch_sec -gt 0 -and $psRes.pitch_sec -le 40) "poster check validates density, 4 social-science pillars, figure presence, and 30s pitch timing"
+
+# 17) cross-platform sync: Claude canonical -> agy/Codex (.agents + AGENTS.md)
+$qaAg22 = Join-Path $v22 ".agents\skills\rehearse-qa\SKILL.md"
+$verAg22 = Join-Path $v22 ".agents\skills\verify\SKILL.md"
+$agMd22 = Join-Path $v22 "AGENTS.md"
+Ok ((Test-Path $qaAg22) -and ([IO.File]::ReadAllText($qaAg22, $enc) -match "\.agents/scripts/paper_tools\.py") -and ([IO.File]::ReadAllText($qaAg22, $enc) -notmatch "\.claude/") -and ([IO.File]::ReadAllText($verAg22, $enc) -match "camera-ready check") -and ([IO.File]::ReadAllText($verAg22, $enc) -notmatch "\.claude/") -and ([IO.File]::ReadAllText($agMd22, $enc) -match "/rehearse-qa") -and ((Get-Item $agMd22).Length -le 24000)) "Claude canonical skills and RPLS commands auto-adapt cleanly to agy and Codex (.agents + AGENTS.md)"
+
+Remove-Item -LiteralPath $v22 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if ($script:CurSec -and $script:SecSw) {

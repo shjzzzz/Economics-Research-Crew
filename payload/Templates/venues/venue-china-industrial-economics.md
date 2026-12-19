@@ -2,6 +2,9 @@
 type: venue-template
 venue: 中国工业经济
 verified_against_official: false
+source_url: ""
+verified_at: ""
+max_age_days: 180
 ---
 
 # 《中国工业经济》模板（章节骨架，待核对）

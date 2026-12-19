@@ -2,6 +2,9 @@
 type: venue-template
 venue: 经济研究
 verified_against_official: false
+source_url: ""
+verified_at: ""
+max_age_days: 180
 ---
 
 # 《经济研究》模板（章节骨架，待核对）

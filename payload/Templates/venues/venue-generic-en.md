@@ -2,6 +2,9 @@
 type: venue-template
 venue: generic-en
 verified_against_official: false
+source_url: ""
+verified_at: ""
+max_age_days: 180
 ---
 
 # 通用英文经济学论文模板（章节骨架）

@@ -1396,6 +1396,116 @@ def cmd_pr_brief(a):
         print(body, end="")
 
 
+def _read_ledger_count(path, key):
+    if not os.path.isfile(path):
+        return 0
+    try:
+        data = rjson(path)
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    val = data.get(key)
+    return len(val) if isinstance(val, (dict, list)) else 0
+
+
+def cmd_dashboard(a):
+    """Render a self-contained offline local HTML dashboard from STATE.json and project/vault ledgers."""
+    import html as _html
+    vault, sp, st = project_ctx(a)
+    cfg = load_cfg()
+    pdir = os.path.dirname(sp)
+    proj = os.path.basename(pdir)
+    order = profile_order(cfg, st)
+    sidx = {s["id"]: s for s in cfg["stages"]}
+    cur = st.get("stage", "S1")
+    stages_data = []
+    passed_n = 0
+    for sid in order:
+        sst = (st.get("stages") or {}).get(sid, {})
+        status = sst.get("status", "pending")
+        if status == "passed":
+            passed_n += 1
+        stages_data.append({
+            "id": sid,
+            "name": sidx.get(sid, {}).get("name", sid),
+            "status": status,
+            "current": sid == cur,
+            "artifacts": len(sst.get("artifacts") or []),
+        })
+    res_p = os.path.join(pdir, "results-ledger.json")
+    if not os.path.isfile(res_p):
+        res_p = os.path.join(vault, "Meta", "results-ledger.json")
+    spec_p = os.path.join(pdir, "spec-ledger.json")
+    if not os.path.isfile(spec_p):
+        spec_p = os.path.join(vault, "Meta", "spec-ledger.json")
+    cite_p = os.path.join(vault, "Meta", "citation-map.json")
+    counts = {
+        "results": _read_ledger_count(res_p, "results"),
+        "specs": _read_ledger_count(spec_p, "specs"),
+        "citations": _read_ledger_count(cite_p, "entries"),
+        "passed_stages": passed_n,
+        "total_stages": len(order),
+    }
+    recent = ledger_read(vault)[-12:]
+    out_path = os.path.abspath(a.out) if a.out else os.path.join(pdir, "paper", "dashboard.html")
+    esc = _html.escape
+    stage_rows = "\n".join(
+        '<tr class="%s"><td><code>%s</code></td><td>%s</td><td><span class="badge %s">%s</span></td><td>%d</td></tr>'
+        % ("cur" if s["current"] else "", esc(s["id"]), esc(s["name"]), esc(s["status"]), esc(s["status"]), s["artifacts"])
+        for s in stages_data
+    )
+    event_rows = "\n".join(
+        "<li><code>%s</code> <b>%s</b> %s</li>"
+        % (esc(str(e.get("ts", ""))[:19]), esc(str(e.get("event", ""))),
+           esc(str(e.get("stage") or e.get("version") or e.get("decision") or "")))
+        for e in reversed(recent)
+    ) or "<li>暂无运行记录</li>"
+    pct = int(round(100 * passed_n / max(len(order), 1)))
+    html_doc = (
+        "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>ERC Dashboard — %s</title>"
+        "<style>"
+        ":root{--bg:#f8fafc;--card:#fff;--fg:#0f172a;--muted:#64748b;--bd:#e2e8f0;--acc:#2563eb;--ok:#16a34a;--warn:#d97706}"
+        "@media(prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--fg:#f1f5f9;--muted:#94a3b8;--bd:#334155;--acc:#60a5fa;--ok:#4ade80;--warn:#fbbf24}}"
+        "body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:24px;line-height:1.5}"
+        ".wrap{max-width:980px;margin:0 auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}"
+        ".card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}"
+        ".num{font-size:26px;font-weight:700}.muted{color:var(--muted);font-size:13px}"
+        ".bar{height:10px;background:var(--bd);border-radius:99px;overflow:hidden;margin-top:8px}.bar>div{height:100%%;background:var(--acc);width:%d%%}"
+        "table{width:100%%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd)}"
+        "tr.cur{background:rgba(37,99,235,.08)}.badge{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd)}"
+        ".badge.passed{color:var(--ok);border-color:var(--ok)}.badge.active{color:var(--acc);border-color:var(--acc)}"
+        "ul{margin:8px 0 0;padding-left:20px}"
+        "</style></head><body><div class='wrap'>"
+        "<h1>%s</h1><p class='muted'>轨道：%s · 当前阶段：<b>%s</b> · 生成时间：%s（纯本地离线面板，不联网上传）</p>"
+        "<div class='bar'><div></div></div>"
+        "<div class='grid'>"
+        "<div class='card'><div class='muted'>阶段进度</div><div class='num'>%d / %d</div></div>"
+        "<div class='card'><div class='muted'>结果账本 (results)</div><div class='num'>%d</div></div>"
+        "<div class='card'><div class='muted'>规格账本 (specs)</div><div class='num'>%d</div></div>"
+        "<div class='card'><div class='muted'>引文映射 (citations)</div><div class='num'>%d</div></div>"
+        "</div>"
+        "<div class='card'><h2>S1–S12 阶段状态</h2><table><thead><tr><th>阶段</th><th>名称</th><th>状态</th><th>产物数</th></tr></thead><tbody>%s</tbody></table></div>"
+        "<div class='card' style='margin-top:16px'><h2>最近运行记录</h2><ul>%s</ul></div>"
+        "</div></body></html>\n"
+    ) % (
+        esc(proj), pct, esc(st.get("title") or proj), esc(profile_name(cfg, st)), esc(cur), esc(now()),
+        passed_n, len(order), counts["results"], counts["specs"], counts["citations"],
+        stage_rows, event_rows,
+    )
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(html_doc)
+    if a.json:
+        print(json.dumps({"project": proj, "stage": cur, "counts": counts, "output": out_path}, ensure_ascii=False, indent=2))
+    else:
+        print("已生成本地项目看板：%s（阶段 %s，结果 %d，规格 %d，引文 %d）" % (
+            os.path.relpath(out_path, vault).replace("\\", "/"), cur,
+            counts["results"], counts["specs"], counts["citations"]))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--vault")
@@ -1462,6 +1572,10 @@ def main(argv=None):
     p.add_argument("--out", default="", help="可选输出路径（供 gh pr create --draft --body-file 使用）")
     p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_pr_brief)
+    p = sub.add_parser("dashboard")
+    p.add_argument("--out", default="", help="可选输出路径（默认 <项目>/paper/dashboard.html）")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_dashboard)
     a = ap.parse_args(argv)
     a.f(a)
 

@@ -14,9 +14,9 @@ task_type: outcome-gradable
 
 Scientific visualization transforms data into clear, accurate figures for publication. Create journal-ready plots with multi-panel layouts, error bars, significance markers, and colorblind-safe palettes. Export as PDF/EPS/TIFF using matplotlib, seaborn, and plotly for manuscripts.
 
-## 经济学论文配图（默认 Nature 风格）
+## 经济学论文配图（默认 `Templates/plot-style/`）
 
-经济学、管理学、社会学论文的配图默认用 Nature 风格：`plt.style.use(".claude/skills/scientific-visualization/assets/nature.mplstyle")`。目标期刊另有要求时从期刊。
+经济学、管理学、社会学论文的配图默认用 `Templates/plot-style/` 的三套模板（matplotlib `erc.mplstyle`、R `erc_theme.R`、Stata `erc_graph.do`）：`plt.style.use("Templates/plot-style/erc.mplstyle")`。目标期刊要求 Nature 规格时改用 `.claude/skills/scientific-visualization/assets/nature.mplstyle`。下列尺寸、字体、边框与线宽是 Nature 规格，用模板时以模板为准；其余各条通用。
 
 - **尺寸与字号**：单栏宽 89 mm、双栏宽 183 mm（`figsize=(89/25.4, h)`）；成图字号 5–7 pt，坐标轴标签 8 pt，子图标号用加粗小写 a、b、c（8 pt），放在子图左上角外侧。
 - **字体**：英文与数字用 Arial，中文自动回落到微软雅黑（样式文件已设置，matplotlib ≥ 3.6）；macOS、Linux 把样式里的 Microsoft YaHei 换成 PingFang SC 或 Noto Sans CJK SC。导出 PDF 时字体嵌入为可编辑的 TrueType（`pdf.fonttype: 42`）。
@@ -34,7 +34,7 @@ Scientific visualization transforms data into clear, accurate figures for public
 
 ```python
 import numpy as np, matplotlib.pyplot as plt
-plt.style.use(".claude/skills/scientific-visualization/assets/nature.mplstyle")
+plt.style.use("Templates/plot-style/erc.mplstyle")
 fig, (a, b) = plt.subplots(1, 2, figsize=(183/25.4, 2.4))
 a.axhline(0, color="0.6", lw=0.5, ls="--"); a.axvline(-0.5, color="0.6", lw=0.5, ls=":")
 a.fill_between(k, est - 1.96*se, est + 1.96*se, color="C0", alpha=0.18, lw=0)

@@ -2,6 +2,9 @@
 type: venue-template
 venue: 中国社会科学
 verified_against_official: false
+source_url: ""
+verified_at: ""
+max_age_days: 180
 ---
 
 # 《中国社会科学》档案（待核对）

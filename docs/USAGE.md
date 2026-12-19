@@ -5,7 +5,7 @@
 ## 1. 它是什么
 一组面向经济学、管理学、财政学、社会学等实证社会科学的通用 AI 研究与写作框架，不绑定具体研究主题：
 - **7 个专业 Subagent**（`.claude/agents/` / `.agents/agents/`）：各有职责、工具权限与 `data_access_level` 隔离。
-- **19 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 17 个 S1–S12 研究写作、端到端核验与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
+- **20 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 18 个 S1–S12 研究写作、端到端核验、答辩演练与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
 - **单源项目规则**（`CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
 - **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料只读保护、编排守卫、写全文前须有大纲、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `07-Code/<语言>/<项目>/`。
@@ -22,19 +22,19 @@ claude
 请读取 CLAUDE.local.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
 只检查配置与目录，不修改知识库。报告已发现的 Agent、Skills、路径与潜在冲突。
 ```
-再用 `/agents` 确认 **7 个 Agent**，`/skills` 确认 **19 个 Skill**。
+再用 `/agents` 确认 **7 个 Agent**，`/skills` 确认 **20 个 Skill**。
 
-## 3. 19 个必装 Skill 速查
+## 3. 20 个必装 Skill 速查
 | 命令 | 阶段 / 何时用 | 核心产出 |
 |---|---|---|
 | `/research-question <主题>` | S1：主题收敛为可检验研究问题与 estimand（苏格拉底防越位） | ≤3 候选（仅获明确指令后）、理想 vs 准实验对比、可行性评估、`PROJECT.md` |
 | `/literature-review <范围>` | S2/S9：争论簇文献梳理与三层定位锚点引文登记 | 检索记录、2–4 簇文献矩阵、精确缺口、未核实清单、`citation-map.json` |
 | `/theory-modeling <机制>` | S3：形式化建模与竞争性机制推导 | 假设表、逐步推导、比较静态、竞争机制排他推论、简化式映射 |
 | `/policy-analysis <政策>` | S3：法律、法规与国家政策文件的效力与时点、规则冲突、受影响主体与政策冲击抽取 | 来源与效力表（含证据等级）、影响渠道、政策冲击识别要素表 |
-| `/causal-inference-audit <设计>` | S4：DID/IV/RDD/聚束/SCM 识别审查（不跑回归） | 六项必答核查、现代诊断清单、威胁—检验—证伪矩阵、冻结 `analysis-plan.md` 与因果措辞上限 |
+| `/causal-inference-audit <设计>` | S4：DID/IV/RDD/聚束/SCM 识别审查（不跑回归） | 必答识别核查、现代诊断清单、威胁—检验—证伪矩阵、冻结 `analysis-plan.md` 与因果措辞上限 |
 | `/econometric-analysis <任务>` | S5：数据审计、计量实现、论文复现与代码审计 | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、机读 CSV 并入簿 `results-ledger.json` |
 | `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 6 类 AI 失效核查 |
-| `/paper-outline <项目>` | S8：把冻结研究产物转为可校验论文架构 | `paper/outline.md`（主张清单、6 步引言蓝图、文献布局、图表叙事计划） |
+| `/paper-outline <项目>` | S8：把冻结研究产物转为可校验论文架构 | `paper/outline.md`（主张清单、八段引言蓝图、文献布局、图表叙事计划） |
 | `/paper-draft <项目>` | S10：成稿（登记模式或在已有稿上直接改） | `paper/draft.md`（只用 `[@key]`、`{{res:id}}`、`<!-- claim -->`）与主张对照表 |
 | `/paper-refine <项目>` | S11：清单复核多轮精修（≤3 轮）与外部期刊 R&R 返修 | `paper/versions/`、`reviews.json`、`worklog-vN.md`、`rebuttal-matrix.md` |
 | `/paper-polish <稿件>` | S11b：内容定稿后的语言与文风精修（守住引文与数字，其余由 agent 判断；不用于过 AI 检测） | 诊断报告或 `paper/polished.md`、变更报告、`polish check` 不变性核对结果（含否定词与语气） |
@@ -46,6 +46,7 @@ claude
 | `/wiki-lint` | 知识库确定性体检、论文指标联动与语义审计 | 断链/孤立页/重名/矛盾/过时/知识回流报告，批准后再修 |
 | `/scientific-visualization` | 期刊投稿级 Python 多子图、误差棒与显著性标注 | 顶刊格式 PDF/SVG/TIFF 图件 |
 | `/thu-digitizer` | 从图表图片/PDF 校准坐标轴并本地提取可复核数值数据 | 校准提取 CSV/JSON + 残差校验报告 |
+| `/rehearse-qa <稿件/PPT>` | 学术报告、组会与学位答辩 Q&A 对抗演练与评分 | 最怕被问清单、分角色逐题演练、`qa grade` 评分报告与宣讲前小抄 |
 
 ## 4. 路由与角色映射
 收到请求时按序路由：
@@ -119,7 +120,7 @@ claude
 - **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 由研究者自己执行，或由 AI 代跑、弹窗确认；S4、S7、S8、S12 通过须加 `--unchecked "本次检查没有覆盖的一件事"`，原则见 `Meta/collaboration-protocol.md`第 0 节；Agent 失败每阶段最多重试 2 次（`revise` 清零）；残留运行记录用 `recover` 清理，临时关闭派发检查用 `enforce off`。
 
 ## 9. 论文写作工具链（`paper_tools.py`）
-1. **大纲（S8）**：`/paper-outline` 生成含主张清单与 6 步引言蓝图的 `paper/outline.md`。
+1. **大纲（S8）**：`/paper-outline` 生成含主张清单与八段引言蓝图的 `paper/outline.md`。
 2. **结果入簿（S5/S8）**：`paper_tools.py results import <csv> --prefix <proj.t2>` 或 `results register`；若为保密行政微观数据/官方年鉴手工摘录而无法提供库内源文件，用 `--no-source-reason "…"` 做“诚实空值”披露（与 `--source` 互斥）。每跑一次估计（含不报告的）先 `spec log --id <proj.sN> --purpose baseline|robustness|… [--planned]`，登记结果时加 `--spec <proj.sN>`；`spec summary` 报告试了多少、报告多少、非预设被报告的规格与选择性报告信号（S5 关卡机检 `specs_logged`）。**结果可重复**：`results import` 时加 `--data <输入数据> --software "Stata 18 MP" --seed N` 记下运行配方；`results verify --prefix <proj.t2>` 重读输出文件并核对数据 SHA256，`--rerun` 先列出要运行的脚本，研究者同意后加 `--yes` 才真正重跑（`.do` 用 Stata，可设环境变量 `ERC_STATA`；`.R` 用 Rscript；`.py` 用 Python），结果分 `reproduced` / `within_tolerance` / `different` / `unverifiable`；手填数值须研究者 `results confirm --id … --note …`，保密数据无法重跑时由研究者 `results waive --id … --reason …`（S5 只提示，S12 机检 `results_reproduced` 阻断）。**跑完一轮后刷新**：整批重跑脚本前 `results refresh --mark`，跑完后 `results refresh`：变动的数值写回登记簿（旧值留在 history，复现与确认状态清空），新单元格自动登记，来源已消失的条目无人引用则删除、仍被稿件引用则标 `stale` 并列出位置（退出码 1）；本次未重新生成的表图移入 `_erc-trash/<时间>/`，登记的输出文件与稿件引用的图只报警不移动；`--dry-run` 只报告。对数因变量系数写 `{{res:id:pct}}`，渲染为 $(e^b-1)\times100$；`results check` 会提示把系数直接写成百分比的误写。
 3. **引文管理（S9）**：
    - 从知识库文献卡直接桥接：`paper_tools.py cite from-note 03-Literature/<卡片>.md`；
@@ -151,7 +152,7 @@ claude
 
 ## 11. 自定义、扩展与常见问题
 - **自定义**：修改 `.claude/agents/*.md`、`.claude/skills/<name>/SKILL.md`、`Meta/style-guide.md`、`Meta/ai-tells.json` 后运行 `Test-EconomicsResearchCrew.ps1` 检查结构。升级用 `-Update`：未改过的 ERC 文件就地更新、不留备份；你改过的规范与模板不覆盖，只在控制台列出；账本（`Meta/index.md`、`log`、`decisions`、`memory/` 等）从不改动。
-- **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 19 个 Skill 重叠时必装 Skill 优先。
+- **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 20 个 Skill 重叠时必装 Skill 优先。
 - **搭配 Agentero 读文献（可选）**：[Agentero](https://github.com/poco-ai/agentero)（MIT）是本地 PDF 阅读与批注工作台。**不要用它打开研究库**：它会在库里建 `papers/`、`.agentero/`，与四层目录冲突。做法是另建一个阅读库（如 `D:\agentero-vault`），在那里读 PDF、批注、导入 Zotero；读完后 ① PDF 交 `/ingest-source` 两步摄入（进 `03-Literature/_sources/` 并登记 SHA256），② 题录用 `agentero paper export --format bibtex`（或 `--format text --style gbt7714`，均离线）导出，再 `paper_tools.py cite import <文件> --dry-run` 预览后导入，条目照常 `unverified`、核实或 `cite confirm` 后才能引用。若想让 Claude Code 只读查询阅读库里的批注与笔记，可自行添加其 stdio MCP（安装器不配置）：`claude mcp add agentero -- agentero mcp serve --vault D:\agentero-vault`；在 Agentero 的 设置 → 通用 → MCP 中把“读取全文”“修改知识库”“联网”三个开关保持关闭；它的 S3/WebDAV/Git 同步只能用于阅读库，永不指向研究库。上游追踪清单见 `tools/upstreams/agentero.json`。
 - **`-WithUpstream`**：需同时指定 `-RepoUrl`，在隔离目录构建，不自动导入会冲突的上游 dispatcher。
 - **验证回归**：运行 `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1`（全在临时目录运行，不触碰真实知识库）。

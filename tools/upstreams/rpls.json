@@ -1,0 +1,210 @@
+{
+  "_comment": "Upstream design-pattern tracker for ShaishavMaisuria/research-paper-lifecycle-skills (Apache-2.0). ERC borrows design patterns only and rewrites them natively in stdlib Python and ERC skills; no text, code or prompts are copied. CS-conference-specific rails (parse-cfp, add-venue-profile, prepare-camera-ready ACM/IEEE, fit-page-limit LaTeX squeezing, work-with-overleaf, make-poster) are excluded.",
+  "name": "rpls",
+  "label": "research-paper-lifecycle-skills",
+  "repo": "ShaishavMaisuria/research-paper-lifecycle-skills",
+  "url": "https://github.com/ShaishavMaisuria/research-paper-lifecycle-skills",
+  "license": "Apache-2.0",
+  "policy": "design-pattern-only; native stdlib rewrite; CS-conference CFP/ACM-TAPS/IEEE-PDF-eXpress/Overleaf/poster rails are excluded",
+  "last_audited_tag": "",
+  "last_audited_sha": "cf30d6452cc6fd0570dd760eb65696f4a3485398",
+  "last_audited_date": "2026-12-19",
+  "last_audit_note": "2026-12-19: initial audit per reviews/rpls-2026-12-19.md; adopted 5 architecture patterns and 6 skill/tooling mechanisms natively",
+  "adopted_patterns": [
+    {
+      "id": "refine-regression-guard",
+      "adopted": "2026-12-19",
+      "note": "From reflect-and-improve: measurable metric regression guard (KEEP / REVERT / TIE) in paper_tools.py refine record --metrics; any measurable regression forces revert and two consecutive non-improving rounds warn to stop.",
+      "tests": [
+        "refine record --metrics forces revert on measurable metric regression and reports KEEP/REVERT/TIE"
+      ]
+    },
+    {
+      "id": "dual-pass-reflection",
+      "adopted": "2026-12-19",
+      "note": "From reflect-paper: split Researcher pass (evidence/claims/identification/citations) and Writer pass (structure/framing/prose/tables) in paper-refine SKILL.md before merging into one revision plan.",
+      "tests": [],
+      "untested": "prose-only dual-pass protocol in paper-refine SKILL.md"
+    },
+    {
+      "id": "scoped-lesson-memory",
+      "adopted": "2026-12-19",
+      "note": "From .paper-memory/ + reflect_log.py: evolve.py lesson append/prune with this-paper vs recurring scope, (skill, issue) deduplication, and retention of recurring lessons during pruning.",
+      "tests": [
+        "evolve lesson append deduplicates by (skill, issue) and prune removes stale this-paper while keeping recurring"
+      ]
+    },
+    {
+      "id": "venue-live-freshness",
+      "adopted": "2026-12-19",
+      "note": "From venue-skeptical live-verification principle: venue templates carry source_url/verified_at/max_age_days and paper_tools.py venue check warns on unverified or stale venue profiles.",
+      "tests": [
+        "venue check flags unverified or stale venue templates and passes fresh verified profiles"
+      ]
+    },
+    {
+      "id": "local-html-dashboard",
+      "adopted": "2026-12-19",
+      "note": "From render-workspace-html: orchestrator.py dashboard renders a self-contained offline HTML dashboard from STATE.json and ledgers without network or CDN calls.",
+      "tests": [
+        "orchestrator dashboard renders self-contained local HTML with stage and ledger counts"
+      ]
+    },
+    {
+      "id": "anonymize-reversible",
+      "adopted": "2026-12-19",
+      "note": "From anonymize-paper: paper_tools.py anonymize scan detects author/grant/self-cite/path/Office-metadata/supp leaks and writes a reversal manifest; anonymize restore-check verifies placeholders are cleared post-acceptance.",
+      "tests": [
+        "anonymize scan catches identity leaks and writes reversal manifest",
+        "anonymize restore-check flags leftover anonymous placeholders and passes restored draft"
+      ]
+    },
+    {
+      "id": "citation-relevance-gate",
+      "adopted": "2026-12-19",
+      "note": "From verify-citations relevance-gate: paper_tools.py cite relevance scores topical lexical fit + optional core-key co-citation and raises advisory LOW_RELEVANCE warnings without auto-removing.",
+      "tests": [
+        "cite relevance flags off-topic citations as advisory LOW_RELEVANCE without failing"
+      ]
+    },
+    {
+      "id": "review-triage-matrix",
+      "adopted": "2026-12-19",
+      "note": "From triage-reviews: paper_tools.py review triage parses raw reviews into concern IDs, validates classification/evidence-anchor-for-misunderstanding, escalates multi-reviewer concerns, and emits a prioritized response matrix.",
+      "tests": [
+        "review triage parses reviews, enforces evidence_anchor for misunderstanding, and builds prioritized matrix"
+      ]
+    },
+    {
+      "id": "originality-overlap-check",
+      "adopted": "2026-12-19",
+      "note": "From check-originality: paper_tools.py originality check computes k-gram overlap against provided prior drafts, internal duplication, and distinctive phrases with an explicit scope caveat.",
+      "tests": [
+        "originality check detects overlap against prior work, internal duplication, and prints scope caveat"
+      ]
+    },
+    {
+      "id": "claim-overclaiming-audit",
+      "adopted": "2026-12-19",
+      "note": "From verify-claims: paper_tools.py claim check flags unbacked priority/first/state-of-the-art claims and unsupported statistical-significance wording.",
+      "tests": [
+        "claim check flags unbacked priority and unsupported significance overclaiming"
+      ]
+    },
+    {
+      "id": "rehearse-qa-drill",
+      "adopted": "2026-12-19",
+      "note": "From rehearse-qa: new rehearse-qa skill for seminar/conference/defense Q&A drills plus paper_tools.py qa grade deterministic transcript grader (time budget, hedge openers, buried answers).",
+      "tests": [
+        "qa grade evaluates transcript timing, hedge openers, and buried answers"
+      ]
+    },
+    {
+      "id": "social-science-venue-init",
+      "adopted": "2026-12-19",
+      "note": "Adapted from parse-cfp / add-venue-profile for economics, management, sociology and interdisciplinary journals/conferences: paper_tools.py venue init extracts char/word/page limits, blind level, JEL, IRB, replication and AI policies without guessing missing fields.",
+      "tests": [
+        "venue init parses social-science CFP/guidelines for econ/mgmt/soc/interdisciplinary and writes venue profile"
+      ]
+    },
+    {
+      "id": "social-science-length-budget",
+      "adopted": "2026-12-19",
+      "note": "Adapted from fit-page-limit for Chinese/English social-science journals: paper_tools.py length budget audits section char/word shares and recommends Online Appendix offloading without cutting core identification or citations.",
+      "tests": [
+        "length budget computes section char/word shares and flags over-limit draft with appendix advice"
+      ]
+    },
+    {
+      "id": "social-science-camera-ready",
+      "adopted": "2026-12-19",
+      "note": "Adapted from prepare-camera-ready for econ/mgmt/soc journals: paper_tools.py camera-ready check verifies de-anonymization, acknowledgments/funding, JEL (econ) or IRB/COI (mgmt/soc/interdisciplinary), and data/AI disclosures.",
+      "tests": [
+        "camera-ready check enforces de-anonymization and discipline-specific JEL/IRB disclosures"
+      ]
+    },
+    {
+      "id": "dual-ecosystem-overleaf-status",
+      "adopted": "2026-12-19",
+      "note": "Adapted from work-with-overleaf for dual LaTeX/Word social-science coauthoring: paper_tools.py overleaf status checks main .tex, missing inputs/figures, merge conflict markers, Overleaf git remote, and Word/LaTeX coexistence drift.",
+      "tests": [
+        "overleaf status flags missing tex inputs/figures, conflict markers, and Word/LaTeX coexistence warning"
+      ]
+    },
+    {
+      "id": "social-science-poster-brief",
+      "adopted": "2026-12-19",
+      "note": "Adapted from make-poster for social-science annual conferences and 1-page research/policy briefs: paper_tools.py poster check audits density, 4 pillars (question/identification/findings/implications), figure presence, and 30s pitch timing.",
+      "tests": [
+        "poster check validates density, 4 social-science pillars, figure presence, and 30s pitch timing"
+      ]
+    }
+  ],
+  "candidate_patterns": [
+    {
+      "id": "citation-embedding-relevance",
+      "idea": "Optional local embedding similarity upgrade for cite relevance",
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py"
+      ],
+      "status": "deferred: violates stdlib-only zero-dependency default unless made optional"
+    }
+  ],
+  "explicitly_excluded": [
+    "ACM TAPS / IEEE PDF eXpress publisher-specific binaries and CS double-column LaTeX negative-vspace squeezing"
+  ],
+  "capability_map": [
+    {
+      "id": "submission_hygiene",
+      "label": "Anonymization, preflight, venue freshness, originality",
+      "keywords": [
+        "anonymize",
+        "preflight",
+        "originality",
+        "plagiarism",
+        "venue",
+        "blind"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/skills/verify/SKILL.md",
+        "payload/.claude/skills/replication-package/SKILL.md",
+        "payload/Templates/venues/"
+      ]
+    },
+    {
+      "id": "review_and_reflection",
+      "label": "Dual-pass reflection, regression guard, review triage",
+      "keywords": [
+        "reflect",
+        "triage",
+        "rebuttal",
+        "regression",
+        "lesson",
+        "memory"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/scripts/evolve.py",
+        "payload/.claude/skills/paper-refine/SKILL.md"
+      ]
+    },
+    {
+      "id": "presentation_qa",
+      "label": "Seminar and defense Q&A rehearsal and grading",
+      "keywords": [
+        "rehearse",
+        "qa",
+        "defense",
+        "seminar",
+        "talk",
+        "dashboard"
+      ],
+      "erc_files": [
+        "payload/.claude/skills/rehearse-qa/SKILL.md",
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/scripts/orchestrator.py"
+      ]
+    }
+  ]
+}

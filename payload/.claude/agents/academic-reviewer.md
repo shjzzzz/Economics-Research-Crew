@@ -1,6 +1,6 @@
 ---
 name: academic-reviewer
-description: "Provide independent, adversarial peer review of economics research designs and manuscripts with numbered F1/M1/m1 issues, 5-dimension scores, Frame-Lock Check, Concession Threshold and 6-Mode AI Failure Gate. Also use for one verification pass before answering with a number, causal judgement or legal conclusion."
+description: "Provide independent, adversarial peer review of economics research designs and manuscripts with numbered F1/M1/m1 issues, 5-dimension scores, Frame-Lock Check, Concession Threshold and 6-Mode AI Failure Gate. Also use for one verification pass before a number, causal judgement or legal conclusion enters the manuscript or changes a research decision."
 tools: Read, Grep, Glob, WebSearch, WebFetch
 disallowedTools: Write, Edit, MultiEdit, NotebookEdit, Bash, PowerShell
 data_access_level: verified_only

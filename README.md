@@ -55,7 +55,7 @@
 | **S5 实证执行** | `/econometric-analysis` | `econometrics-agent`（唯一 Bash/PowerShell） | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、结果入簿 `results-ledger.json`（机检 `specs_logged`） | 是否按计划执行、记录偏离并完成入簿？ |
 | **S6 独立审查** | `/academic-review` | `academic-reviewer`（只读隔离） | 编辑初审三问 + 规格账本核查 + 已读清单 + `F1/M1/m1` + 5 维分 + 分配归宿 + 框架锁定 + 6 类 AI 失效 | 独立审查意见是否完整汇报？ |
 | **S7 决策** | `/research-pipeline` | Research Director + 研究者 | 接受进入写作 / 退回某阶段 / 停止 | 致命问题是否解决？（`--fatal-resolved`） |
-| **S8 论文大纲** | `/paper-outline` | — | `paper/outline.md`（主张清单、6 步引言蓝图、文献布局、一表一问） | **C1**：论证脊柱与主张清单是否确定？ |
+| **S8 论文大纲** | `/paper-outline` | — | `paper/outline.md`（主张清单、八段引言蓝图、文献布局、一表一问） | **C1**：论证脊柱与主张清单是否确定？ |
 | **S9 引文核验** | `/literature-review` + `paper_tools cite` | — | `Meta/citation-map.json`（Crossref/人工确认 + `locator`）、`citations.bib` | **C2**：引文核验与定位锚点是否可接受？ |
 | **S10 受限成稿** | `/paper-draft` | `paper-writer-agent` | `paper/draft.md`（仅 `[@key]`、`{{res:id}}`、`<!-- claim -->`）与对照表 | **C3**：主张覆盖度与经济量级是否准确？ |
 | **S11 精修与润色** | `/paper-refine`（+ 可选 `/paper-polish`） | `paper-writer-agent` + `academic-reviewer` | `review verify` 预检、`versions/`、`reviews.json`、`rebuttal-matrix.md`、`polished.md` | **C4**：精修结果与可选润色（`polish check`）是否可接受？ |
@@ -163,7 +163,7 @@ chmod +x install.sh
 ### 回归与连通性验证
 | 验证项 | 命令 | 说明 |
 |---|---|---|
-| 结构检查 | `.\Test-EconomicsResearchCrew.ps1 -VaultPath <库>` / `./install.sh test --vault <库>` | 校验 7 Agents、19 Skills、frontmatter、全部 `Meta/` 与 Hooks |
+| 结构检查 | `.\Test-EconomicsResearchCrew.ps1 -VaultPath <库>` / `./install.sh test --vault <库>` | 校验 7 Agents、20 Skills、frontmatter、全部 `Meta/` 与 Hooks |
 | 全量离线回归（Win11） | `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1` | `[1]`…`[20]` 全量运行时，总数须等于 `manifest.expected_tests` 加上条件项（本机有 `claude` CLI、本地有 `payload-extras/skills` 时自动计入），不符即失败；`-Section 11,17,18` 按节调试并自动带上前置节；全在临时目录运行，不触碰真实知识库 |
 | 网络连通性与评分细则 | `python tests/evals/run_evals.py --chain --selftest` | 清单与 payload 一致、路由覆盖全部 Skill、S1–S12 的负责人/Agent/检查名都存在、Skill 里引用的 CLI 子命令确实存在；7 个评分场景各有正反例 |
 | 离线评分已保存回答 | `python tests/evals/run_evals.py --grade <目录>` | 只按评分细则判分，不调用模型 |
@@ -188,5 +188,6 @@ chmod +x install.sh
 | `win4r/agy-wiki`（截至 `0a5a041b`） | MIT（quickstart 衍生部分） | 已吸收（原生重写，经 `build_platform.py` 自动适配 Claude Code / agy / Codex）：可选事实行生命周期标签（`valid_from`/`valid_to`/`retracted`）与 `wiki_lint.py lint --against <ref>` 非破坏性历史守恒、`current-picture` 块与页面体积卫生、`wiki_lint.py inspect` 纯标准库多格式预检与扫描 PDF 拦截、`kb_search.py orient` 前置定向时间线、`check-cites` 问答引文机检、`eval` 陷阱题拒答率、`wiki-lint` 五类失效复盘纪律 | 仅借设计模式、不拷代码；**排除**无头 `agy -p`/`claude -p` 后台自动构建/Dream/Cron 调度器（防消耗订阅额度）、替换四层知识库目录结构及强制第三方 pip 转换包；清单 `tools/upstreams/agy-wiki.json` 持续追踪 |
 | `wanshuiyin/SuperARIS`（截至 `bbfecd31`） | MIT | 2026-12-05 首次审计：无吸收项。它的两条交接原则（完成不等于验收、确认须指向已存在的证据文件）ERC 已由研究者关卡与 `orchestrator.py artifact` 实现；同家族互审标暂定、带类型的记忆事件记为候选 | 仅借设计模式、不拷代码；**排除** Herdr/Orca/Rex 工作台与持久会话运行时、多模型预设、运行时联网拉取 ARIS 技能、浏览器面板；清单 `tools/upstreams/superaris.json` |
 | `poco-ai/agentero`（截至 `a7ea2745` / `v0.20.3`） | MIT | 2026-12-13 首次审计：无吸收项，作为可选的独立阅读库搭配使用（PDF 与题录经文件交接，可选只读 MCP，见 USAGE §11）；批注嵌入回原页、重命名事务改链记为候选 | 仅借设计模式、不拷代码；**不得打开研究库**；**排除**桌面/移动界面、同步与远程库、文献推送源、ACP 托管 Agent、联网翻译与引文转换；清单 `tools/upstreams/agentero.json` |
+| `ShaishavMaisuria/research-paper-lifecycle-skills`（截至 `cf30d645`） | Apache-2.0 | 已吸收（原生重写并面向经管社与交叉学科适配）：`refine record --metrics` 回归守卫（KEEP/REVERT/TIE）、双视角反思、`evolve.py lesson append/prune` 分级清理、`venue init/check` 投稿须知抽取与新鲜度校验、`length budget` 社科篇幅与附录诊断、`camera-ready check` 经管社终稿核查、`overleaf status` LaTeX/Word 双生态检查、`poster check` 年会海报与一页纸简报核查、`orchestrator.py dashboard` 本地单文件 HTML 看板、`anonymize scan/restore-check` 双盲扫描与可逆清单、`cite relevance` 引文相关性预警、`review triage` 审稿分诊矩阵、`originality check` 原创性预检、`claim check` 过度宣称审计、`/rehearse-qa` 与 `qa grade` 答辩演练评分 | 仅借设计模式、原生零依赖重写，不拷代码；**排除** ACM TAPS / IEEE PDF eXpress 专有出版二进制与 CS 负间距压页技巧；清单 `tools/upstreams/rpls.json` 持续追踪 |
 | 2 个绘图 Skill（必装）：`thu-digitizer`、`scientific-visualization` | MIT（Rimagination；K-Dense Inc.，上游 `K-Dense-AI/scientific-agent-skills`） | 原样收录，各自目录内附上游 `LICENSE` | 未经本项目安全审计；按 MIT 条款保留版权声明 |
 | `payload-extras/`（可选 `-WithExtras`） | 多为上游未附许可证 | 仅供用户本机自用的第三方 Skill（含 `publication-chart-skill` / `econ-visualization` / `copyplot` / `tikz`），**不随公开仓库分发**（已 gitignore） | 未经本项目审计、默认不安装、不配置任何 MCP |

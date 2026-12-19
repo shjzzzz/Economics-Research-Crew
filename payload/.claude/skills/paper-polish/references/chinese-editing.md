@@ -69,7 +69,7 @@
 - 清晰说明本文的研究思路、识别策略和主要发现。
 - 研究贡献必须建立在与相关文献的准确比较之上。
 - 避免将研究背景、文献综述和研究贡献混为一谈。
-- 引言结构（七步递进）见 `.claude/skills/paper-draft/references/intro.md`。
+- 引言结构（默认 QJE 八段落设计，宏大叙事开头）见 `.claude/skills/paper-draft/references/intro.md`。
 
 ### 3. 理论分析
 - 保留理论假设、逻辑链条及经济机制。
