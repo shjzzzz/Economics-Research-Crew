@@ -543,18 +543,23 @@ def check_cites(vault, file_path):
             "malformed_tags": malformed, "ok": not unknown and not malformed}
 
 
-def log_search(vault, a, res):
+def log_search(vault, a, res, latency_ms=None):
     """Opt-in (ERC_SEARCH_LOG=1): one line per query in .erc-index/search-log.jsonl; paths only, never text. Never raises."""
     if os.environ.get("ERC_SEARCH_LOG") != "1":
         return
     try:
+        top_cov = max((float(h.get("coverage")) for h in res.get("hits", []) if h.get("coverage") is not None), default=0.0)
         rec = {"ts": datetime.datetime.now().isoformat(timespec="seconds"), "query": res["query"], "scope": a.scope,
-               "hits": res["total"], "top": list(dict.fromkeys(h["path"] for h in res["hits"]))[:5]}
+               "engine": res.get("engine", getattr(a, "engine", "fts")), "hits": res["total"],
+               "top_coverage": round(top_cov, 3),
+               "top": list(dict.fromkeys(h["path"] for h in res["hits"]))[:5]}
+        if latency_ms is not None:
+            rec["latency_ms"] = round(latency_ms, 2)
         d = vault / ".erc-index"
         d.mkdir(exist_ok=True)
         with open(d / "search-log.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    except (OSError, KeyError, TypeError):
+    except (OSError, KeyError, TypeError, ValueError):
         pass
 
 
@@ -868,11 +873,49 @@ def _section_hits(vault, a, sec_name):
     return {"hits": hits, "expanded": added, "scope": spec["scope"], "hint": spec["hint"]}
 
 
+def rrf_fuse(fts_hits, sem_hits, k=60, limit=8):
+    """Reciprocal Rank Fusion over BM25 (fts) and semantic (cognee) hit lists. Pure stdlib."""
+    scores, items, sources = {}, {}, {}
+    for src_name, hits in (("fts", fts_hits), ("cognee", sem_hits)):
+        for rank, h in enumerate(hits, 1):
+            key = (h.get("path"), h.get("line_start"), h.get("line_end"))
+            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank)
+            if key not in items:
+                items[key] = dict(h)
+            sources.setdefault(key, set()).add(src_name)
+    ranked = sorted(scores.keys(), key=lambda x: -scores[x])[:limit]
+    out = []
+    for key in ranked:
+        it = items[key]
+        it["rrf_score"] = round(scores[key], 6)
+        it["via"] = "hybrid" if len(sources[key]) > 1 else next(iter(sources[key]))
+        out.append(it)
+    return out
+
+
+def hybrid_find(vault, a):
+    """BM25 + optional cognee fused via RRF; degrades cleanly to fts when cognee index/env is absent."""
+    fts_res = find(vault, a)
+    root = Path(vault) / COGNEE_DIR
+    if not (root / "manifest.json").is_file() or cognee_python() not in ("",):
+        return dict(fts_res, engine="hybrid", fallback="fts",
+                    note="cognee 索引或环境不可用，已自动退回纯 BM25（fts）")
+    try:
+        sem_res = cognee_find(vault, a)
+    except (SystemExit, Exception):
+        return dict(fts_res, engine="hybrid", fallback="fts",
+                    note="cognee 检索失败，已自动退回纯 BM25（fts）")
+    fused = rrf_fuse(fts_res.get("hits", []), sem_res.get("hits", []), limit=a.limit)
+    return {"query": fts_res["query"], "engine": "hybrid", "total": len(fused), "hits": fused}
+
+
 def context_pack(vault, a):
     """Evidence pack for a hand-off or paper section: source paths + line ranges + excerpts read from files."""
     sec = getattr(a, "section", None)
     if a.engine == "cognee":
         res = cognee_find(vault, a)
+    elif a.engine == "hybrid":
+        res = hybrid_find(vault, a)
     elif sec:
         res = _section_hits(vault, a, sec)
     else:
@@ -921,7 +964,7 @@ def main(argv=None):
         if name == "index":
             p.add_argument("--rebuild", action="store_true")
         if name in ("search", "context"):
-            p.add_argument("--engine", choices=("fts", "cognee"), default="fts")
+            p.add_argument("--engine", choices=("fts", "cognee", "hybrid"), default="fts")
         if name == "cognee-index":
             p.add_argument("--scope", default="wiki", help="comma list of wiki,meta (never raw/legacy/project)")
         if name == "context":
@@ -972,8 +1015,15 @@ def main(argv=None):
         elif a.cmd == "context":
             print(json.dumps(context_pack(vault, a), ensure_ascii=False, indent=2))
         elif a.cmd == "search":
-            res = cognee_find(vault, a) if a.engine == "cognee" else find(vault, a)
-            log_search(vault, a, res)
+            import time as _time
+            t0 = _time.perf_counter()
+            if a.engine == "cognee":
+                res = cognee_find(vault, a)
+            elif a.engine == "hybrid":
+                res = hybrid_find(vault, a)
+            else:
+                res = find(vault, a)
+            log_search(vault, a, res, latency_ms=(_time.perf_counter() - t0) * 1000.0)
             print(json.dumps(res, ensure_ascii=False, indent=2))
         elif a.cmd == "orient":
             print(json.dumps(orient(vault, a), ensure_ascii=False, indent=2))
