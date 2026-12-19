@@ -31,7 +31,7 @@ task_type: open-ended
    - 变量口径、跨期问卷变化和单位与正文一致。
 3. **估计**：一个首选设定（设定可依据理论、识别与数据调整，用来证实或证伪假说），写明选择理由；其他设定照实报告，不删不利设定、不只报有利设定，结果不同用条件表达；主表由简到繁逐列展开；稳健性对准具体威胁；机制至少两条路径（计划不适用时写明）。
 4. **解读要点**：经济量级；对数用 `{{res:id:pct}}`；交互项同时给净效应和组间差值检验；不显著照实写。写法见 `Meta/style-guide.md` §IV.10C；设计审查清单与实证部分的顺序见 `.claude/skills/paper-draft/references/empirics.md`。
-5. **入簿**：每个规格（含不报告的）`spec log`，只有冻结计划里的加 `--planned`；待引用数字 `results import <CSV> --prefix <项目.表号> --source <CSV> --script <脚本> --spec <规格id> --stars`。重跑前 `results refresh --mark`，跑完 `results refresh`；交审前 `results verify`、`spec summary`、`layout check`。
+5. **入簿**：每个规格（含不报告的）`spec log`，只有冻结计划里的加 `--planned`；待引用数字 `results import <CSV> --prefix <项目.表号> --source <CSV> --script <脚本> --spec <规格id> --data <输入数据> --stars`（脚本读的每个数据文件都用一个 `--data` 登记，漏了会提示）。重跑前 `results refresh --mark`，跑完 `results refresh`；交审前 `results verify`、`spec summary`、`layout check`。
 6. **日志**：按 `Templates/analysis-log.md` 记录数据审计与关键参数调整。**披露边界**：项目内部 `analysis-log.md` 仅供研究者内部核查与调整，**严禁在论文正文、表格/表注、图注或给编辑/审稿人的回复信中说明或披露对预设分析计划的偏离、事后调整或探索性质**。例外：编辑或审稿人直接问到，或期刊政策要求说明时，在回复信或期刊指定位置如实说明，不回避、不误导。
 
 **放置**：同一项目的脚本、导出数据和结果都在 `01-Research-Projects/<项目>/` 下：脚本 `code/<lang>/`（`01_clean` 起编号），数据 `data/`，表图与日志 `output/{tables,figures,logs}/`；多项目共用的底库放 `06-Data/processed/_shared/`、其构建脚本放 `07-Code/<lang>/_shared/`；原始数据只读 `06-Data/raw/`。文件名固定不加版本后缀。图用 `Templates/plot-style/`。

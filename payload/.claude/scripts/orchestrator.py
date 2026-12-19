@@ -24,6 +24,7 @@ Commands (run from the vault root, or pass --vault):
                                      -> results ledger -> draft {{res:id}}; advisory, exit 1 on gaps only with --strict
 """
 import argparse
+import atexit
 import datetime
 import glob
 import json
@@ -31,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STAGES_FILE = os.path.join(os.path.dirname(HERE), "pipeline-stages.json")  # .claude/ or .agents/ next to scripts/
@@ -64,20 +66,80 @@ def rjson(path):
         return json.load(fh)
 
 
+def _lock(path, timeout):
+    """Exclusive OS lock on the sidecar .<name>.lock (released by the OS if the process dies); TimeoutError when still taken."""
+    d, b = os.path.split(os.path.abspath(path))
+    fh = open(os.path.join(d, ".%s.lock" % b), "a+b")
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            _os_lock(fh, True)
+            return fh
+        except OSError:
+            if time.monotonic() >= end:
+                fh.close()
+                raise TimeoutError(path)
+            time.sleep(0.05)
+
+
+def _os_lock(fh, on):
+    if os.name == "nt":
+        import msvcrt
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK if on else msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB if on else fcntl.LOCK_UN)
+
+
+def _unlock(fh):
+    _os_lock(fh, False)
+    fh.close()
+
+
+_HELD = {}
+
+
+def hold_lock(path, timeout=60):
+    """Take the write lock before reading a JSON file that will be saved, and keep it until this process exits, so that
+    parallel sessions cannot overwrite each other's entries. Calling it again in the same process does nothing."""
+    key = os.path.normcase(os.path.abspath(path))
+    if key in _HELD:
+        return
+    os.makedirs(os.path.dirname(key), exist_ok=True)
+    try:
+        _HELD[key] = _lock(path, timeout)
+    except TimeoutError:
+        sys.exit("另一个会话正在写 %s，等待 %d 秒后仍未释放；本次没有写入，请稍后重试。" % (path, timeout))
+    atexit.register(_unlock, _HELD[key])
+
+
 def wjson(path, obj):
-    tmp = path + ".tmp"
+    tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(obj, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
-    os.replace(tmp, path)
+    for i in range(40):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:  # Windows: another process is reading the file right now
+            if i == 39:
+                os.remove(tmp)
+                raise
+            time.sleep(0.05)
 
 
 def ledger_append(vault, event, **fields):
     rec = {"ts": now(), "event": event}
     rec.update({k: v for k, v in fields.items() if v is not None})
     try:
-        with open(os.path.join(vault, LEDGER), "a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        lk = _lock(os.path.join(vault, LEDGER), 5)
+        try:
+            with open(os.path.join(vault, LEDGER), "a", encoding="utf-8", newline="\n") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        finally:
+            _unlock(lk)
     except OSError:
         pass  # observability must never break the research flow
 
@@ -244,6 +306,8 @@ def project_ctx(args, need=True, readonly=False):
         p = os.path.join(vault, PROJECTS_DIR, proj, "STATE.json") if not os.path.isabs(proj) else os.path.join(proj, "STATE.json")
         if not os.path.exists(p):
             sys.exit("没有找到 %s；先运行：orchestrator.py init %s/<项目名>" % (p, PROJECTS_DIR))
+        if not readonly:
+            hold_lock(p)
         return vault, p, rjson(p)
     ap = active_project(vault)
     if not ap and readonly:  # stopped/completed projects can still be inspected
@@ -252,6 +316,9 @@ def project_ctx(args, need=True, readonly=False):
         if need:
             sys.exit("没有进行中的项目。先运行：orchestrator.py init 01-Research-Projects/<项目名>")
         return vault, None, None
+    if not readonly:
+        hold_lock(ap[0])
+        return vault, ap[0], rjson(ap[0])
     return vault, ap[0], ap[1]
 
 

@@ -6,7 +6,7 @@ Usage: python empirical_selftest.py <path-to-paper_tools.py>
 Builds a throw-away vault, prints "  PASS <name>" / "  FAIL <name>" lines (parsed by tests/run.ps1).
 Exit 0 only if every check passes. No network, no models.
 """
-import json, os, shutil, subprocess, sys, tempfile, zipfile
+import concurrent.futures, csv, json, os, shutil, subprocess, sys, tempfile, zipfile
 pt = os.path.abspath(sys.argv[1])
 v = tempfile.mkdtemp(prefix="emptest-")
 proj = "01-Research-Projects/demo"
@@ -103,6 +103,53 @@ core = zipfile.ZipFile(docx).read("docProps/core.xml").decode()
 chk("Zhou" not in core and "\u200b" not in open(os.path.join(v, proj, "replication", "notes.md"), encoding="utf-8").read(),
     "package check --fix strips hidden characters and Office author fields")
 chk(P.stage_check(v, "package_ready", [], project="demo") == [], "package_ready passes")
+
+# parallel sessions, reproducibility states, undeclared inputs, results link, numbering and lint precision
+with concurrent.futures.ThreadPoolExecutor(6) as ex:
+    rcs = list(ex.map(lambda i: run("--project", "demo", "results", "register", "--id", "par.x%d" % i, "--value", str(i), "--no-source-reason", "t")[0], range(12)))
+led = json.load(open(os.path.join(v, proj, "results-ledger.json"), encoding="utf-8"))["entries"]
+chk(rcs == [0] * 12 and sum(k.startswith("par.") for k in led) == 12, "12 parallel registrations all survive in the ledger")
+events = [json.loads(x) for x in open(os.path.join(v, "Meta", "run-ledger.jsonl"), encoding="utf-8")]
+chk(sum(str(e.get("id", "")).startswith("par.") for e in events) == 12, "parallel sessions keep every run-ledger line")
+w(proj + "/data/a.csv", "x\n1\n"); w(proj + "/data/b.csv", "x\n1\n")
+scr = w(proj + "/code/python/m.py", "import csv\nP='%s/'\na=open(P+'data/a.csv'); b=open(P+'data/b.csv')\nopen(P+'output/o.csv','w').write('row,coef\\nb,0.1234\\n')\n" % proj)
+w(proj + "/output/o.csv", "row,coef\nb,0.1234\n")
+imp = ["--project", "demo", "results", "import", proj + "/output/o.csv", "--prefix", "lk", "--script", proj + "/code/python/m.py", "--data", proj + "/data/a.csv"]
+rc, out = run(*imp)
+rc2, out2 = run(*imp, "--data", proj + "/data/b.csv")
+chk(rc == 0 and "b.csv" in out and "a.csv、" not in out and "o.csv" not in out.split("未登记")[-1] and "未登记的输入" not in out2, "results import names the inputs a script reads but --data leaves out")
+rc, out = run("--project", "demo", "results", "verify", "--prefix", "lk")
+d2 = w(proj + "/paper/r.md", "{{res:lk.b.coef}}\n")
+gate = P.stage_check(v, "results_reproduced", [d2], project="demo")
+chk(rc == 0 and "matches_output 1" in out and any("尚未重跑" in x for x in gate), "verify without --rerun reports matches_output and does not satisfy results_reproduced")
+run("--project", "demo", "results", "verify", "--prefix", "lk", "--rerun", "--yes")
+rc, out = run("--project", "demo", "results", "verify", "--prefix", "lk")
+chk("reproduced 1" in out and P.stage_check(v, "results_reproduced", [d2], project="demo") == [], "a re-run result stays reproduced when re-read later")
+open(scr, "a", encoding="utf-8").write("# edited\n")
+chk("matches_output 1" in run("--project", "demo", "results", "verify", "--prefix", "lk")[1], "editing the script withdraws the reproduced status")
+for i, b, s in (("e1", "0.1624", "0.0361"), ("e2", "0.1619", "0.0552"), ("e3", "-0.0501", "0.0200")):
+    run("--project", "demo", "results", "register", "--id", "lk2." + i, "--value", b, "--se", s, "--no-source-reason", "t")
+body = "配偶帮助上升0.162（0.036），另一估计为0.162，下降为-0.050（0.020）。\n\n| | (1) |\n|---|---|\n| 配偶 | 0.162\\*\\* |\n|  | （0.055） |\n"
+dl = w(proj + "/paper/link.md", body)
+mp = os.path.join(v, "map.csv")
+rc, out = run("--project", "demo", "results", "link", dl, "-o", mp)
+rows = list(csv.DictReader(open(mp, encoding="utf-8-sig")))
+chk(rc == 0 and [(r["text"], r["choice"]) for r in rows] == [
+    ("0.162", "{{res:lk2.e1:3}}"), ("0.036", "{{res:lk2.e1:se3}}"), ("0.162", ""), ("-0.050", "{{res:lk2.e3:3}}"), ("0.020", "{{res:lk2.e3:se3}}"),
+    ("0.162", "{{res:lk2.e2:3}}"), ("0.055", "{{res:lk2.e2:se3}}")], "results link fills only coefficient and standard error pairs; a lone number is left to the researcher")
+rc, out = run("--project", "demo", "results", "link", dl, "--apply", mp)
+run("--project", "demo", "results", "render", dl, "-o", os.path.join(v, "link.out.md"))
+new = open(dl, encoding="utf-8").read()
+chk(rc == 0 and new.count("{{res:") == 6 and open(os.path.join(v, "link.out.md"), encoding="utf-8").read() == body, "results link --apply keeps the rendered text identical")
+rc, out = run("--project", "demo", "results", "link", dl, "--apply", mp)
+chk(rc != 0 and open(dl, encoding="utf-8").read() == new, "results link --apply refuses a map that no longer fits the draft")
+rc, out = run("format", "check", w(proj + "/paper/n1.md", "# 题目\n\n## 1 引言\n\n见第4.2部分。\n\n### 2.1 数据来源说明\n"))
+rc2, out2 = run("format", "check", w(proj + "/paper/n2.md", "# 题目\n\n## 一、引言\n\n见第四部分（二）。\n\n### （一）数据来源\n\n#### 1. 样本来源说明\n"))
+chk("有 3 处用了阿拉伯数字" in out and "阿拉伯数字" not in out2, "format check asks for 一、（一）1. numbering in Chinese manuscripts")
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "payload", "Meta", "ai-tells.json"), os.path.join(v, "Meta"))
+rc, out = run("polish", "scan", w(proj + "/paper/s.md", "老人在2018年首次报告诊断，首次确诊后家庭照料增加。[^p2016]\n\n[^p2016]: 国务院文件，老人首次参保。\n"))
+rc2, out2 = run("polish", "scan", w(proj + "/paper/s2.md", "本文首次考察了这一问题，变量 da0071 缺失较多。\n"))
+chk("[夸大" not in out and "[工作记录" not in out and "[夸大" in out2 and "[工作记录" in out2, "polish scan tells 首次报告诊断 and footnote ids from novelty claims and variable codes")
 
 shutil.rmtree(v, ignore_errors=True)
 print("empirical selftest: " + ("ALL OK" if ok else "SOME FAILED"))

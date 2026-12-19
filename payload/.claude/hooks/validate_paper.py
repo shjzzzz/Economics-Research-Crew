@@ -33,7 +33,7 @@ DEFENSIVE_LEAK_RE = re.compile(
     r"(?:本文|本研究|本论文)(?:的|仍?存在(?:以下|若干|一定)?|具有)(?:局限|不足|缺陷)|"
     r"(?:尽管|虽然|诚然|不可否认)[，,]?(?:本文|本研究)(?:存在|未能|尚未|仍有)[^。；\n]{0,20}(?:局限|不足|未能|尚未)"
 )
-PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|sig))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|se\d?|sig))?\}\}")
 
 
 def find_vault(start):

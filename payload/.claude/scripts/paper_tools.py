@@ -36,12 +36,18 @@ cite keys that exist in a verified citation table, and every number must trace t
   results verify (--id ID | --prefix P | --all) [--rerun [--yes]] [--rtol 1e-6] [--atol 0] [--timeout S] [--json]
                                               re-read each number from its output file (and check data SHA256); --rerun
                                               re-runs the scripts first (.do Stata via ERC_STATA/PATH, .R Rscript, .py);
-                                              without --yes it only prints the commands. Status: reproduced |
-                                              within_tolerance | different | unverifiable; exit 1 if any different
+                                              without --yes it only prints the commands. Status: reproduced (re-run) |
+                                              matches_output (same as the output file, not re-run) | within_tolerance |
+                                              different | unverifiable; exit 1 if any different
+  results link DRAFT.md [-o MAP.csv] [--prefix P]...
+  results link DRAFT.md --apply MAP.csv       turn hand-written numbers into {{res:id}}: first a review table with candidate
+                                              ids ("choice" is filled only when coefficient and standard error both match
+                                              one estimate), then --apply writes the rows whose choice is set (backup in
+                                              versions/; refused unless the rendered text stays identical)
   results confirm --id ID --note TEXT         the researcher vouches for a hand-entered number (asks for permission)
   results waive --id ID --reason TEXT         the researcher exempts a number that cannot be re-run (confidential data)
   results render DRAFT.md [-o OUT.md]         fill {{res:id}} / {{res:id:3}} / {{res:id:pct}} placeholders from the ledger
-                                              (:pct = log points as a percentage, (e^b-1)*100, 1 decimal; :pct2 = 2 decimals)
+                                              (:se3 = its standard error; :pct = log points as a percentage, (e^b-1)*100, 1 decimal; :pct2 = 2 decimals)
   spec log --id ID --purpose baseline|robustness|heterogeneity|mechanism|placebo|exploration [--planned]
            [--outcome Y --treatment D --controls C --fe F --cluster G --sample S --estimator E
             --estimate B --se S --p P --n N --script FILE --note T]
@@ -116,14 +122,14 @@ KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_:\-]*$")
 ID_RE = re.compile(r"^[A-Za-z0-9_.\-:]+$")  # results-ledger and spec-ledger ids
 CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
 CITE_KEY = re.compile(r"@([A-Za-z][A-Za-z0-9_:\-]*)")
-PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|sig))?\}\}")
+PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|se\d?|sig))?\}\}")
 STARS_RE = re.compile(r"\s*(\*{1,3})\s*$")  # significance stars at the end of a registered value
 SIG_TEXT = {1: "在1%水平上显著", 5: "在5%水平上显著", 10: "在10%水平上显著", 0: "不显著"}
 Q_RE = re.compile(r"⟦问：(.*?)⟧", re.S)
 A_RE = re.compile(r"⟦答：(.*?)⟧", re.S)
-STAT_RE = re.compile(r"(?<![\w.])(\d+\.\d+|\d+(?:\.\d+)?\s*%)")
+STAT_RE = re.compile(r"(?<![A-Za-z0-9_.])(\d+\.\d+|\d+(?:\.\d+)?\s*%)")
 SAFE_DECIMALS = {"0.01", "0.05", "0.1", "0.10", "0.001"}
-TABLE_INT_RE = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d{4,})(?![\w.,])")  # N, counts: only checked in table rows
+TABLE_INT_RE = re.compile(r"(?<![A-Za-z0-9_.,])(\d{1,3}(?:,\d{3})+|\d{4,})(?![A-Za-z0-9_.,])")  # N, counts: only checked in table rows
 
 
 # ------------------------------------------------------------------ io helpers
@@ -463,14 +469,16 @@ def verify_entry(e, off):
 
 
 # ------------------------------------------------------------------ cite
-def cmap(vault):
+def cmap(vault, for_write=False):
     path = os.path.join(vault, MAP_REL)
+    if for_write:
+        orc.hold_lock(path)
     return path, load(path, {"version": 1, "entries": {}})
 
 
 def cmd_cite_add(a):
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     if not KEY_RE.match(a.key):
         sys.exit("key 只能含字母数字、下划线、冒号、连字符，且以字母开头：%s" % a.key)
     if a.key in m["entries"] and not a.replace:
@@ -497,7 +505,7 @@ def cmd_cite_add(a):
 
 def cmd_cite_verify(a):
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     keys = list(m["entries"]) if a.all or not a.key else [a.key]
     for k in keys:
         e = m["entries"].get(k)
@@ -513,7 +521,7 @@ def cmd_cite_verify(a):
 def cmd_cite_retraction(a):
     """Re-ask Crossref whether cited works were retracted since they were added (status is not touched)."""
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     keys = [a.key] if a.key else sorted(m["entries"])
     if offline(a):
         sys.exit("--offline 下无法查询撤稿状态。")
@@ -549,7 +557,7 @@ def cmd_cite_retraction(a):
 
 def cmd_cite_confirm(a):
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     e = m["entries"].get(a.key)
     if not e:
         sys.exit("没有这个 key：%s" % a.key)
@@ -669,7 +677,7 @@ def cmd_cite_from_note(a):
     """Bridge one or more 03-Literature/*.md notes into Meta/citation-map.json via frontmatter."""
     import wiki_lint as wl  # same folder, standard library only
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     added = 0
     for raw in a.files:
         np = in_vault(vault, raw)
@@ -856,7 +864,7 @@ def _index_and_log(vault, label, notes, st_n):
 def cmd_cite_import(a):
     import refmgr
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     for raw in a.files:
         fp = raw if os.path.isfile(raw) else in_vault(vault, raw)
         if not os.path.isfile(fp):
@@ -913,7 +921,7 @@ def _zotero_base(a):
 def cmd_cite_zotero(a):
     import refmgr
     vault = vault_of(a)
-    path, m = cmap(vault)
+    path, m = cmap(vault, for_write=True)
     base, label = _zotero_base(a)
     key = os.environ.get("ZOTERO_API_KEY")
     try:
@@ -1058,6 +1066,8 @@ def project_ledger(vault, rel_name, project=None, files=None, for_write=False):
 
 def rmap(vault, project=None, files=None, for_write=False):
     path = project_ledger(vault, RES_REL, project, files, for_write)
+    if for_write:
+        orc.hold_lock(path)
     return path, load(path, {"version": 1, "entries": {}})
 
 
@@ -1198,6 +1208,7 @@ def cmd_results_register(a):
     if not e.get("output"):
         suffix += "  （手填数值：终检前须由研究者 results confirm，或补 --output 后用 results verify 核对）"
     print("%s = %s%s" % (a.id, e["value"], suffix))
+    warn_inputs(vault, e.get("script"), [d["path"] for d in e.get("data") or []] + [e.get("output") or ""])
 
 
 def _ascii_slug(s, fallback):
@@ -1255,6 +1266,7 @@ def cmd_results_import(a):
     save(path, m)
     orc.ledger_append(vault, "result_import", prefix=a.prefix, count=count, project=proj)
     print("已登记 %d 个数值（前缀 %s）。" % (count, a.prefix))
+    warn_inputs(vault, a.script, [d["path"] for d in data] + [out_rel])
 
 
 def render_text(text, m):
@@ -1272,6 +1284,12 @@ def render_text(text, m):
                 missing.append(mo.group(1) + ":sig")
                 return mo.group(0)
             return SIG_TEXT[lv]
+        if fmt and fmt.startswith("se"):
+            se = None if e.get("refreshed") else to_float(e.get("se"))
+            if se is None:
+                missing.append(mo.group(1) + ":se")
+                return mo.group(0)
+            return ("%." + fmt[2:] + "f") % se if fmt[2:] else str(e["se"])
         if fmt and num is not None:
             if fmt.startswith("pct"):
                 val = ("%." + (fmt[3:] or "1") + "f") % ((math.exp(num) - 1) * 100)
@@ -1319,7 +1337,7 @@ def bare_stats(text):
     return hits
 
 
-PCT_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*[%％]")
+PCT_RE = re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\s*[%％]")
 
 
 def log_point_slips(text, m):
@@ -1405,6 +1423,147 @@ def results_problems(vault, files, project=None):
         if bs:
             warns.append("%s：有 %d 处统计量没有链接到结果登记簿（例如第 %d 行的 %s）" % (rel, len(bs), bs[0][0], bs[0][1]))
     return sorted(set(errors)), sorted(set(warns))
+
+
+# ------------------------------------------------------------------ results link (hand-written numbers -> {{res:id}})
+LINK_COLS = ["line", "col", "text", "match", "choice", "candidates", "context"]
+LINK_SE_RE = re.compile(r"\s*[（(]\s*(\d+\.\d+)\s*[）)]")
+
+
+def _link_mask(text):
+    """Same length and line breaks, with everything that is not a hand-written result blanked out."""
+    blank = lambda mo: re.sub(r"[^\n]", " ", mo.group(0))
+    t = re.sub(r"\A---\n.*?\n---(?=\n)", blank, text, flags=re.S)
+    for rx in (r"`{3}.*?`{3}", r"<!--.*?-->", r"^#+\s*(?:参考文献|References).*", r"\$\$.*?\$\$"):
+        t = re.sub(rx, blank, t, flags=re.S | re.M | re.I)
+    for rx in (PLACEHOLDER, CITE_GROUP, re.compile(r"^#.*$", re.M), re.compile(r"https?://\S+"), re.compile(r"\$[^$\n]+\$")):
+        t = rx.sub(blank, t)
+    return t
+
+
+def _link_numbers(line):
+    """[(col, text)] of the results written in one line, sign included; years, percentages and thresholds left out."""
+    out = []
+    for mo in re.finditer(r"(?<![A-Za-z0-9_.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![A-Za-z0-9_])(?!\s*[%％])", line):
+        s, i = mo.group(0), mo.start()
+        if not mo.group(2) and "," not in s or s in SAFE_DECIMALS:
+            continue
+        if i and line[i - 1] in "-−" and not re.match(r"[\d.）)]", line[i - 2:i - 1]):
+            i, s = i - 1, line[i - 1] + s
+        out.append((i, s))
+    return out
+
+
+def link_rows(text, m, prefixes=None):
+    ents = [e for k, e in sorted(m["entries"].items()) if not prefixes or any(k == p or k.startswith(p.rstrip(".") + ".") for p in prefixes)]
+    cache = {}
+
+    def index(dec, comma):
+        """{text as printed: [(entry, placeholder format)]} at this number of decimals."""
+        if (dec, comma) not in cache:
+            d = cache[(dec, comma)] = {}
+            for e in ents:
+                v, se = num_of(e), None if e.get("refreshed") else to_float(e.get("se"))
+                if v is not None:
+                    d.setdefault((("{:,.%df}" if comma else "{:.%df}") % dec).format(v), []).append((e, "c%s" % (dec or "") if comma else str(dec)))
+                if se is not None and not comma:
+                    d.setdefault("%.*f" % (dec, se), []).append((e, "se%d" % dec))
+        return cache[(dec, comma)]
+
+    def cands(s):
+        dec = len(s.split(".")[1]) if "." in s else 0
+        return index(dec, "," in s).get(s.replace("−", "-"), []) if dec < 10 else []
+
+    ph = lambda c: "{{res:%s:%s}}" % (c[0]["id"], c[1])
+    lines, rows, se_of = _link_mask(text).split("\n"), [], {}
+    src = text.split("\n")
+    for i, ln in enumerate(lines):
+        for col, s in _link_numbers(ln):
+            rows.append({"line": i + 1, "col": col + 1, "text": s, "context": src[i][max(0, col - 25):col + len(s) + 15].strip()})
+            at = LINK_SE_RE.match(ln, col + len(s))
+            if not at and "|" in ln[:col] and i + 1 < len(lines):  # regression table: standard error in the cell below
+                k = ln[:col].count("|")
+                below = lines[i + 1].split("|")
+                mo = LINK_SE_RE.fullmatch(below[k].rstrip()) if k < len(below) else None
+                if mo and ln.split("|")[k].strip().startswith(s):
+                    se_of[(i + 1, col + 1)] = (mo.group(1), i + 2, sum(len(x) + 1 for x in below[:k]) + mo.start(1) + 1)
+            elif at:
+                se_of[(i + 1, col + 1)] = (at.group(1), i + 1, at.start(1) + 1)
+    at_pos, done = {(r["line"], r["col"]): r for r in rows}, set()
+    for r in rows:
+        cs = cands(r["text"])
+        ln, c0 = lines[r["line"] - 1], r["col"] - 1
+        if not re.search(r"[（(]\s*$", ln[:c0]):  # a standard error is written in brackets
+            cs = [c for c in cs if not c[1].startswith("se")]
+        r["match"] = r.get("match") or ("none" if not cs else "unique" if len(cs) == 1 else "multiple")
+        r["candidates"] = " ; ".join("%s = %s" % (ph(c), c[0]["value"]) for c in cs[:8]) + (" ; …共 %d 个" % len(cs) if len(cs) > 8 else "")
+        r.setdefault("choice", "")
+        se = se_of.get((r["line"], r["col"]))
+        if not se:
+            continue
+        dec = len(se[0].split(".")[1])
+        hit = [c for c in cs if not c[1].startswith("se") and to_float(c[0].get("se")) is not None and "%.*f" % (dec, to_float(c[0]["se"])) == se[0]]
+        if hit and len({(num_of(c[0]), to_float(c[0]["se"])) for c in hit}) == 1:  # one estimate, possibly registered under several ids
+            r["match"], r["choice"] = "pair", ph(hit[0])
+            s = at_pos.get(se[1:])
+            if s:
+                s["match"], s["choice"] = "pair", "{{res:%s:se%d}}" % (hit[0][0]["id"], dec)
+    return rows
+
+
+def link_apply(text, m, rows):
+    """(new text, number replaced); exits without a result when a row no longer fits the draft or would change a number."""
+    lines, bad, n = text.split("\n"), [], 0
+    for r in sorted((r for r in rows if (r.get("choice") or "").strip()), key=lambda r: (int(r["line"]), -int(r["col"]))):
+        i, c, s, ch = int(r["line"]) - 1, int(r["col"]) - 1, r["text"], r["choice"].strip()
+        if i >= len(lines) or lines[i][c:c + len(s)] != s:
+            bad.append("第 %s 行的 %s 已不在原位置（稿件改过，重新生成对照表）" % (r["line"], s))
+            continue
+        out, miss = render_text(ch, m)
+        if miss or not PLACEHOLDER.fullmatch(ch):
+            bad.append("第 %s 行：%s 不是台账里的占位符" % (r["line"], ch))
+        elif out != s.replace("−", "-"):
+            bad.append("第 %s 行：%s 渲染为 %s，与稿中的 %s 不同" % (r["line"], ch, out, s))
+        else:
+            lines[i] = lines[i][:c] + ch + lines[i][c + len(s):]
+            n += 1
+    if bad:
+        sys.exit("没有写入任何改动：\n" + "\n".join(bad[:20]))
+    return "\n".join(lines), n
+
+
+def cmd_results_link(a):
+    vault = vault_of(a)
+    _, m = rmap(vault, project=getattr(a, "project", None), files=[a.draft])
+    with open(a.draft, encoding="utf-8", newline="") as fh:
+        raw = fh.read()
+    crlf, text = "\r\n" in raw, raw.replace("\r\n", "\n")
+    stem = os.path.splitext(os.path.basename(a.draft))[0]
+    if a.apply:
+        with open(a.apply, encoding="utf-8-sig", newline="") as fh:
+            new, n = link_apply(text, m, list(csv.DictReader(fh)))
+        if not n:
+            print("对照表的 choice 列是空的，稿件未改。")
+            return
+        bdir = os.path.join(os.path.dirname(os.path.abspath(a.draft)), "versions")
+        os.makedirs(bdir, exist_ok=True)
+        bak = os.path.join(bdir, "%s-%s-before-link.md" % (stem, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
+        shutil.copyfile(a.draft, bak)
+        with open(a.draft, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new.replace("\n", "\r\n") if crlf else new)
+        print("已把 %d 处数字换成占位符（原稿备份 %s）；渲染后的数字与原稿相同。" % (n, bak))
+        return
+    rows = link_rows(text, m, a.prefix)
+    out = a.output or os.path.join(str(vault), "_erc-tmp", stem + ".link.csv")
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, LINK_COLS)
+        w.writeheader()
+        w.writerows(rows)
+    c = Counter(r["match"] for r in rows)
+    print("共 %d 处手写数字：系数与标准误同时对上、已填 choice 的 %d 处；单个候选 %d 处；多个候选 %d 处；台账里没有 %d 处。" % (
+        len(rows), c["pair"], c["unique"], c["multiple"], c["none"]))
+    print("已写入 %s。只对上一个数字可能是巧合，请核对后自行填 choice，再运行 results link DRAFT --apply。" % out)
 
 
 def cmd_results_sample(a):
@@ -1657,8 +1816,43 @@ def cmd_results_refresh(a):
             print("未做文件清理：没有 run_started。下次整批跑脚本前先运行 results refresh --mark。")
     sys.exit(1 if rep["stale_kept"] else 0)
 
+# ------------------------------------------------------------------ inputs a script reads but the ledger does not record
+_DATA_FILE = r"[\"']([^\"'\n]*\.(?:csv|tsv|dta|parquet|feather|rds|rdata|xlsx?|sav|sas7bdat))[\"']"
+READ_CALL_RE = re.compile(r"\b(?:read[\w.]*|fread|load|open|scan_\w+)\s*\([^;\n]{0,200}?" + _DATA_FILE + r"(\s*,\s*(?:mode\s*=\s*)?[\"'][wax])?", re.I)
+STATA_READ_RE = re.compile(r"^\s*(?:(?:qui\w*|cap\w*)\s+)*(?:use|import|insheet|append|merge|joinby)\b[^\n]*?" + _DATA_FILE, re.I | re.M)
+
+
+def undeclared_inputs(vault, script, declared):
+    """Data files a script visibly reads whose names are not among the declared ones (literal file names only, best effort)."""
+    p = in_vault(vault, script)
+    if not os.path.isfile(p):
+        return []
+    text = read_text(p)
+    if p.lower().endswith(".do"):
+        names = STATA_READ_RE.findall(re.sub(r"^\s*(?:\*|//).*$", "", text, flags=re.M))
+    else:
+        names = [n for n, w in READ_CALL_RE.findall(re.sub(r"^\s*#.*$", "", text, flags=re.M)) if not w]
+    have = {os.path.basename(d).lower() for d in declared}
+    names = {re.split(r"[\\/]", n)[-1] for n in names}
+    return sorted(n for n in names if n.lower() not in have and not re.search(r"[{}%$*`]", n))
+
+
+def warn_inputs(vault, script, declared):
+    miss = undeclared_inputs(vault, script, declared) if script else []
+    if miss:
+        print("警告  脚本 %s 读取了未登记的输入：%s（用 --data 逐个补上，否则这些文件变了核对不出来）" % (script, "、".join(miss)))
+
+
 # ------------------------------------------------------------------ reproducibility (re-read or re-run, then compare)
 REPRO_OK = {"reproduced", "within_tolerance", "waived"}
+
+
+def repro_state(e):
+    """Stored status; "matches_output" when the number was only compared with the output file on disk, not re-run."""
+    r = e.get("repro") or {}
+    return "matches_output" if r.get("status") in ("reproduced", "within_tolerance") and not r.get("rerun") else r.get("status")
+
+
 STATA_NAMES = ("stata-mp", "stata-se", "stata", "StataMP-64", "StataSE-64", "Stata-64", "StataMP", "StataSE")
 
 
@@ -1756,7 +1950,10 @@ def select_entries(m, a):
 def cmd_results_verify(a):
     vault = vault_of(a)
     proj = resolve_project(vault, getattr(a, "project", None))
-    path, m = rmap(vault, project=proj, for_write=True)
+    path = project_ledger(vault, RES_REL, proj, for_write=True)
+    if not a.rerun:
+        orc.hold_lock(path)
+    m = load(path, {"version": 1, "entries": {}})
     ids = select_entries(m, a)
     run_fail = {}
     if a.rerun:
@@ -1783,7 +1980,10 @@ def cmd_results_verify(a):
             except subprocess.TimeoutExpired:
                 run_fail[s] = "脚本 %s 超时（%d 秒）" % (s, a.timeout)
             print("已运行 %s%s" % (s, "（失败）" if s in run_fail else ""))
-    counts = Counter()
+        orc.hold_lock(path)  # only now: the scripts may register results themselves
+        m = load(path, m)
+        ids = select_entries(m, a)
+    counts, shas = Counter(), {}
     for i in ids:
         e = m["entries"][i]
         if (e.get("repro") or {}).get("status") == "waived":
@@ -1805,15 +2005,37 @@ def cmd_results_verify(a):
             else:
                 st = compare_values(e["value"], new, a.rtol, a.atol)
                 note = "" if st == "reproduced" else "登记 %s，现为 %s" % (e["value"], new)
-        e["repro"] = {"status": st, "checked": now(), "note": note, "rerun": bool(a.rerun and e.get("script"))}
+        s = e.get("script")
+        if s and s not in shas:
+            sp = os.path.join(vault, s)
+            shas[s] = sha256(sp) if os.path.isfile(sp) else None
+        rerun = bool(a.rerun and s)
+        if not rerun and st in ("reproduced", "within_tolerance"):
+            if repro_state(e) == st and s and e["repro"].get("script_sha256") == shas[s]:
+                rerun = True  # already re-run with this very script and data, same outcome
+            elif st == "reproduced":
+                st = "matches_output"
+        e["repro"] = {"status": st, "checked": now(), "note": note, "rerun": rerun}
+        if rerun:
+            e["repro"]["script_sha256"] = shas[s]
         counts[st] += 1
-        if st != "reproduced" and not a.json:
+        if st not in ("reproduced", "matches_output") and not a.json:
             print("%-16s %s  %s" % (st, i, note))
     save(path, m)
     orc.ledger_append(vault, "results_verify", n=len(ids), rerun=bool(a.rerun), **{k: v for k, v in counts.items()})
     if a.json:
         print(json.dumps({i: m["entries"][i].get("repro") for i in ids}, ensure_ascii=False, indent=2))
+    else:
+        seen = {}
+        for i in ids:
+            e = m["entries"][i]
+            if e.get("script"):
+                seen.setdefault(e["script"], set()).update([d["path"] for d in e.get("data") or []] + [e.get("output") or ""])
+        for s in sorted(seen):
+            warn_inputs(vault, s, seen[s])
     print("核对 %d 条：%s" % (len(ids), "，".join("%s %d" % kv for kv in sorted(counts.items())) or "无"))
+    if counts["matches_output"] and not a.json:
+        print("matches_output = 与现有输出文件一致，但没有重跑脚本；要证明可复现，用 results verify --rerun。")
     sys.exit(1 if counts["different"] else 0)
 
 
@@ -1858,7 +2080,7 @@ def repro_problems(vault, files, project=None):
         e = m["entries"].get(i)
         if e is None:
             continue  # results_linked reports unknown ids
-        st = (e.get("repro") or {}).get("status")
+        st = repro_state(e)
         if st == "waived":
             continue
         drift = data_drift(vault, e)
@@ -1870,6 +2092,8 @@ def repro_problems(vault, files, project=None):
             continue
         elif e.get("confirmed"):
             continue
+        elif st == "matches_output":
+            errors.append("%s：只与现有输出文件一致，尚未重跑；用 results verify --rerun --yes，无法重跑的（如保密数据）由研究者 results waive" % i)
         elif e.get("origin") == "import" or e.get("output"):
             errors.append("%s：尚未用 results verify 核对" % i)
         else:
@@ -1885,6 +2109,8 @@ SPEC_FIELDS = ("outcome", "treatment", "controls", "fe", "cluster", "sample", "e
 
 def smap(vault, project=None, files=None, for_write=False):
     path = project_ledger(vault, SPEC_REL, project, files, for_write)
+    if for_write:
+        orc.hold_lock(path)
     return path, load(path, {"version": 1, "entries": {}})
 
 
@@ -2089,6 +2315,7 @@ def cmd_refine_record(a):
     vault = vault_of(a)
     pd = paper_dir(a, vault)
     rp = os.path.join(pd, "reviews.json")
+    orc.hold_lock(rp)
     st = load(rp, None)
     if st is None:
         sys.exit("先运行 refine start。")
@@ -2604,7 +2831,7 @@ def format_problems(vault, files):
         in_refs, ref_sec, numcites = numeric, False, []
         for rx in (r"\x60{3}.*?\x60{3}", r"^~{3,}.*?^~{3,}", r"<!--.*?-->", r"\$\$.*?\$\$"):
             t = re.sub(rx, blank, t, flags=re.S | re.M)
-        heads, stats, prev = [], [], ""
+        heads, stats, arabic, prev = [], [], [], ""
         fe, fw = footnote_problems(t)
         errors += [rel + "：" + x for x in fe]
         warns += [rel + "：" + x for x in fw]
@@ -2622,6 +2849,8 @@ def format_problems(vault, files):
                     errors.append("%s:%d 小标题不用括号；需要补充说明时改用破折号“——”：%s" % (rel, no, body[:30]))
                 elif heads and is_zh(core) and len(core) > 40:
                     warns.append("%s:%d 标题超过 40 字，请确认不是正文：%s" % (rel, no, body[:30]))
+                if re.search("[一-鿿]", core) and re.match(r"\d+\.\d|\d+\s", body) and len(h.group(1)) > 1:
+                    arabic.append((no, body))
                 heads.append((len(h.group(1)), body))
                 ref_sec = bool(REF_HEAD_RE.match(core.strip()))
                 in_refs = numeric or ref_sec
@@ -2663,6 +2892,8 @@ def format_problems(vault, files):
                     errors.append("%s:%d 脚注标记不放在句首；移到所注词语或句末标点之后：%s" % (rel, no, s[:20]))
                 if "→" in pc:
                     errors.append("%s:%d 正文不用“→”，改成“导致”“进而”“传导至”等文字表述（表格内不改）" % (rel, no))
+                if re.search(r"第\s*\d+(?:\.\d+)*\s*部分", pc):
+                    arabic.append((no, re.search(r"第\s*\d+(?:\.\d+)*\s*部分", pc).group(0)))
                 secs = [m.group(0) for m in SECTION_WORD_RE.finditer(pc)]
                 if secs:
                     errors.append("%s:%d 不用“%s”指代章节，改成“本部分”“上一部分”“下一部分”“第X部分”" % (rel, no, "、".join(dict.fromkeys(secs))))
@@ -2694,6 +2925,9 @@ def format_problems(vault, files):
         if numcites:
             errors.append("%s:%d 正文用编号引文 %s（共 %d 处），作者和年份丢失；改成“Deaton和Paxson（1998）”“（陈卫等，2026）”或 [@key]；期刊要求编号制时在 frontmatter 写 citation_style: numeric" % (
                 rel, numcites[0][0], numcites[0][1], len(numcites)))
+        if arabic:
+            warns.append("%s：中文稿章节编号用“一、”“（一）”“1.”，交叉引用写“第四部分（二）”；有 %d 处用了阿拉伯数字，如第 %d 行“%s”（目标期刊另有规定的除外）" % (
+                rel, len(arabic), arabic[0][0], arabic[0][1][:20]))
         if stats:
             warns.append("%s：正文第 %s 行出现 p 值；只留在表格里，正文写“在1%%/5%%/10%%水平上显著”" % (rel, "、".join(map(str, stats[:5]))))
     return errors, warns
@@ -3555,6 +3789,7 @@ def cmd_data_record(a):
     if not a.scope.strip():
         sys.exit("--scope 写明查了什么，例如：主键、重复、缺失、异常值、覆盖期")
     path = os.path.join(vault, DIAG_REL)
+    orc.hold_lock(path)
     m = load(path, {"version": 1, "entries": {}})
     for p in a.files:
         ap, key = data_key(vault, p)
@@ -4731,6 +4966,8 @@ def main(argv=None):
     p.set_defaults(f=cmd_results_waive)
     p = r.add_parser("render"); p.add_argument("draft"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_results_render)
     p = r.add_parser("check"); p.add_argument("files", nargs="+"); p.set_defaults(f=cmd_results_check)
+    p = r.add_parser("link"); p.add_argument("draft"); p.add_argument("-o", "--output"); p.add_argument("--prefix", action="append")
+    p.add_argument("--apply", metavar="MAP"); p.set_defaults(f=cmd_results_link)
     p = r.add_parser("refresh"); p.add_argument("--mark", action="store_true"); p.add_argument("--prefix")
     p.add_argument("--outputs", nargs="+", action="extend"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true"); p.set_defaults(f=cmd_results_refresh)

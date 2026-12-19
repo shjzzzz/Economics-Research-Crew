@@ -736,7 +736,7 @@ $rpOut = Join-Path $v12 "06-Data\processed\rp.csv"; [IO.File]::WriteAllText($rpO
 $rpPy = Join-Path $v12 "07-Code\python\rp.py"; New-Item -ItemType Directory -Force (Split-Path $rpPy) | Out-Null
 [IO.File]::WriteAllText($rpPy, "open('06-Data/processed/rp.csv', 'w').write('row,coef\nb,0.5\n')`n", $enc)
 Ok ((PT @("results","import","06-Data\processed\rp.csv","--prefix","rp","--script","07-Code\python\rp.py","--data","06-Data\processed\rp_in.csv","--software","Python 3","--seed","42")) -match "已登记 1") "results import records the run recipe (--data/--software/--seed)"
-$o = PT @("results","verify","--prefix","rp"); Ok ($o -match "reproduced 1" -and $o -match "rc=0") "results verify re-reads the output and reproduces"
+$o = PT @("results","verify","--prefix","rp"); Ok ($o -match "matches_output 1" -and $o -match "rc=0") "results verify without --rerun reports matches_output"
 [IO.File]::WriteAllText($rpIn, "x`n2`n", $enc); $o = PT @("results","verify","--prefix","rp")
 [IO.File]::WriteAllText($rpIn, "x`n1`n", $enc)
 Ok ($o -match "rc=1" -and $o -match "rp_in.csv") "results verify flags changed input data (SHA256)"
@@ -1025,7 +1025,7 @@ Ok ((PT @("results","check",$sgD)) -match "与登记值不符[\s\S]*rc=1") "resu
 Ok ((PT @("results","verify","--prefix","sg.did.m1")) -match "different 1") "results verify treats a change of stars as different"
 Ok ((Hook "validate_paper.py" @{cwd=$v12; tool_input=@{file_path=$sgD}}) -eq 0) "validate_paper hook accepts :c0 / :sig placeholders"
 $fmD = Join-Path $dr "fm.md"
-[IO.File]::WriteAllText($fmD, "---`ntype: x`n---`n# 征管强化能否提高税负？`n## 一、引言`n正文。`n`n---`n`n## 二、制度背景`n## 三、文献评述与理论模型`n## 四、研究设计`n### 4.1 数据来源：上市公司与税收调查数据`n## 五、实证结果与分析`n### （一）基准回归结果`n表 2 第(1)列见 [@zh1]。`n`n| a | b |`n|---|---|`n| 1 | 2 |`n`n注：括号内为聚类稳健标准误。***、**、*分别表示1%、5%、10%的显著性水平。`n`n## 六、结论与政策`n", $enc)
+[IO.File]::WriteAllText($fmD, "---`ntype: x`n---`n# 征管强化能否提高税负？`n## 一、引言`n正文。`n`n---`n`n## 二、制度背景`n## 三、文献评述与理论模型`n## 四、研究设计`n### （一）数据来源：上市公司与税收调查数据`n## 五、实证结果与分析`n### （一）基准回归结果`n表 2 第(1)列见 [@zh1]。`n`n| a | b |`n|---|---|`n| 1 | 2 |`n`n注：括号内为聚类稳健标准误。***、**、*分别表示1%、5%、10%的显著性水平。`n`n## 六、结论与政策`n", $enc)
 Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check is silent on a well-formed six-part manuscript"
 [IO.File]::WriteAllText($fmD, "## 一、引言`r`n## 基准结果表明征管强化提高了税负。`r`n这一段正文会变成标题`r`n---`r`n## 五、实证结果`r`n## 研究设计`r`n系数为 0.12***（这是一个没有必要的括号解释）。`r`n", $enc)
 $o = PT @("format","check",$fmD)

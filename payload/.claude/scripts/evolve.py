@@ -194,7 +194,7 @@ def collect(vault, since, min_n):
         bad_runs = [e for e in runs if int(e.get("different") or 0)]
         last = runs[-1]
         diff, unv = int(last.get("different") or 0), int(last.get("unverifiable") or 0)
-        rep = int(last.get("reproduced") or 0)
+        rep = int(last.get("reproduced") or 0) + int(last.get("matches_output") or 0)
         if bad_runs:
             add(skill_file("econometric-analysis"),
                 "results verify %d 次中 %d 次有数字对不上（最近一次 %d 个）" % (len(runs), len(bad_runs), diff), len(bad_runs),
