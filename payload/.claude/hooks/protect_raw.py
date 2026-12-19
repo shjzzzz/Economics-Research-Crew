@@ -24,7 +24,7 @@ FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 HARNESS_CFG = re.compile(r"/\.claude/(?:hooks/|scripts/|settings[^/]*\.json$)|/\.agents/(?:hooks|scripts)")  # the agent's own guard rails and checkers
 SECRET_FILE = re.compile(r"(?i)(?:^|/)(?:\.env(?:\.[^/]+)?|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials\.json)$|/(?:\.ssh|\.aws)/")
 IRREVERSIBLE_RM = re.compile(r"(?i)(?:rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|remove-item\b[^\n;]*-recurse|rmdir\s+/s)")
-FORCE_PUSH = re.compile(r"(?i)\bgit\s+push\b[^\n;]*(?:--force\b|-f\b|--force-with-lease\b)")
+FORCE_PUSH = re.compile(r"(?i)\bgit(?:\s+-c\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+push\b[^\n;]*(?:--force\b|-f\b|--force-with-lease\b)")
 DESTRUCTIVE = re.compile(
     r"(?i)(?:^|[\s;&|(])(rm|rmdir|mv|move|del|erase|ren|rename|truncate|shred|"
     r"remove-item|move-item|rename-item|set-content|add-content|clear-content|out-file|tee)\b"

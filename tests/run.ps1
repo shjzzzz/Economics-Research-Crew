@@ -284,6 +284,8 @@ Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="0
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path="03-Literature/_sources/p.pdf"}}) -eq 0) "Write NEW source allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$proc}}) -eq 0) "Write processed allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 06-Data/raw/a.csv"}}) -eq "ask") "Bash rm raw asks"
+$fpDeny = @("git -C . push --force origin main", "git -c push.default=current push origin main -f", "git push --force", "git -C . push origin main" | ForEach-Object { [bool]((((@{tool_name="PowerShell"; cwd=$v; tool_input=@{command=$_}} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null) -join "") -match '"permissionDecision": "deny"') })
+Ok (($fpDeny -join ",") -eq "True,True,True,False") "protect_raw denies a force push behind git -C / -c options in PowerShell, not a plain push"
 $jn = Join-Path $v "linkraw"; $null = New-Item -ItemType Junction -Path $jn -Target $rawDir
 try { Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=(Join-Path $jn "a.csv")}}) -eq "ask") "protect_raw asks for an Edit through a junction that points into 06-Data/raw" }
 finally { (Get-Item -LiteralPath $jn -Force).Delete() }
@@ -340,6 +342,10 @@ Ok (((Hint "开始写论文，先讨论一下思路") -match "/paper-outline") -
 Ok ((Hint "帮我起草论文初稿") -match "grill-me") "draft request asks for the grill-me grilling first"
 $hq = Hint "帮我把它收敛成一个可检验的研究问题"; Ok ($hq -match "grill-me" -and $hq -match "不替研究者") "research-question grilling keeps the S1 non-generation guardrail"
 Ok ((Hint "帮我梳理税收遵从的国内外文献，找出研究缺口") -notmatch "grill-me") "routes without grill_first get no grilling hint"
+$thA = Hint "帮我想选题：企业对税收优惠反应弱，是注意力有限还是调整不了"; $thB = Hint "/theory-modeling 企业避税与信息披露"
+$thIds = @([regex]::Matches($thA, "- ([A-Z])\d+ ") | ForEach-Object { $_.Groups[1].Value })
+Ok ($thA -match "\[routing\]" -and $thA -match "- P7 " -and $thA -match "- B4 " -and $thIds.Count -le 3 -and @($thIds | Select-Object -Unique).Count -eq $thIds.Count -and $thB -match "- X9 " -and $thB -notmatch "\[routing\]") "research prompts (plain or /skill) auto-load matching thinking paradigms, at most three, one per field"
+Ok ((Hint "修复税收优惠脚本的报错") -eq "" -and (Hint "/verify 税收优惠") -eq "" -and (Hint "什么是全要素生产率") -eq "") "non-research prompts load no thinking paradigm"
 Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-outline\SKILL.md"), $enc)) -match "写作前拷问") "paper-outline carries the fallback pre-writing grilling checklist"
 # Hosts run hooks as plain `python script.py` (no -X utf8). On Chinese Windows python would decode
 # stdin as GBK and no Chinese trigger would ever match; the scripts must read UTF-8 bytes themselves.
@@ -2147,6 +2153,12 @@ Ok ($prSc21 -match '"permissionDecision":\s*"ask"' -and $prRm21 -match '"permiss
 $wmC21 = Join-Path $v21 ".claude\rules\wiki-maintenance.md"
 $wmA21 = Join-Path $v21 ".agents\rules\wiki-maintenance.md"
 Ok ((Test-Path $wmC21) -and (Test-Path $wmA21) -and ([IO.File]::ReadAllText($wmA21, $enc)) -notmatch "\.claude/") "wiki-maintenance path-scoped rule synced to both .claude/rules and .agents/rules"
+$etC21 = Join-Path $v21 ".claude\rules\economic-thinking.md"
+$etA21 = Join-Path $v21 ".agents\rules\economic-thinking.md"
+Ok ((Test-Path $etC21) -and (Test-Path $etA21) -and ([IO.File]::ReadAllText($etC21, $enc)) -match "(?m)^paths:" -and ([IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\research-question\SKILL.md"), $enc)) -match "rules/economic-thinking\.md" -and ([IO.File]::ReadAllText((Join-Path $v21 ".agents\skills\theory-modeling\SKILL.md"), $enc)) -match "\.agents/rules/economic-thinking\.md") "economic-thinking rule is path-scoped, installed for both platforms and linked from the topic and theory skills"
+$etIds21 = @([regex]::Matches([IO.File]::ReadAllText($etC21, $enc), "(?<=[：；])([A-Z]\d+) ") | ForEach-Object { $_.Groups[1].Value })
+$tpIds21 = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $v21 "Meta\thinking-paradigms.md"), $enc), "(?m)^\| ([A-Z]\d+) \|(?: [^|]+ \|){3}.*https://doi\.org/") | ForEach-Object { $_.Groups[1].Value })
+Ok ($etIds21.Count -gt 0 -and ($etIds21 -join ",") -eq ($tpIds21 -join ",")) "every thinking paradigm in the rule index has a question, trigger words and a DOI source in Meta/thinking-paradigms.md"
 $purAsk21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 "Meta\purpose.md")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
 $aliAsk21 = ((@{tool_name="Write"; tool_input=@{file_path=(Join-Path $v21 "Meta\aliases.csv")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
 Ok ($purAsk21 -match '"permissionDecision":\s*"ask"' -and $aliAsk21 -match '"permissionDecision":\s*"ask"') "orchestrator_guard asks before editing researcher-owned Meta/purpose.md or Meta/aliases.csv"
@@ -2217,6 +2229,8 @@ Ok ((Test-Path $verSkC21) -and (Test-Path $verSkA21) -and ([IO.File]::ReadAllTex
 $prBr21 = ((& $py -X utf8 $orc21 --vault $v21 pr-brief --json 2>&1) -join "`n") | ConvertFrom-Json
 Ok ($LASTEXITCODE -eq 0 -and $prBr21.body -match "revise-rr" -and $prBr21.body -match "gh pr create --draft" -and $prBr21.body -match "禁止自动") "orchestrator pr-brief generates draft PR summary bound to active profile without auto-merge"
 Ok (($deny21 -contains "Bash(gh pr merge *)") -and ($deny21 -contains "Bash(gh api *merge*)") -and ($deny21 -contains "Bash(git restore *)") -and ($deny21 -contains "Bash(git checkout -- *)")) "permissions.deny blocks irreversible gh merge and git checkout/restore commands"
+$shG21 = @($deny21 | Where-Object { $_ -match '^Bash\((git|gh) ' })
+Ok ($shG21.Count -gt 0 -and @($shG21 | Where-Object { $deny21 -notcontains ($_ -replace '^Bash', 'PowerShell') }).Count -eq 0 -and $deny21 -contains "Bash(git push --force*)" -and $deny21 -contains "Bash(git push -f*)") "git and gh deny rules cover both the Bash and the PowerShell tool, force flag first or last"
 $wtDir21 = Join-Path $v21 ".git"
 [IO.File]::WriteAllText($wtDir21, "gitdir: /tmp/fake-worktree`n", $enc)
 $scWt21 = ((@{cwd=$v21; source="startup"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"

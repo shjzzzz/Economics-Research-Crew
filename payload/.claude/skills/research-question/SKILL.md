@@ -14,6 +14,7 @@ task_type: open-ended
 ## 2. 前置读取（规划前 Pre-RAG）
 - 读取 `Meta/purpose.md`（未填写则提醒研究者，不代设研究方向）、`Meta/decisions.md` 与 `Meta/constraints.md`（研究者纠正，必须遵守）。
 - 规划前先查 `Meta/index.md` 与 `Meta/link-map.md`（枢纽页），复用库内已有文献、机制与识别笔记，避免脱离既有积累重复定题。
+- 按 `.claude/rules/economic-thinking.md` 自动选 1 个主范式和 1 个竞争范式（有 `[thinking]` 提示先用提示），再过一遍通用追问。
 
 ## 3. 核心流程与苏格拉底防越位护栏
 ### 3.0 意图识别（必须先做）

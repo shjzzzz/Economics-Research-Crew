@@ -105,7 +105,7 @@ claude
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
 | `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `07-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则弹窗询问；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`06-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
 | `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 写入 `paper/draft*.md` 时若大纲缺失、为空模板或仍是 `status: draft`，只提醒、不拦截；环境变量 `ERC_ALLOW_NO_OUTLINE=1` 关闭提醒；异常输入 fail-open |
-| `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示（不阻断） |
+| `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示；研究类提问另按 `Meta/thinking-paradigms.md` 的触发词自动注入最多 3 个不同领域的思维范式（不阻断） |
 | `orchestrator_record.py` | SubagentStart / SubagentStop | 将 Agent 派出起止追加记录至 `Meta/run-ledger.jsonl`（不存消息正文） |
 
 **局限**：对 Bash/PowerShell 仅做关键字启发式识别，无法覆盖所有 shell 写法；异常输入 fail-open。无人应答的运行（如 `claude -p`）中弹窗等于拒绝；agy 没有等价的强制弹窗，`protect_raw` 在 agy 仍直接拒绝。Hooks 是安全增强层而非沙箱，Git 与备份仍不可替代。

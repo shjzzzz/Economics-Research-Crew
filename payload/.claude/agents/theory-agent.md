@@ -16,7 +16,7 @@ effort: high
 ## 交接契约
 - 阶段：S3
 - 实现 Skill：`/theory-modeling`
-- 输入：`PROJECT.md`、文献矩阵、`Meta/mechanism-library.md`（只提供假说线索，不是证据）、`04-Theories/`
+- 输入：`PROJECT.md`、文献矩阵、`Meta/mechanism-library.md`（只提供假说线索，不是证据）、`Meta/thinking-paradigms.md`（按交接单编号或现象检索对应行，选主范式与竞争范式）、`04-Theories/`
 - 输出：模型与推导写入项目 `theory/`；回传假说与机制编号行（`H1：…`、`M1（H1）：…`）
 - 写入边界：`01-Research-Projects/<项目>/theory/`
 

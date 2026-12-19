@@ -5,10 +5,12 @@ Matches the user's prompt against .claude/routing-triggers.json and, when an
 intent matches, prints a one-paragraph hint that Claude Code adds to the
 context ("this request maps to /skill; invoke it first"). It never blocks.
 
-- Prompts that already start with "/" (explicit command) get no hint.
+- Prompts that already start with "/" (explicit command) get no routing hint.
 - No match -> no output (conceptual questions are answered directly).
 - Routes marked "grill_first" (research question, outline, draft) also suggest a short pre-writing check:
   the grill-me skill when installed, else the checklist in paper-outline section 0.
+- Research-thinking requests (also typed as "/skill ...") get a second [thinking] line: up to three paradigms from
+  Meta/thinking-paradigms.md whose trigger words occur in the prompt, each from a different field.
 - Fails open (exit 0, no output) on any error.
 
 Also runs as an Antigravity (agy) PreInvocation hook: input has
@@ -21,6 +23,37 @@ import json
 import os
 import re
 import sys
+
+
+THINK_SKILLS = {"research-pipeline", "research-question", "theory-modeling", "policy-analysis",
+                "causal-inference-audit", "paper-outline", "academic-review"}
+THINK_CUE = re.compile(r"机制|理论|假说|视角|范式|思路|为什么|为何|如何影响|怎样影响|的影响|研究设计|创新点|贡献|竞争性?解释")
+PARADIGM_ROW = re.compile(r"(?m)^\| ([A-Z])(\d+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|")
+
+
+def thinking(prompt):
+    """Up to three paradigms whose trigger words occur in the prompt, one per field, best match first."""
+    cmd = re.match(r"/([\w-]+)", prompt)
+    skills = {cmd.group(1)} if cmd else {h[0] for h in match(prompt, load_routes())}
+    if not (skills & THINK_SKILLS or (not cmd and THINK_CUE.search(prompt))):
+        return ""
+    vault = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(vault, "Meta", "thinking-paradigms.md"), encoding="utf-8-sig") as fh:
+        rows = PARADIGM_ROW.findall(fh.read())
+    low, scored = prompt.lower(), []
+    for field, num, name, ask, words in rows:
+        hit = [w for w in (x.strip().lower() for x in words.split("、")) if w and w in low]
+        if hit:
+            scored.append((len(hit), sum(map(len, hit)), field, "%s%s %s：%s" % (field, num, name.strip(), ask.strip())))
+    scored.sort(key=lambda s: s[:2], reverse=True)
+    picked = {}
+    for _, _, field, text in scored:
+        picked.setdefault(field, text)
+    if not picked:
+        return ""
+    return ("[thinking] 可用的思维范式（按触发词选出，不切题就按规则 economic-thinking 的索引另选）：\n- "
+            + "\n- ".join(list(picked.values())[:3])
+            + "\n选 1 个主范式和 1 个竞争范式，找出两者预测不同的地方；只用于思考，不在稿件里罗列。")
 
 
 def _active_state(cwd):
@@ -107,6 +140,15 @@ def hint(prompt, cwd=None):
     return msg
 
 
+def full_hint(prompt, cwd=None):
+    parts = [hint(prompt, cwd=cwd)]
+    try:
+        parts.append(thinking(prompt))
+    except Exception:
+        pass  # a missing or edited paradigm table must not cost the routing hint
+    return "\n".join(p for p in parts if p)
+
+
 def main():
     raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")  # hosts send UTF-8; Windows python would decode as GBK
     agy = '"PreInvocation"' in raw
@@ -114,11 +156,11 @@ def main():
         data = json.loads(raw)
         cwd = data.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
         if data.get("hookEventName") == "PreInvocation":  # Antigravity
-            msg = hint((data.get("lastUserInput") or "").strip(), cwd=cwd) if data.get("invocationNum", 0) == 0 else ""
+            msg = full_hint((data.get("lastUserInput") or "").strip(), cwd=cwd) if data.get("invocationNum", 0) == 0 else ""
             out = {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]} if msg else {}
             sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
             return 0
-        msg = hint((data.get("prompt") or "").strip(), cwd=cwd)
+        msg = full_hint((data.get("prompt") or "").strip(), cwd=cwd)
     except Exception:
         if agy:
             sys.stdout.write("{}\n")  # agy expects JSON even when we have nothing to add

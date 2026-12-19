@@ -14,6 +14,7 @@ task_type: open-ended
 ## 2. 前置读取（规划前 Pre-RAG）
 - 读取 `Meta/purpose.md`、`Meta/constraints.md`（研究者纠正，必须遵守）、`Meta/link-map.md`（枢纽页）、`Meta/mechanism-library.md`（公共经济学 × 行为经济学机制起点，注意参考文献均标“待核实”，不得直接引用）与 `04-Theories/` 既有笔记。
 - 若属于项目 S3：读取 `01-Research-Projects/<项目>/PROJECT.md` 及 S2 文献缺口、S3 制度与政策事实。
+- 按 `.claude/rules/economic-thinking.md` 自动选主范式与竞争范式（有 `[thinking]` 提示先用提示），推敲机制与模型。
 
 ## 3. 核心流程与苏格拉底防越位护栏
 - **探索态护栏**：当研究者尚未确定核心机制时，只追问行为主体、目标函数、信息结构、约束条件与制度摩擦，不替研究者拍板核心假说；若明确要求 AI 拟定机制候选，先显式输出 `[SOCRATIC-NON-GENERATION-EXIT: explicit_user_request]` 并标注为 AI 建议。

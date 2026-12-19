@@ -29,6 +29,19 @@
       "tests": [
         "orchestrator_guard emits early smart advisory"
       ]
+    },
+    {
+      "id": "deny-rules-per-shell-tool",
+      "adopted": "2026-12-19",
+      "note": "Every irreversible git/gh deny rule has a PowerShell twin, since a Bash(...) rule never matches the PowerShell tool.",
+      "erc_files": [
+        "payload/.claude/settings.hooks.json",
+        "payload/.claude/hooks/protect_raw.py"
+      ],
+      "tests": [
+        "git and gh deny rules cover both the Bash and the PowerShell tool, force flag first or last",
+        "protect_raw denies a force push behind git -C / -c options in PowerShell, not a plain push"
+      ]
     }
   ],
   "explicitly_excluded": [
