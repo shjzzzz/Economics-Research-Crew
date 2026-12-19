@@ -2347,15 +2347,38 @@ def prose_paragraphs(text):
         yield start, " ".join(buf)
 
 
+LIST_CITE_RE = re.compile(r"(?:[（(]\s*\d{4}[a-z]?\s*[）)]|等[（(]\s*\d{4}\s*[）)])\s*(?:考察|研究|分析|发现|估计|检验|讨论|评估)了")
+ECON_TERM_RE = re.compile(r"(双重差分|工具变量|断点回归|工具性(?:日常)?活动|固定效应|回归模型|内生性|平行趋势|交错处理)")
+ORAL_WORD_RE = re.compile(r"(由谁来帮|帮的比例|吃药|家里人)")
+ABSTRACT_HDR_RE = re.compile(r"^(?:摘要|Abstract)\s*[:：]", re.I)
+ABSTRACT_SIG_RE = re.compile(r"\d+\s*%\s*(?:的)?水平(?:上)?显著|significant at the \d+%\s*level", re.I)
+DECIMAL_NUM_RE = re.compile(r"(?<!\d)\d+\.\d+(?!\d)")
+
+
 def scan_text(text, cfg, rules):
     hits = []
     max_zh, max_en = cfg.get("max_sentence_chars_zh", 90), cfg.get("max_sentence_words_en", 40)
     connectives = tuple(cfg.get("connective_starts_zh", []) + cfg.get("connective_starts_en", []))
+    raw_lines = text.splitlines()
     for line_no, para in prose_paragraphs(text):
         sents = [s.strip() for s in SENT_SPLIT.split(para) if s.strip()]
         seq = [s for s in sents if s.startswith(connectives)]
         if len(seq) >= cfg.get("connective_threshold", 3):
             hits.append((line_no, "连接词过度", seq[0][:12], "同一段多句以连接词开头；让逻辑承担连接，合并或删去"))
+        list_hits = LIST_CITE_RE.findall(para)
+        if len(list_hits) >= 2:
+            hits.append((line_no, "报菜名句式", "单段 %d 处" % len(list_hits), "改为“主题句概括共同点/局限 + 括号合并引用”，不要逐篇写‘X（年）考察了…’"))
+        if ECON_TERM_RE.search(para) and ORAL_WORD_RE.search(para):
+            hits.append((line_no, "语域撕裂", ORAL_WORD_RE.search(para).group(0), "计量术语与口语词混用；统一为学术表达（如“日常照料/用药管理/家庭成员”）"))
+        prev_hdr = raw_lines[line_no - 2].strip() if line_no >= 2 and line_no - 2 < len(raw_lines) else ""
+        is_abs = bool(ABSTRACT_HDR_RE.match(para.strip()) or re.match(r"^#{1,3}\s*(?:摘要|Abstract)\s*$", prev_hdr, re.I))
+        if is_abs:
+            decs = DECIMAL_NUM_RE.findall(para)
+            if len(decs) > 6:
+                hits.append((line_no, "摘要数字过载", "%d 个小数" % len(decs), "摘要只留基准效应、核心量级与机制；稳健性数字统一归拢为一句"))
+            sm = ABSTRACT_SIG_RE.search(para)
+            if sm:
+                hits.append((line_no, "摘要显著性播报", sm.group(0), "摘要不解释显著性水平；稳健性与显著性留给正文与表格"))
         for s in sents:
             zh = is_zh(s)
             for r in rules:

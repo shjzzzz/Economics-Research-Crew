@@ -50,9 +50,15 @@ S1 问题与 estimand → S2 文献争论与缺口 → S3 竞争机制与制度�
 协作分工见 `Meta/collaboration-protocol.md`，写法见 `Meta/style-guide.md`；`Meta/mechanism-library.md` 只提供假说，不是证据。
 
 ## 5. 计量、证据与知识库指针（细则下沉至 `.claude/rules/` 与各 Skill）
-<important if="执行计量分析、核查政策法源或维护知识库">
+<important if="执行计量分析、设定回归或登记实证结果（S4–S5）">
 - **计量与可复现**：区分相关/预测/因果，报告 estimand、识别假设、聚类、经济量级与现代诊断（DID/IV/RDD/聚束），默认双侧 5% 显著性（正文写实际 1%/5%/10%）；数字须能由脚本与原始数据重跑一致（`results verify`）。
+</important>
+
+<important if="核查法律法规、政策文件或撰写制度背景（S3）">
 - **政策与法源**：须注明发文机关、文号、发布/生效日期、修订/废止状态与冲突适用顺序（见 `policy-analysis-agent`）。
+</important>
+
+<important if="检索知识库、查询台账或维护 Wiki 笔记">
 - **上下文与台账纪律**：查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`（不整份读大台账/PDF/大表）；子代理只传路径、只回摘要。
 - **知识库维护**：`Meta/purpose.md` 由研究者填写；两步摄入走 `/ingest-source`，体检与刷新地图用 `wiki_lint.py lint` / `map`（细则见 `.claude/rules/wiki-maintenance.md`）。
 </important>

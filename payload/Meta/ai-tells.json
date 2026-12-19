@@ -306,6 +306,20 @@
       "category": "意义空话",
       "regex": "为政策制定提供(了)?(有益|重要)?(参考|借鉴|依据)|值得相关部门(高度)?重视|加强顶层设计|加大财政投入|完善法律法规|推动高质量发展",
       "hint": "政策建议从本文机制推出：发现→制度错配→具体工具"
+    },
+    {
+      "id": "zh-translationese",
+      "lang": "zh",
+      "category": "直译腔",
+      "regex": "没有可辨认的|可辨认的(差异|变化|影响|作用|效应)|这一比例|这一阶段|对于[^，。]{1,16}而言",
+      "hint": "改用自然中文经济学表达：如“未见显著差异”“统计上无显著异质性”“该比例”，减少英文硬直译与多余介词壳"
+    },
+    {
+      "id": "en-translationese",
+      "lang": "en",
+      "category": "直译腔",
+      "regex": "\\bno discernible (difference|change|effect|impact)\\b",
+      "hint": "Prefer precise empirical phrasing (e.g., 'no statistically significant difference' or cite the point estimate and magnitude)"
     }
   ]
 }

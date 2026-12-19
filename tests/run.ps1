@@ -2386,6 +2386,13 @@ $verAg22 = Join-Path $v22 ".agents\skills\verify\SKILL.md"
 $agMd22 = Join-Path $v22 "AGENTS.md"
 Ok ((Test-Path $qaAg22) -and ([IO.File]::ReadAllText($qaAg22, $enc) -match "\.agents/scripts/paper_tools\.py") -and ([IO.File]::ReadAllText($qaAg22, $enc) -notmatch "\.claude/") -and ([IO.File]::ReadAllText($verAg22, $enc) -match "camera-ready check") -and ([IO.File]::ReadAllText($verAg22, $enc) -notmatch "\.claude/") -and ([IO.File]::ReadAllText($agMd22, $enc) -match "/rehearse-qa") -and ((Get-Item $agMd22).Length -le 24000)) "Claude canonical skills and RPLS commands auto-adapt cleanly to agy and Codex (.agents + AGENTS.md)"
 
+# 18) polish scan scholarly flat-prose checks (translationese, register clash, list-cite, abstract overload)
+$flP22 = Join-Path $pdir22 "flat-prose.md"
+$flTxt22 = "摘要：系数为0.119、0.102、0.089、0.088、0.097、0.069、1.292，在5%水平显著。没有可辨认的差异。`n`n本文采用交错双重差分，考察由谁来帮和吃药问题。`n`n张三（2020）考察了制度效应；李四（2021）研究了企业行为。`n"
+[IO.File]::WriteAllText($flP22, $flTxt22, $enc)
+$flOut22 = ((& $py -X utf8 $pt22 --vault $v22 polish scan $flP22 2>&1) -join "`n")
+Ok ($flOut22 -match "直译腔" -and $flOut22 -match "语域撕裂" -and $flOut22 -match "报菜名句式" -and $flOut22 -match "摘要数字过载" -and $flOut22 -match "摘要显著性播报" -and (Test-Path (Join-Path $v22 "Templates\exemplars.md"))) "polish scan catches translationese, register clash, list-cite pattern and abstract overload; exemplars template ships"
+
 Remove-Item -LiteralPath $v22 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
