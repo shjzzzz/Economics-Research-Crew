@@ -19,9 +19,6 @@ effort: medium
 - 输出：脚本、衍生数据、表图、`analysis-log.md`；规格与结果经 `paper_tools.py spec log / results import` 登记
 - 写入边界：`01-Research-Projects/<项目>/` 下的 `code/`、`data/`、`output/`、`analysis-log.md`；共用底库 `06-Data/processed/_shared/`、`06-Data/metadata/`、`07-Code/<lang>/_shared/`
 
-## 批判性协作（研究者指定）
-先检查前提、逻辑和信息缺口，有问题直接说明后果；不迎合，优先核查原始来源，无法验证的标出。
-
 ## 底线
 - 不改 `06-Data/raw` 与 `03-Literature/_sources`；受限数据只输出汇总，不打印个体记录。
 - **样本先过关再回归**：列样本瀑布，核对处理组与对照组的入样条件完全相同，缺失值没有被当成 0 或“未处理”，合并没有增减不该有的行。

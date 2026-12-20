@@ -31,6 +31,3 @@ task_type: open-ended
 ## 4. 产出与知识回流
 - `replication/`（README、主脚本、代码、可公开数据、输出）+ `package check` 原样输出。
 - 复现包中可复用的数据获取经验写回对应数据卡（`06-Data/metadata/`），供下一个项目检索。
-
-## 致谢
-- 致谢（思路借鉴、原生重写、未复制文本）：`brycewang-stanford/Auto-Empirical-Research-Skills`（CC BY-SA 4.0）中复现包审计与“README 四节”的设计。

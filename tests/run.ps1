@@ -206,8 +206,10 @@ $va = New-Vault; Run-Install $va @("-Platform","all") | Out-Null
 $ca = Join-Path $va "CLAUDE.local.md"
 [IO.File]::WriteAllText($ca, ([IO.File]::ReadAllText($ca, $enc) -replace '(?s)(<!-- ERC:DOMAIN:BEGIN[^\n]*\n).*?(<!-- ERC:DOMAIN:END -->)', ('$1' + "## 研究方向`n我的研究方向 DOM2`n" + '$2')), $enc)
 & $shell -NoProfile -File (Join-Path $pkg "Sync-AgentsMd.ps1") -VaultPath $va *> $null
+[IO.File]::AppendAllText($ca, "`n- 本地规则 P2`n", $enc)   # local rule not yet synced: the installer itself must carry it into AGENTS.md / GEMINI.md
 Run-Install $va @("-Platform","all","-Update") | Out-Null
 & $shell -NoProfile -File (Join-Path $pkg "Sync-AgentsMd.ps1") -VaultPath $va -Check *> $null; $rcSyncA = $LASTEXITCODE
+Ok ($rcSyncA -eq 0 -and @("AGENTS.md","GEMINI.md" | Where-Object { [IO.File]::ReadAllText((Join-Path $va $_), $enc) -match "本地规则 P2" }).Count -eq 2) "PS -Update carries local rules from CLAUDE.local.md into AGENTS.md and GEMINI.md (no extra sync needed)"
 Ok ($rcSyncA -eq 0 -and ([IO.File]::ReadAllText((Join-Path $va "AGENTS.md"), $enc)) -match "DOM2" -and ([IO.File]::ReadAllText($ca, $enc)) -match "DOM2") "research domain survives -Update in both CLAUDE.local.md and the AGENTS.md block (still in sync)"
 # legacy vault: an ERC-generated root CLAUDE.md migrates to CLAUDE.local.md on -Update (PS and Python agree)
 $vm = New-Vault; $vn = New-Vault; $vk = New-Vault; $vj = New-Vault
@@ -1305,6 +1307,10 @@ Ok ((Run-Install $v14g @("-Platform","gemini")) -eq 0 -and (Run-Check $v14g) -eq
 Remove-Item -LiteralPath $v14g -Recurse -Force -ErrorAction SilentlyContinue
 & $py -X utf8 $cli sync --vault $v14 --check *> $null
 Ok ($LASTEXITCODE -eq 0) "erc_cli sync --check confirms CLAUDE.local.md, AGENTS.md and GEMINI.md stay in sync"
+[IO.File]::AppendAllText((Join-Path $v14 "CLAUDE.local.md"), "`n- 本地规则 P3`n", $enc)
+& $py -X utf8 $cli install --vault $v14 --platform all --update --target-os macos --python-cmd python3 *> $null
+& $py -X utf8 $cli sync --vault $v14 --check *> $null
+Ok ($LASTEXITCODE -eq 0 -and @("AGENTS.md","GEMINI.md" | Where-Object { [IO.File]::ReadAllText((Join-Path $v14 $_), $enc) -match "本地规则 P3" }).Count -eq 2) "erc_cli install --update carries local rules into AGENTS.md and GEMINI.md (no extra sync needed)"
 
 # --- 15. EndNote / Zotero exchange (cite import | ris | csl | zotero) --------------------
 }

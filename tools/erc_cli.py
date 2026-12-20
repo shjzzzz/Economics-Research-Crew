@@ -184,6 +184,7 @@ def cmd_install(a):
     copy_payload(os.path.join(PAYLOAD, "Templates"), os.path.join(vault, "Templates"), ctx)
 
     # 3. agy / Codex generated files
+    stale = False
     if do_agents:
         stage = tempfile.mkdtemp(prefix="erc-platform-")
         try:
@@ -194,11 +195,13 @@ def cmd_install(a):
                 if ("agy" in platforms) or ("codex" in platforms):
                     agents_md = os.path.join(vault, "AGENTS.md")
                     res = bp.merge_agents_md(agents_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
+                    stale = res == "stale"
                     if res == "updated":
                         notes.append("AGENTS.md 的 ERC 区块已更新（区块外内容不动）")
                 if "gemini" in platforms:
                     gemini_md = os.path.join(vault, "GEMINI.md")
                     res = bp.merge_agents_md(gemini_md, os.path.join(stage, "AGENTS.erc.md"), a.update)
+                    stale = stale or res == "stale"
                     if res == "updated":
                         notes.append("GEMINI.md 的 ERC 区块已更新（区块外内容不动）")
             if a.with_hooks and "agy" in platforms and not a.dry_run:
@@ -294,6 +297,13 @@ def cmd_install(a):
             lint_py = os.path.join(vault, ".agents", "scripts", "wiki_lint.py")
         if os.path.isfile(lint_py):
             subprocess.run([sys.executable, lint_py, "map", "--vault", vault], check=False)
+
+    # 9. CLAUDE.local.md is final now: carry the vault's own rules into the AGENTS.md / GEMINI.md block
+    if do_agents and not a.dry_run and not stale and os.path.exists(root_local) and os.path.exists(os.path.join(vault, "AGENTS.md")):
+        try:
+            bp.sync_vault(vault, False)
+        except SystemExit as e:
+            notes.append("AGENTS.md / GEMINI.md 未同步本地规则：%s" % e)
 
     if not a.dry_run:
         ctx["state"]["files"].update(ctx["seen"])

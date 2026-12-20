@@ -19,7 +19,7 @@ task_type: open-ended
 - **委派授权**：长篇文献检索、逐篇抽取与矩阵比对可派出 `literature-agent`（按 `Templates/handoff.md` 交接，一次一个）。
 1. **界定检索协议**：明确主题、时间跨度、语种、纳入/排除标准，记录检索日期、数据库与检索词。
 2. **多源检索与分级筛选**：优先一手官方源、国内外顶刊与权威工作论文（NBER/CEPR/IZA/SSRN），明确区分已发表、工作论文、政策报告与预印本。**ReAct 止损**：若某条检索路线连续 2 轮无新增核心文献，停止空转并调整检索词/换库（项目内运行 `orchestrator.py replan` 留痕）。
-   - **检索失败回退（Playwright CLI 有头浏览器）**：当 `WebSearch`/`WebFetch` 遇 403、JS 动态渲染或数据库受限导致检索失败时，在主会话改用 `playwright-cli` **默认以有头模式启动 Edge 或 Chrome** 检索（未安装时先运行 `npm install -g @playwright/cli@latest` 或 `npx playwright cli`）：`playwright-cli open --headed --browser=msedge <URL>`（或 `--browser=chrome`），用 `snapshot`/`find` 提取文献信息与下载链接；遇登录墙或验证码时停下交研究者在可见浏览器窗口手动完成后继续，绝不绕过风控；下载的 PDF 同一轮用 `orchestrator.py intake` 归位至 `03-Literature/_sources/`。
+   - **检索失败回退**：遇 403、JS 动态页或数据库受限时，主会话改用有头浏览器 `playwright-cli open --headed --browser=msedge <URL>`（或 `--browser=chrome`；未安装先 `npm install -g @playwright/cli@latest`）。遇登录墙或验证码停下交研究者处理，绝不绕过；下载的 PDF 同一轮用 `orchestrator.py intake` 归位。
 3. **逐篇方法论抽取**（禁止只看摘要下结论）：研究问题、理论机制、数据与样本、变量定义、识别策略与估计量、核心定量结果（含量级）、稳健性与局限；读不到全文时显式标注“仅摘要/未获全文”。
 4. **按争论簇构建矩阵**（直接服务 S8 `/paper-outline`）：
    - 划分为 2–4 个微观文献簇（按机制、识别演进、制度背景或争议分组）。

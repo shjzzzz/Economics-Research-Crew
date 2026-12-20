@@ -175,6 +175,7 @@ Copy-NoOverwrite (Join-Path $payload "Meta") (Join-Path $VaultPath "Meta")
 Copy-NoOverwrite (Join-Path $payload "Templates") (Join-Path $VaultPath "Templates")
 
 # 3a. agy / Codex：由 payload/.claude 生成 .agents/ 与 AGENTS.md 区块（先生成到临时目录，再不覆盖地复制）
+$staleBlock = $false
 if ($doAgents) {
     $builder = Join-Path $packageRoot "tools\build_platform.py"
     $stage = Join-Path ([IO.Path]::GetTempPath()) ("erc-platform-$stamp-" + [guid]::NewGuid().ToString("N").Substring(0,6))
@@ -191,7 +192,7 @@ if ($doAgents) {
                 $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
                 if ($LASTEXITCODE -ne 0) { throw "AGENTS.md 合并失败。" }
                 if ($r -eq "updated") { $script:Notes += "AGENTS.md 的 ERC 区块已更新（区块外内容不动）" }
-                if ($r -eq "stale") { Write-Host "  AGENTS.md 中的区块不是最新版；用 -Update 更新。" -ForegroundColor Yellow }
+                if ($r -eq "stale") { $staleBlock = $true; Write-Host "  AGENTS.md 中的区块不是最新版；用 -Update 更新。" -ForegroundColor Yellow }
             }
         }
         if ($platforms -contains "gemini") {
@@ -202,7 +203,7 @@ if ($doAgents) {
                 $r = (& python -X utf8 $builder @mergeArgs | Out-String).Trim()
                 if ($LASTEXITCODE -ne 0) { throw "GEMINI.md 合并失败。" }
                 if ($r -eq "updated") { $script:Notes += "GEMINI.md 的 ERC 区块已更新（区块外内容不动）" }
-                if ($r -eq "stale") { Write-Host "  GEMINI.md 中的区块不是最新版；用 -Update 更新。" -ForegroundColor Yellow }
+                if ($r -eq "stale") { $staleBlock = $true; Write-Host "  GEMINI.md 中的区块不是最新版；用 -Update 更新。" -ForegroundColor Yellow }
             }
         }
         if ($WithHooks -and ($platforms -contains "agy")) {
@@ -318,6 +319,11 @@ if ((Test-Path $lintPy) -and $hasPython -and $PSCmdlet.ShouldProcess($VaultPath,
     $mapOut = (& python -X utf8 $lintPy map --vault $VaultPath | Out-String).Trim()
     Write-Host $mapOut
     if ($mapOut -match "CLAUDE\.(local\.)?md: no-markers") { Write-Host "  现有 CLAUDE.local.md 没有 ERC:MAP 标记，精简版未写入；用 -Update 换成新模板（或把模板里的 ERC:MAP 区块加进去）后再运行 wiki_lint.py map。" -ForegroundColor Yellow }
+}
+# 5c. CLAUDE.local.md 此时才定稿：把库里自己的规则同步进 AGENTS.md / GEMINI.md 区块
+if ($doAgents -and -not $staleBlock -and (Test-Path $rootLocal) -and (Test-Path (Join-Path $VaultPath "AGENTS.md")) -and $PSCmdlet.ShouldProcess($VaultPath, "同步 AGENTS.md / GEMINI.md 的 ERC 区块")) {
+    & python -X utf8 $builder sync-vault $VaultPath | Out-Null
+    if ($LASTEXITCODE -ne 0) { $script:Notes += "AGENTS.md / GEMINI.md 未同步本地规则，原因见上；处理后运行 Sync-AgentsMd.ps1" }
 }
 foreach ($k in $script:Seen.Keys) { $script:State.files[$k] = $script:Seen[$k] }
 if ($PSCmdlet.ShouldProcess($stateFile, "记录安装指纹")) {

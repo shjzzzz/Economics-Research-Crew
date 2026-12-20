@@ -28,7 +28,7 @@ task_type: open-ended
 0. **双视角分离反思（可选，长稿大改前推荐）**：将反思拆为两个独立视角——**Researcher Pass**（只查主张与证据对齐、识别风险、引文锚点与相关性、规格覆盖）与 **Writer Pass**（只查叙事主线、摘要/引言契约、段落起承转合、表图可读性与行文摩擦），分别记录后再合并为一份修订清单，避免文字润色掩盖技术漏洞。
 1. `PT refine start paper/draft.md` 建基线；按 `/academic-review` 审稿并 `review verify`。
 2. `PT refine record --version v0 --fatal F --major M --minor m --scores ident=5,contrib=6,inst=6,consist=7,write=6 [--metrics hedge=11,translationese=0,list_patterns=0,errors=0]`（写作指标可由 `PT polish scan <稿件>` 直接统计）。
-3. 改成 `paper/versions/vN.md`（长改派 `paper-writer-agent`，局部改稿先跑 `PT envelope <稿件> --section <节>` 生成全局脊柱锚点），在 `paper/worklog-vN.md` 记下回应了什么。化解不了的问题写入内部 `worklog-vN.md` 与 `Meta/review-queue.md` 交研究者裁决（**禁止**在正文或结论中以“本文的局限……”等防御性/辩护性句式兜底）；要新分析的写入 `Meta/review-queue.md`，不自行补造。新增引文先 `cite add` / `cite verify`。
+3. 改成 `paper/versions/vN.md`（长改派 `paper-writer-agent`，局部改稿先跑 `PT envelope <稿件> --section <节>` 生成全局脊柱锚点），在 `paper/worklog-vN.md` 记下回应了什么。化解不了的问题写入内部 `worklog-vN.md` 与 `Meta/review-queue.md` 交研究者裁决；要新分析的写入 `Meta/review-queue.md`，不自行补造。新增引文先 `cite add` / `cite verify`。
 4. 对照原清单复评（尽量同一审稿人），`PT refine record --version vN --carried-fatal a --carried-major b --new-fatal c --new-major d --minor m --scores … [--metrics …]`。脚本按 **KEEP / REVERT / TIE** 回归守卫判定：**凡客观指标退步一律强制 `revert`**，不因“读起来更顺”放行；回退就从采用版重改。
 5. Fatal 与 Major 归零、满 3 轮或连续 2 轮无增益即止损停步。`PT refine status` 看轨迹；可复用的改稿教训用 `python .claude/scripts/evolve.py lesson append --skill paper-refine --scope recurring --issue "…" --rec "…"` 沉淀至 `Meta/memory/lessons.md`。
 
@@ -46,4 +46,4 @@ task_type: open-ended
 - **终检前**：`cite retraction`、`cite check --strict`、`results check`、`claim check --strict`、`questions`；起草 `paper/ai-disclosure.md`。
 
 ## 5. 底线
-引文正确、数字真实、措辞不超过证据；全稿坚持正面推进逻辑，禁止“本文的局限……”等防御性/辩护性写法；不把待做的分析写成已做；不替研究者接受或拒绝意见。
+守核心协议底线；不把待做的分析写成已做；不替研究者接受或拒绝意见。
