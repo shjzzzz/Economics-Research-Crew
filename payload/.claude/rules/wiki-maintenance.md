@@ -1,11 +1,11 @@
 ---
 paths:
-  - "02-Areas/**"
-  - "03-Literature/**"
-  - "04-Theories/**"
-  - "05-Methods/**"
+  - "05-Areas/**"
+  - "02-Literature/**"
+  - "06-Theories/**"
+  - "07-Methods/**"
   - "08-Research-Notes/**"
-  - "MOC/**"
+  - "04-MOC/**"
   - "Meta/**"
 ---
 

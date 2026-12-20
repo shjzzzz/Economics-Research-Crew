@@ -13,7 +13,7 @@ effort: medium
 ## 交接契约
 - 阶段：S2
 - 实现 Skill：`/literature-review`
-- 输入：研究问题、`PROJECT.md`、`Meta/index.md`、`03-Literature/`
+- 输入：研究问题、`PROJECT.md`、`Meta/index.md`、`02-Literature/`
 - 输出：检索记录、按争论组织的文献矩阵、缺口表（`/literature-review` §3a）、定位锚点（`key`、`locator`、`claim_scope`、核验状态）、未核实清单，由主会话登记
 - 写入：结果随回复返回，登记交主会话
 

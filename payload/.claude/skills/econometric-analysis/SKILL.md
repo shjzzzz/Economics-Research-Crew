@@ -12,7 +12,7 @@ task_type: open-ended
 得到可复现、可追溯、样本干净的结果。步骤和方法按任务取舍，第 5 节的保护保持不变。
 
 ## 2. 前置
-- 读 `analysis-plan.md`、数据卡（`06-Data/metadata/`，缺则按 `Templates/dataset-card.md` 建）和既有脚本。涉及因果而计划未冻结时可提醒研究者。
+- 读 `analysis-plan.md`、数据卡（`03-Data/metadata/`，缺则按 `Templates/dataset-card.md` 建）和既有脚本。涉及因果而计划未冻结时可提醒研究者。
 - 写代码前查本机帮助或官方文档（Stata `help`/`which`，R `?`/`args()`/`packageVersion()`，Python `help()`/`inspect.signature()`），核实默认值、缺失、singleton 与聚类口径；优先内置向量化做法。命令、包与版本记入 `analysis-log.md`。
 
 ## 3. 执行
@@ -34,7 +34,7 @@ task_type: open-ended
 5. **入簿**：每个规格（含不报告的）`spec log`，只有冻结计划里的加 `--planned`；待引用数字 `results import <CSV> --prefix <项目.表号> --source <CSV> --script <脚本> --spec <规格id> --data <输入数据> --stars`（脚本读的每个数据文件都用一个 `--data` 登记，漏了会提示）。重跑前 `results refresh --mark`，跑完 `results refresh`；交审前 `results verify`、`spec summary`、`layout check`。
 6. **日志**：按 `Templates/analysis-log.md` 记录数据审计与关键参数调整。项目内部 `analysis-log.md` 供研究者核查与调整；稿件以正面论证为主，编辑或审稿人问到、或期刊政策要求说明时如实回答。
 
-**放置**：同一项目的脚本、导出数据和结果都在 `01-Research-Projects/<项目>/` 下：脚本 `code/<lang>/`（`01_clean` 起编号），数据 `data/`，表图与日志 `output/{tables,figures,logs}/`；多项目共用的底库放 `06-Data/processed/_shared/`、其构建脚本放 `07-Code/<lang>/_shared/`；原始数据只读 `06-Data/raw/`。文件名不加版本后缀。图用 `Templates/plot-style/`。
+**放置**：同一项目的脚本、导出数据和结果都在 `01-Research-Projects/<项目>/` 下：脚本 `code/<lang>/`（`01_clean` 起编号），数据 `data/`，表图与日志 `output/{tables,figures,logs}/`；多项目共用的底库放 `03-Data/processed/_shared/`、其构建脚本放 `09-Code/<lang>/_shared/`；原始数据只读 `03-Data/raw/`。文件名不加版本后缀。图用 `Templates/plot-style/`。
 
 **常见坑**：结果 CSV 第 0 列为唯一 ASCII `row_id`（`results import` 的要求），UTF-8 无 BOM（Stata 中文 CSV 常为 GB18030，先转码）；`.do` 也用 UTF-8 无 BOM。
 
@@ -45,4 +45,4 @@ task_type: open-ended
 脚本、衍生数据、表图、`analysis-log.md`、`results-ledger.json` 与 `spec-ledger.json`；只把产物路径交给 S6。
 
 ## 5. 保护与提醒
-`06-Data/raw` 不改写；受限数据不外传、不打印个体记录；代码跑通不等于识别成立。
+`03-Data/raw` 不改写；受限数据不外传、不打印个体记录；代码跑通不等于识别成立。

@@ -41,7 +41,7 @@ $hasAgents = (Test-Path (Join-Path $VaultPath ".agents\skills")) -or (Test-Path 
 if (-not ($hasClaude -or $hasAgents)) { $errors += "未发现任何平台的安装（.claude/ 或 .agents/）" }
 
 Test-Files @($manifest.meta_required | ForEach-Object { $_ -replace '/', '\' })
-foreach ($d in @($manifest.required_dirs | ForEach-Object { $_ -replace '/', '\' })) { if (-not (Test-Path (Join-Path $VaultPath $d))) { $errors += "缺少目录: $d" } }
+foreach ($d in @($manifest.required_dirs | ForEach-Object { $_ -replace '/', '\' })) { if (-not (Test-Path (Join-Path $VaultPath $d))) { $old = $manifest.legacy_dirs.($d.Split('\')[0]); if ($old -and (Test-Path (Join-Path $VaultPath $old))) { Write-Host "  旧版目录 $old 尚未迁移（migrate_layout.py --rename-dirs），跳过检查: $d" -ForegroundColor Yellow } else { $errors += "缺少目录: $d" } } }
 
 if ($hasClaude) {
     Test-Defs ".claude"

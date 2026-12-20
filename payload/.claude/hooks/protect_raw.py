@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook: protect immutable raw material.
 
-Asks the researcher (permissionDecision "ask") before modification of anything under 06-Data/raw and
-03-Literature/_sources. Creating a NEW file via Write is allowed (importing
+Asks the researcher (permissionDecision "ask") before modification of anything under 03-Data/raw and
+02-Literature/_sources (and the old names 06-Data/raw, 03-Literature/_sources of unmigrated vaults). Creating a NEW file via Write is allowed (importing
 new raw material); overwriting/editing/deleting existing files needs approval.
 
 Limits (be honest): Write/Edit/MultiEdit/NotebookEdit are checked exactly.
@@ -18,8 +18,10 @@ import os
 import re
 import sys
 
-PROTECTED = ["06-data/raw", "03-literature/_sources"]
-NO_DELETE_DIRS = ["01-research-projects", "03-literature", "04-theories", "05-methods", "08-research-notes", "02-areas", "09-writing", "10-archive", "meta"]
+# new names first; the old (pre-rename) names stay protected so an unmigrated vault keeps its guard
+PROTECTED = ["03-data/raw", "02-literature/_sources", "06-data/raw", "03-literature/_sources"]
+NO_DELETE_DIRS = ["01-research-projects", "02-literature", "06-theories", "07-methods", "08-research-notes", "05-areas", "10-writing", "11-archive", "04-moc", "meta",
+                  "03-literature", "04-theories", "05-methods", "02-areas", "09-writing", "10-archive"]
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 HARNESS_CFG = re.compile(r"/\.claude/(?:hooks/|scripts/|settings[^/]*\.json$)|/\.agents/(?:hooks|scripts)")  # the agent's own guard rails and checkers
 SECRET_FILE = re.compile(r"(?i)(?:^|/)(?:\.env(?:\.[^/]+)?|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|credentials\.json)$|/(?:\.ssh|\.aws)/")
@@ -38,7 +40,7 @@ REDIRECT = re.compile(r"(?:^|[^<\d])>>?\s*[\"']?([^\s\"'|;&]+)")
 
 
 def norm(p):
-    # unify separators and collapse repeats ("06-Data\\raw", "06-Data//raw")
+    # unify separators and collapse repeats ("03-Data\\raw", "06-Data//raw")
     return re.sub(r"/+", "/", p.replace("\\", "/")).lower()
 
 
@@ -131,7 +133,7 @@ def main():
         if is_protected(absp) or is_protected(real):
             if tool == "Write" and not os.path.exists(absp):
                 done()
-            block("%s 要改动已有的原始资料（%s）。原始数据与文献原件默认只读，派生结果应写到 06-Data/processed；确需改动再放行。" % (tool, fp))
+            block("%s 要改动已有的原始资料（%s）。原始数据与文献原件默认只读，派生结果应写到 03-Data/processed；确需改动再放行。" % (tool, fp))
         if HARNESS_CFG.search(norm(absp)):
             block("%s 要改动 harness 自身的 hook 或设置（%s），这会改变 agent 受到的约束；确认是研究者要求的再放行。" % (tool, fp), soft=True)
         done()
@@ -142,7 +144,7 @@ def main():
         if FORCE_PUSH.search(cmd):
             deny_hard("禁止强制推送（git push --force/-f），该操作不可逆，可能覆盖远端历史。")
         if IRREVERSIBLE_RM.search(cmd) and mentions_dir(ncmd, PROTECTED):
-            deny_hard("禁止递归强制删除原始资料目录（06-Data/raw 或 03-Literature/_sources），该操作不可逆。")
+            deny_hard("禁止递归强制删除原始资料目录（03-Data/raw 或 02-Literature/_sources，含旧名 06-Data/raw、03-Literature/_sources），该操作不可逆。")
         n = norm(cmd)
         if any(pr in n for pr in PROTECTED):
             if DESTRUCTIVE.search(cmd):

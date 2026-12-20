@@ -551,9 +551,9 @@ def file_sha256(path):
 
 
 def attach_pdf(vault, key, src):
-    """Copy src to 03-Literature/_sources/<key>.pdf. Returns (relpath, sha, status) where status is
+    """Copy src to 02-Literature/_sources/<key>.pdf. Returns (relpath, sha, status) where status is
     'copied' | 'same' | 'conflict' (a different file already has that name: left untouched)."""
-    dst_dir = os.path.join(vault, "03-Literature", "_sources")
+    dst_dir = os.path.join(vault, "02-Literature", "_sources")
     dst = os.path.join(dst_dir, re.sub(r"[^\w.\-]", "_", key) + ".pdf")
     rel = os.path.relpath(dst, vault).replace("\\", "/")
     sha = file_sha256(src)
@@ -570,7 +570,7 @@ def _q(s):
 
 
 def note_rel(key):
-    return "03-Literature/" + re.sub(r"[^\w.\-]", "_", key) + ".md"
+    return "02-Literature/" + re.sub(r"[^\w.\-]", "_", key) + ".md"
 
 
 def note_text(e, template, src_rel=None, sha=None, today=""):

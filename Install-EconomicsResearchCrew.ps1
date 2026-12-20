@@ -308,10 +308,16 @@ if (-not $doClaude) {
 }
 
 # 5. 研究目录（仅新建，不移动现有内容）
+# 旧版目录（03-Literature、06-Data、MOC）已存在而新名不存在时，不在旁边另建新目录，提示迁移
+$legacyHit = @()
 foreach ($d in @($manifest.research_dirs | ForEach-Object { $_ -replace '/', '\' })) {
+    $top = $d.Split('\')[0]
+    $oldTop = $manifest.legacy_dirs.$top
+    if ($oldTop -and (Test-Path (Join-Path $VaultPath $oldTop)) -and -not (Test-Path (Join-Path $VaultPath $top))) { if ($legacyHit -notcontains $oldTop) { $legacyHit += $oldTop }; continue }
     $p = Join-Path $VaultPath $d
     if (-not (Test-Path $p) -and $PSCmdlet.ShouldProcess($p, "创建目录")) { New-Item -ItemType Directory -Force -Path $p | Out-Null }
 }
+if ($legacyHit.Count -gt 0) { Write-Host ("  注意：发现旧版目录 {0}，未新建对应的新目录。迁移（先看再执行）：python tools\migrate_layout.py <库路径> --rename-dirs，确认后加 --apply" -f ($legacyHit -join "、")) -ForegroundColor Yellow }
 # 5b. 生成两张地图（文件夹地图、双链地图），并刷新 CLAUDE.local.md / AGENTS.md 中带标记的精简版
 $lintPy = Join-Path $VaultPath ".claude\scripts\wiki_lint.py"
 if (-not (Test-Path $lintPy)) { $lintPy = Join-Path $VaultPath ".agents\scripts\wiki_lint.py" }

@@ -7,7 +7,7 @@ cite keys that exist in a verified citation table, and every number must trace t
   cite add --key K --title T [--authors "A; B"] [--year Y] [--doi D] [--venue V]
            [--type article|book|chinese|legal] [--doc-no NO --effective DATE] [--offline]
   cite from-note NOTE.md... [--offline] [--replace]
-                                              bridge 03-Literature/*.md frontmatter into citation-map.json
+                                              bridge 02-Literature/*.md frontmatter into citation-map.json
   cite verify [--key K | --all] [--offline]   re-check unverified/mismatch entries against Crossref
   cite retraction [--key K]                   re-ask Crossref whether works with a DOI were retracted / reinstated /
                                               flagged since they were added; a retracted key is an error in cite check
@@ -23,7 +23,7 @@ cite keys that exist in a verified citation table, and every number must trace t
                                               pull from the local Zotero API (default) or the Zotero web API (GET only;
                                               API key only from env ZOTERO_API_KEY); --query Q [--list] searches, --item KEY pulls one,
                                               --notes appends the item's Zotero notes to its literature note
-  cite open KEY [--print]                     open the PDF kept in 03-Literature/_sources with the system viewer
+  cite open KEY [--print]                     open the PDF kept in 02-Literature/_sources with the system viewer
   cite zotero-note KEY [--zotero-key K] [--user ID|--group ID] [--yes]
                                               write the literature note back as a NEW child note in Zotero (preview unless --yes;
                                               needs a write-enabled ZOTERO_API_KEY; never edits or deletes existing items)
@@ -59,7 +59,7 @@ cite keys that exist in a verified citation table, and every number must trace t
                                               registered output: changed numbers updated (old value kept in history),
                                               new cells added, vanished cells deleted or, if a draft cites them, flagged
                                               stale (exit 1); outdated table/figure files moved to _erc-trash/<time>/
-  layout check [--project NAME] [--json]     scripts outside <project>/code/<lang>/, data outside <project>/data or 06-Data, tables
+  layout check [--project NAME] [--json]     scripts outside <project>/code/<lang>/, data outside <project>/data or 03-Data, tables
                                               and figures outside <project>/output/{tables,figures}/, version-suffixed
                                               names (error, exit 1); figure missing its PDF/PNG twin, PNG under 300 dpi
                                               (warning); report only, never moves files
@@ -74,7 +74,7 @@ cite keys that exist in a verified citation table, and every number must trace t
                                               claim tags, question markers, every number and every negation unchanged;
                                               fewer hedges or more boosters ("证明", "clearly") is a warning
   data status [FILE...]                       is there an archived diagnosis of this exact raw file? (exit 1: something to do)
-  data record FILE... --report R.md --scope S archive it (report under 06-Data/metadata/, keyed by the file's SHA256)
+  data record FILE... --report R.md --scope S archive it (report under 03-Data/metadata/, keyed by the file's SHA256)
   format check DRAFT.md...                    errors: prose set as a heading, stars in prose, significance in brackets,
                                               numbered citations, broken footnotes, footnote mark at line start,
                                               brackets in headings, non-canonical or repeated significance legend in notes,
@@ -233,13 +233,13 @@ def _safe_stem(key):
 def _note_file(vault, e):
     if e.get("note_path"):
         return in_vault(vault, e["note_path"])
-    return os.path.join(vault, "03-Literature", _safe_stem(e["key"]) + ".md")
+    return os.path.join(vault, "02-Literature", _safe_stem(e["key"]) + ".md")
 
 
 def _pdf_file(vault, e):
     if e.get("pdf"):
         return in_vault(vault, e["pdf"])
-    return os.path.join(vault, "03-Literature", "_sources", _safe_stem(e["key"]) + ".pdf")
+    return os.path.join(vault, "02-Literature", "_sources", _safe_stem(e["key"]) + ".pdf")
 
 
 def _strip_frontmatter(text):
@@ -710,7 +710,7 @@ def cmd_cite_sample(a):
 
 
 def cmd_cite_from_note(a):
-    """Bridge one or more 03-Literature/*.md notes into Meta/citation-map.json via frontmatter."""
+    """Bridge one or more 02-Literature/*.md notes into Meta/citation-map.json via frontmatter."""
     import wiki_lint as wl  # same folder, standard library only
     vault = vault_of(a)
     path, m = cmap(vault, for_write=True)
@@ -820,7 +820,7 @@ def _import_records(a, vault, path, m, recs, label, base_dir=None):
             elif pdf:
                 src_rel, sha, how = refmgr.attach_pdf(vault, key, pdf)
                 if how == "conflict":
-                    print("警告  %s：03-Literature/_sources 里已有内容不同的同名 PDF，未复制" % key)
+                    print("警告  %s：02-Literature/_sources 里已有内容不同的同名 PDF，未复制" % key)
                     src_rel = sha = None
                 else:
                     e["pdf"], e["sha256"] = src_rel, sha
@@ -893,7 +893,7 @@ def _index_and_log(vault, label, notes, st_n):
     lp = os.path.join(vault, "Meta", "log.md")
     if os.path.isfile(lp):
         text = read_text(lp)
-        entry = ("\n## [%s] ingest | 参考文献软件导入（%s）\n- 项目 / 页面：03-Literature/（新建 %d 篇文献笔记，均为 unverified）\n"
+        entry = ("\n## [%s] ingest | 参考文献软件导入（%s）\n- 项目 / 页面：02-Literature/（新建 %d 篇文献笔记，均为 unverified）\n"
                  "- Agent / Skill：paper_tools.py cite import\n- 输入：%s\n- 输出：citation-map.json 新增 %d 条；复制 PDF %d 个\n"
                  "- 核验：全部 unverified / manual；核对原文后运行 cite verify，或由研究者 cite confirm\n- 研究者决定：\n") % (
             today, label, st_n["notes"], label, st_n["new"], st_n["pdf"])
@@ -1632,7 +1632,7 @@ def cmd_results_check(a):
 
 OUT_EXT = {".csv", ".tex", ".xlsx", ".xls", ".json", ".png", ".pdf", ".svg", ".eps", ".jpg", ".jpeg", ".tif", ".tiff",
            ".gph", ".html", ".rtf", ".docx"}
-NO_CLEAN = ("06-data/raw", "meta", "03-literature", ".claude", ".agents")
+NO_CLEAN = ("03-data/raw", "meta", "02-literature", ".claude", ".agents")
 TRASH_DIR = "_erc-trash"
 
 
@@ -3420,11 +3420,11 @@ def package_problems(vault, pkg, fix=False, project=None):
                       for k in ("script",) if e.get(k) and not (e[k] + "/").startswith(pkg_rel + "/")})
     if outside and not pkg_rel.startswith(".."):
         warns.append("登记簿中 %d 个脚本不在复现包内（结果无法由复现包重现）：%s" % (len(outside), ", ".join(outside[:5])))
-    if proj:  # the package holds copies; <project>/code/<lang>/ (or the old 07-Code/<lang>/<project>/) is the single source
+    if proj:  # the package holds copies; <project>/code/<lang>/ (or the old 09-Code/<lang>/<project>/) is the single source
         src = {}
         for lang in ("python", "R", "stata"):
             for root, _, fs in [w for d in (os.path.join(vault, "01-Research-Projects", proj, "code", lang),
-                                            os.path.join(vault, "07-Code", lang, proj)) for w in os.walk(d)]:
+                                            os.path.join(vault, "09-Code", lang, proj)) for w in os.walk(d)]:
                 for f in fs:
                     src.setdefault(f.lower(), []).append(os.path.join(root, f))
         body = lambda q: open(q, "rb").read().replace(b"\r\n", b"\n")
@@ -3668,7 +3668,8 @@ LAYOUT_LANG = {".do": "stata", ".ado": "stata", ".r": "R", ".rmd": "R", ".py": "
 LAYOUT_DATA = {".dta", ".parquet", ".feather", ".sav", ".rds", ".rdata", ".sas7bdat", ".pkl", ".h5"}
 LAYOUT_FIG = {".png", ".pdf", ".svg", ".eps", ".tif", ".tiff", ".jpg", ".jpeg"}
 LAYOUT_TAB = {".csv", ".xlsx", ".xls", ".rtf"}
-LAYOUT_ROOTS = ("01-research-projects", "06-data", "07-code")
+LAYOUT_ROOTS = ("01-research-projects", "03-data", "09-code", "06-data", "07-code")
+LAYOUT_LEGACY = {"06-data": "03-data", "07-code": "09-code"}  # pre-rename names of an unmigrated vault: checked like the new ones
 LAYOUT_EXEMPT = ("replication", "_sources", "archive", "attachments", "versions")  # versions/: timestamped backups by design
 VERSION_RE = re.compile(r"(?i)(?:[_\-\s.](?:v\d+(?:[._]\d+)*|final|copy|bak|backup|old|new)|备份|副本|最终版?|\(\d+\))$")  # suffix only: v9_panel names a design, not a file version
 
@@ -3722,6 +3723,8 @@ def layout_problems(vault, project=None):
         dirs[:] = [d for d in dirs if not d.startswith((".", "_erc")) and d != "Templates"]
         parts = [] if rel_root == "." else rel_root.split("/")
         low = [p.lower() for p in parts]
+        if low:
+            low[0] = LAYOUT_LEGACY.get(low[0], low[0])
         if not low or low[0] not in LAYOUT_ROOTS or any(p in LAYOUT_EXEMPT for p in low):
             continue
         if project and project not in parts:
@@ -3735,7 +3738,7 @@ def layout_problems(vault, project=None):
             if ext == ".pdf" and not (any("fig" in p or "图" in p for p in low)
                                       or any(os.path.exists(os.path.join(root, stem + x)) for x in (".png", ".jpg", ".tif"))):
                 continue  # a PDF document (paper, report, annual report), not a figure
-            if low[:2] == ["06-data", "raw"]:
+            if low[:2] == ["03-data", "raw"]:
                 continue
             if VERSION_RE.search(stem):
                 errors.append((rel, "文件名带版本后缀，改成固定文件名（旧版本由 results refresh 的 history 和 _erc-trash 管理）"))
@@ -3744,18 +3747,18 @@ def layout_problems(vault, project=None):
                 lang = LAYOUT_LANG[ext]
                 if in_proj and len(parts) >= 4 and low[2] == "code" and parts[3] == lang:
                     pass
-                elif low[0] == "07-code" and len(parts) >= 3 and parts[1] == lang:
+                elif low[0] == "09-code" and len(parts) >= 3 and parts[1] == lang:
                     if low[2] != "_shared":
-                        warns.append((rel, "旧布局：项目脚本现放 01-Research-Projects/%s/code/%s/（只有多项目共用的留在 07-Code/%s/_shared/）" % (parts[2], lang, lang)))
+                        warns.append((rel, "旧布局：项目脚本现放 01-Research-Projects/%s/code/%s/（只有多项目共用的留在 09-Code/%s/_shared/）" % (parts[2], lang, lang)))
                 else:
-                    errors.append((rel, "脚本应放在 01-Research-Projects/<项目>/code/%s/，多项目共用的放 07-Code/%s/_shared/" % (lang, lang)))
+                    errors.append((rel, "脚本应放在 01-Research-Projects/<项目>/code/%s/，多项目共用的放 09-Code/%s/_shared/" % (lang, lang)))
             elif ext in LAYOUT_DATA:
                 if in_proj and low[2] == "data":
                     pass
-                elif low[0] != "06-data":
-                    errors.append((rel, "项目数据应放在 01-Research-Projects/<项目>/data/，多项目共用的放 06-Data/processed/_shared/"))
+                elif low[0] != "03-data":
+                    errors.append((rel, "项目数据应放在 01-Research-Projects/<项目>/data/，多项目共用的放 03-Data/processed/_shared/"))
                 elif low[1:2] == ["processed"] and (len(parts) < 3 or low[2] != "_shared"):
-                    warns.append((rel, "旧布局：项目数据现放 01-Research-Projects/<项目>/data/，06-Data/processed/ 只放 _shared/ 共用数据"))
+                    warns.append((rel, "旧布局：项目数据现放 01-Research-Projects/<项目>/data/，03-Data/processed/ 只放 _shared/ 共用数据"))
             elif in_proj and low[2] == "data":
                 continue  # csv/xlsx in the project's data folder are data
             else:
@@ -3764,10 +3767,10 @@ def layout_problems(vault, project=None):
                 ok = (low[0] == "01-research-projects" and len(low) >= 4 and low[2] == "output" and low[3] == want)
                 if is_fig and ok:
                     figs.setdefault(root, {}).setdefault(stem, set()).add(ext)
-                if ok or (not is_fig and low[0] == "06-data"):  # csv/xlsx under 06-Data are data, not result tables
+                if ok or (not is_fig and low[0] == "03-data"):  # csv/xlsx under 03-Data are data, not result tables
                     continue
                 errors.append((rel, "图应放在 01-Research-Projects/<项目>/output/figures/" if is_fig else
-                               "结果表应放在 01-Research-Projects/<项目>/output/tables/，数据应放在 06-Data/"))
+                               "结果表应放在 01-Research-Projects/<项目>/output/tables/，数据应放在 03-Data/"))
     for root, stems in sorted(figs.items()):
         for stem, exts in sorted(stems.items()):
             rel = relpath(os.path.join(root, stem), vault)
@@ -3816,7 +3819,7 @@ def cmd_layout_check(a):
 
 
 # ------------------------------------------------------------------ archived diagnostics of raw data (do once, reuse)
-DIAG_REL = os.path.join("06-Data", "metadata", "data-diagnostics.json")
+DIAG_REL = os.path.join("03-Data", "metadata", "data-diagnostics.json")
 
 
 def data_key(vault, p):
@@ -3858,8 +3861,8 @@ def cmd_data_status(a):
 def cmd_data_record(a):
     vault = vault_of(a)
     rp = os.path.abspath(in_vault(vault, a.report))
-    if not orc.inside(rp, os.path.join(vault, "06-Data", "metadata")) or not os.path.isfile(rp) or not read_text(rp).strip():
-        sys.exit("诊断报告须是 06-Data/metadata/ 下已写好的文件：%s" % a.report)
+    if not orc.inside(rp, os.path.join(vault, "03-Data", "metadata")) or not os.path.isfile(rp) or not read_text(rp).strip():
+        sys.exit("诊断报告须是 03-Data/metadata/ 下已写好的文件：%s" % a.report)
     if not a.scope.strip():
         sys.exit("--scope 写明查了什么，例如：主键、重复、缺失、异常值、覆盖期")
     path = os.path.join(vault, DIAG_REL)
@@ -4992,13 +4995,13 @@ def main(argv=None):
     p = c.add_parser("csl"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_cite_csl)
 
     def _imp(p):
-        p.add_argument("--no-notes", action="store_true", help="do not create 03-Literature notes")
+        p.add_argument("--no-notes", action="store_true", help="do not create 02-Literature notes")
         p.add_argument("--verify", action="store_true", help="check each new entry against Crossref (network)")
         p.add_argument("--replace", action="store_true", help="overwrite duplicates (status resets to unverified)")
         p.add_argument("--dry-run", action="store_true"); p.add_argument("--offline", action="store_true")
     p = c.add_parser("import"); p.add_argument("files", nargs="+")
     p.add_argument("--format", default="auto", choices=["auto", "ris", "bibtex", "csl"])
-    p.add_argument("--attach", action="store_true", help="copy referenced PDFs into 03-Literature/_sources")
+    p.add_argument("--attach", action="store_true", help="copy referenced PDFs into 02-Literature/_sources")
     p.add_argument("--pdf-dir", help="folder to search PDFs by file name (EndNote .Data/PDF, Zotero storage)")
     _imp(p); p.set_defaults(f=cmd_cite_import)
     p = c.add_parser("zotero"); g = p.add_mutually_exclusive_group()

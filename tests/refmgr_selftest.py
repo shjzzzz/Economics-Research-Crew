@@ -98,7 +98,7 @@ check(refmgr.decode_bytes("数字化 税".encode("gb18030")) == "数字化 税",
 print("[B] import EndNote RIS")
 c, o = pt(VAULT, "cite", "import", ris_path, "--attach", "--pdf-dir", os.path.join(tmp, "Library.Data"), "--dry-run")
 check(c == 0 and "[dry-run]" in o and "导入 2 条" in o, "dry-run reports what it would import")
-check(not os.path.exists(os.path.join(VAULT, "Meta", "citation-map.json")) and not os.path.exists(os.path.join(VAULT, "03-Literature", "chetty2009salience.md")), "dry-run writes nothing (no map, no note)")
+check(not os.path.exists(os.path.join(VAULT, "Meta", "citation-map.json")) and not os.path.exists(os.path.join(VAULT, "02-Literature", "chetty2009salience.md")), "dry-run writes nothing (no map, no note)")
 c, o = pt(VAULT, "cite", "import", ris_path, "--attach", "--pdf-dir", os.path.join(tmp, "Library.Data"))
 E = cmap(VAULT)
 check(c == 0 and "chetty2009salience" in E, "RIS: EndNote numeric ID replaced by chetty2009salience")
@@ -107,11 +107,11 @@ check(E["chetty2009salience"]["status"] == "unverified" and E["chetty2009salienc
 zh = [k for k, v in E.items() if v["type"] == "chinese"]
 check(len(zh) == 1 and zh[0].startswith("zh2024") and E[zh[0]]["status"] == "manual", "RIS: Chinese item -> type chinese, status manual")
 check("法规类条目" in o and len(E) == 2, "RIS: statute item skipped with instruction")
-note = os.path.join(VAULT, "03-Literature", "chetty2009salience.md")
+note = os.path.join(VAULT, "02-Literature", "chetty2009salience.md")
 txt = open(note, encoding="utf-8").read() if os.path.exists(note) else ""
 check("cite_key: chetty2009salience" in txt and "verification: unverified" in txt and "We show that salience matters." in txt, "RIS: literature note created with abstract")
-srcpdf = os.path.join(VAULT, "03-Literature", "_sources", "chetty2009salience.pdf")
-check(os.path.isfile(srcpdf) and "sources: [03-Literature/_sources/chetty2009salience.pdf]" in txt and re.search(r'sha256: "[0-9a-f]{64}"', txt) is not None, "RIS: PDF found via --pdf-dir, copied to _sources, sha256 in note")
+srcpdf = os.path.join(VAULT, "02-Literature", "_sources", "chetty2009salience.pdf")
+check(os.path.isfile(srcpdf) and "sources: [02-Literature/_sources/chetty2009salience.pdf]" in txt and re.search(r'sha256: "[0-9a-f]{64}"', txt) is not None, "RIS: PDF found via --pdf-dir, copied to _sources, sha256 in note")
 check(open(pdf1, "rb").read() == open(srcpdf, "rb").read() and os.path.isfile(pdf1), "attachment copied, original left in place")
 c, o = pt(VAULT, "cite", "import", ris_path)
 check(c == 0 and "导入 0 条（跳过重复 2" in o, "re-import: duplicates skipped by DOI/title")
@@ -125,7 +125,7 @@ check(c == 0 and "Autor2013" in E and "angrist2009" in E, "BibTeX: valid importe
 check(E["Autor2013"]["title"].startswith("The China Syndrome:") and "{" not in E["Autor2013"]["title"], "BibTeX: braces removed from title")
 check(E["angrist2009"]["type"] == "book" and E["angrist2009"]["title"] == "Mostly Harmless Econometrics" and "Jörn-Steffen Pischke" in E["angrist2009"]["authors"], "BibTeX: @book, # concatenation, accents")
 check("重复" in o and "dupe" not in E, "BibTeX: duplicate of an EndNote record skipped")
-check(os.path.isfile(os.path.join(VAULT, "03-Literature", "_sources", "Autor2013.pdf")), "BibTeX: escaped Windows file path resolved and copied")
+check(os.path.isfile(os.path.join(VAULT, "02-Literature", "_sources", "Autor2013.pdf")), "BibTeX: escaped Windows file path resolved and copied")
 c, o = pt(VAULT, "cite", "import", csl_path)
 E = cmap(VAULT)
 check(c == 0 and "card1994minimum" in E, "CSL: Zotero item key replaced by authorYEARword key")
@@ -139,7 +139,7 @@ check("参考文献软件导入" in open(os.path.join(VAULT, "Meta", "log.md"), 
 subprocess.run([sys.executable, "-X", "utf8", lint, "map", "--vault", VAULT], capture_output=True)
 r = subprocess.run([sys.executable, "-X", "utf8", lint, "lint", "--vault", VAULT], capture_output=True, text=True, encoding="utf-8")
 check("0 error(s)" in r.stdout and "0 warning(s)" in r.stdout, "wiki_lint: imported notes, index and _sources links give 0 errors, 0 warnings")
-c, o = pt(VAULT, "cite", "from-note", os.path.join("03-Literature", "chetty2009salience.md"), "--replace")
+c, o = pt(VAULT, "cite", "from-note", os.path.join("02-Literature", "chetty2009salience.md"), "--replace")
 check(c == 0 and "chetty2009salience" in o, "imported note bridges back through cite from-note")
 
 print("[E] export")
@@ -212,7 +212,7 @@ check(c == 0 and "ZZZZ9999" in o and any("q=tax%20evasion" in x[1] for x in SERV
 c, o = pt(v2, "cite", "zotero", "--base-url", base, "--item", "ZZZZ9999", "--notes", "--replace")
 E2 = cmap(v2)
 zk = [k for k, e in E2.items() if e.get("zotero_key") == "ZZZZ9999"]
-note2 = os.path.join(v2, "03-Literature", zk[0] + ".md") if zk else ""
+note2 = os.path.join(v2, "02-Literature", zk[0] + ".md") if zk else ""
 check(c == 0 and zk, "zotero --item: single item pulled, Zotero item key recorded")
 check(note2 and "## Zotero 笔记" in open(note2, encoding="utf-8").read() and "salience matters" in open(note2, encoding="utf-8").read(), "zotero --notes: child notes appended as read-only quote")
 check(all(s_[0] == "GET" for s_ in SERVED), "zotero pulls still GET only")
@@ -253,7 +253,7 @@ r_col = subprocess.run([sys.executable, "-X", "utf8", lint, "lint", "--vault", V
 check("0 error(s)" in r_col.stdout and "0 warning(s)" in r_col.stdout, "colon key: wiki_lint passes with 0 errors and 0 warnings")
 # verify --replace keeps zotero_key and locator
 if zk:
-    c_fn, _ = pt(v2, "cite", "from-note", os.path.join("03-Literature", zk[0] + ".md"), "--replace")
+    c_fn, _ = pt(v2, "cite", "from-note", os.path.join("02-Literature", zk[0] + ".md"), "--replace")
     check(c_fn == 0 and cmap(v2)[zk[0]].get("zotero_key") == "ZZZZ9999", "cite from-note --replace preserves zotero_key")
 c_add, _ = pt(VAULT, "cite", "add", "--key", "tax:2024", "--title", "Colon Key Test", "--year", "2024", "--locator", "p.10", "--replace")
 c_imp2, _ = pt(VAULT, "cite", "import", colon_bib, "--replace", "--no-notes")

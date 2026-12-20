@@ -14,7 +14,7 @@ task_type: open-ended
 ## 2. 前置读取
 - `Meta/purpose.md`、`Meta/source-registry.md`（优先官方来源：国家法律法规数据库、主管部门官网、官方统计）。
 - 相关领域文件：`Meta/domains/*.md` 与所在目录的 `DOMAIN.md`。领域特有的规则和术语以领域文件为准。
-- 可按文件夹检索库内既有制度笔记作为线索（排除 `.claude`、`.agents`、`_vendor`、`_erc-*`、`06-Data`、`07-Code`），但要核验现行时效。
+- 可按文件夹检索库内既有制度笔记作为线索（排除 `.claude`、`.agents`、`_vendor`、`_erc-*`、`03-Data`、`09-Code`），但要核验现行时效。
 
 ## 3. 流程
 复杂的来源查证与规则冲突可派出 `policy-analysis-agent`（按 `Templates/handoff.md` 交接）。

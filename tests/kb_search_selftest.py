@@ -12,12 +12,12 @@ v = tempfile.mkdtemp(prefix="kbtest-")
 def w(rel, text):
     p = os.path.join(v, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
     open(p, "w", encoding="utf-8", newline="\n").write(text)
-w("03-Literature/smith2020.md", "---\ntype: literature\ncite_key: smith2020\ntitle: Tax Compliance and Audit Threats\nauthors: [Smith, Jones]\nyear: 2020\nkeywords: [tax compliance, 纳税遵从]\nverification: verified\n---\n# 研究问题\n本文研究税收遵从度与稽查威慑的关系，使用双重差分设计。\n\n## Identification\nWe use staggered DID. See [[chen2018]].\n\n"+("填充文字。\n"*10))
-w("03-Literature/chen2018.md", "---\ntype: literature\ncite_key: chen2018\ntitle: 增值税改革与企业投资\nyear: 2018\nclaim_scope: 独特样本口径甲乙\nverification: unverified\n---\n# 摘要\n增值税转型显著提高了企业投资，识别策略为断点回归。 back to [[smith2020]]\n")
-w("04-Theories/mech.md", "---\ntype: theory\ntitle: Deterrence mechanism\n---\n# Mechanism\nAudit probability raises compliance. See [[smith2020]].\n")
+w("02-Literature/smith2020.md", "---\ntype: literature\ncite_key: smith2020\ntitle: Tax Compliance and Audit Threats\nauthors: [Smith, Jones]\nyear: 2020\nkeywords: [tax compliance, 纳税遵从]\nverification: verified\n---\n# 研究问题\n本文研究税收遵从度与稽查威慑的关系，使用双重差分设计。\n\n## Identification\nWe use staggered DID. See [[chen2018]].\n\n"+("填充文字。\n"*10))
+w("02-Literature/chen2018.md", "---\ntype: literature\ncite_key: chen2018\ntitle: 增值税改革与企业投资\nyear: 2018\nclaim_scope: 独特样本口径甲乙\nverification: unverified\n---\n# 摘要\n增值税转型显著提高了企业投资，识别策略为断点回归。 back to [[smith2020]]\n")
+w("06-Theories/mech.md", "---\ntype: theory\ntitle: Deterrence mechanism\n---\n# Mechanism\nAudit probability raises compliance. See [[smith2020]].\n")
 w("旧税法笔记.md", "增值税暂行条例 legacy note\n")
-w("03-Literature/_sources/raw.md", "raw source about 稽查威慑\n")
-w("06-Data/raw/x.md", "稽查威慑 should not be indexed\n")
+w("02-Literature/_sources/raw.md", "raw source about 稽查威慑\n")
+w("03-Data/raw/x.md", "稽查威慑 should not be indexed\n")
 w(".claude/skills/a.md", "稽查威慑 hidden\n")
 w("Meta/aliases.csv", "canonical,alias\n纳税遵从,tax compliance\n税收遵从,纳税遵从\n")
 def run(*a):
@@ -40,10 +40,10 @@ rc, out, _ = run("search", "纳税遵从"); j = json.loads(out)
 chk(any(h["cite_key"] == "smith2020" for h in j["hits"]) and "tax compliance" in j["expanded"], "alias expansion zh->en: " + str(j["expanded"]))
 rc, out, _ = run("search", "稽查威慑"); j = json.loads(out)
 paths = [h["path"] for h in j["hits"]]
-chk("06-Data/raw/x.md" not in paths and ".claude/skills/a.md" not in paths and "03-Literature/_sources/raw.md" not in paths, "excluded dirs / raw tier not returned: " + str(paths))
+chk("03-Data/raw/x.md" not in paths and ".claude/skills/a.md" not in paths and "02-Literature/_sources/raw.md" not in paths, "excluded dirs / raw tier not returned: " + str(paths))
 rc, out, _ = run("search", "稽查威慑", "--scope", "all"); j = json.loads(out)
 paths = [h["path"] for h in j["hits"]]
-chk("03-Literature/_sources/raw.md" in paths and "06-Data/raw/x.md" not in paths, "scope all includes raw, still excludes 06-Data")
+chk("02-Literature/_sources/raw.md" in paths and "03-Data/raw/x.md" not in paths, "scope all includes raw, still excludes 03-Data")
 rc, out, _ = run("search", "增值税", "--scope", "legacy"); j = json.loads(out)
 chk(any(h["path"] == "旧税法笔记.md" for h in j["hits"]), "scope legacy finds root note")
 h = j["hits"][0]
@@ -66,9 +66,9 @@ chk(rc == 0 and j["hits"] == [] and j["note"] == "no match", "no match output")
 rc, out, _ = run("search", "Callaway Sant'Anna Wooldridge" ); chk(rc == 0, "odd query does not crash")
 rc, out, _ = run("search", '"staggered DID"', "--mode", "all"); j = json.loads(out); chk(len(j["hits"]) >= 1, "quoted phrase")
 v2 = tempfile.mkdtemp(prefix="kbtest2-")
-os.makedirs(os.path.join(v2, "03-Literature"))
+os.makedirs(os.path.join(v2, "02-Literature"))
 for i in range(30):
-    open(os.path.join(v2, "03-Literature", "n%d.md" % i), "w", encoding="utf-8").write("# t%d\n共同词汇 并发测试 %d\n" % (i, i))
+    open(os.path.join(v2, "02-Literature", "n%d.md" % i), "w", encoding="utf-8").write("# t%d\n共同词汇 并发测试 %d\n" % (i, i))
 procs = [subprocess.Popen([sys.executable, "-X", "utf8", kb, "search", "并发测试", "--vault", v2], stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(4)]
 res = [(p.communicate(), p.returncode) for p in procs]
 chk(all(rc == 0 and json.loads(o.decode("utf-8"))["total"] > 0 for (o, e), rc in res), "4 concurrent first-time searches all succeed")
@@ -86,7 +86,7 @@ w3("08-Research-Notes/old-view.md", "---\ntype: synthesis\nsuperseded_by: \"[[ne
 w3("08-Research-Notes/new-view.md", "---\ntype: synthesis\n---\n# 新结论\n留抵退税效应有限 独特词语戊己。\n")
 w3("08-Research-Notes/old2.md", "---\ntype: synthesis\n---\n# 旧口径\n起征点 独特词语庚辛。\n")
 w3("08-Research-Notes/new2.md", "---\ntype: synthesis\nsupersedes: [\"[[old2]]\"]\n---\n# 新口径\n独特词语庚辛。\n")
-w3("05-Methods/fact.md", "---\ntype: method\n---\n# 规定\n独特词语壬癸 税率 3% [source: law1 | valid_to: 2019-12-31]\n")
+w3("07-Methods/fact.md", "---\ntype: method\n---\n# 规定\n独特词语壬癸 税率 3% [source: law1 | valid_to: 2019-12-31]\n")
 rc, out, _ = run3("search", "戊己"); j = json.loads(out)
 st = [(h["path"], h.get("stale")) for h in j["hits"]]
 chk([p for p, _ in st][:2] == ["08-Research-Notes/new-view.md", "08-Research-Notes/old-view.md"] and st[1][1] and "new-view" in st[1][1], "superseded_by page ranks after its replacement with a stale reason: " + str(st))
@@ -104,16 +104,16 @@ qr = os.path.join(v, "qrels.json")
 open(qr, "w", encoding="utf-8").write(json.dumps([{"q": "增值税转型", "expect": ["chen2018"]}, {"q": "稽查威慑", "expect": ["mech"], "hop": True}], ensure_ascii=False))
 rc, out, _ = run("eval", qr); j = json.loads(out)
 chk(j.get("cases") == 1 and j.get("hop_cases") == 1 and j.get("hop_recall_plain", {}).get("@10") == 0.0 and j.get("hop_found_expand1") == 1.0, "eval scores hop cases apart, with and without link expansion: " + out.strip()[:200])
-w("02-Areas/fresh.md", "---\ntype: area\n---\n# 新页\n独特词汇甲乙丙丁。\n")
+w("05-Areas/fresh.md", "---\ntype: area\n---\n# 新页\n独特词汇甲乙丙丁。\n")
 rc, out, _ = run("search", "甲乙丙丁"); j = json.loads(out)
-chk(any(h["path"] == "02-Areas/fresh.md" for h in j["hits"]), "search sees a new note without a separate index run")
-os.remove(os.path.join(v, "02-Areas/fresh.md"))
+chk(any(h["path"] == "05-Areas/fresh.md" for h in j["hits"]), "search sees a new note without a separate index run")
+os.remove(os.path.join(v, "05-Areas/fresh.md"))
 run("index")
 # incremental: change one file
-w("03-Literature/chen2018.md", "---\ntype: literature\ncite_key: chen2018\nyear: 2018\n---\n# 摘要\n全新内容 工具变量。\n")
+w("02-Literature/chen2018.md", "---\ntype: literature\ncite_key: chen2018\nyear: 2018\n---\n# 摘要\n全新内容 工具变量。\n")
 rc, out, _ = run("index"); chk("indexed 1, unchanged 4" in out, "changed file re-indexed only: " + out.strip())
 rc, out, _ = run("search", "断点回归"); chk(json.loads(out)["hits"] == [], "old content gone after reindex")
-os.remove(os.path.join(v, "04-Theories/mech.md"))
+os.remove(os.path.join(v, "06-Theories/mech.md"))
 rc, out, _ = run("index"); chk("removed 1" in out, "deleted file removed: " + out.strip())
 rc, out, _ = run("stats"); s = json.loads(out); chk(s["docs"] == 4 and "wiki" in s["by_tier"], "stats")
 chk(os.path.exists(os.path.join(v, ".erc-index", ".gitignore")), ".erc-index/.gitignore written")
@@ -146,7 +146,7 @@ run_env({"ERC_SEARCH_LOG": "1"}, "search", "tax compliance")
 run_env({"ERC_SEARCH_LOG": "1"}, "search", "完全不存在的外星税制")
 lg = [json.loads(x) for x in open(logp, encoding="utf-8").read().splitlines()] if os.path.exists(logp) else []
 chk(off and len(lg) == 3 and lg[0]["query"] == "tax compliance" and lg[0]["scope"] == "wiki" and lg[0]["hits"] > 0
-    and lg[0]["top"][0] == "03-Literature/smith2020.md" and len(lg[0]["top"]) <= 5 and lg[2]["hits"] == 0
+    and lg[0]["top"][0] == "02-Literature/smith2020.md" and len(lg[0]["top"]) <= 5 and lg[2]["hits"] == 0
     and "snippet" not in open(logp, encoding="utf-8").read(),
     "search log is off by default and records query, hit count and top paths when ERC_SEARCH_LOG=1")
 dr = os.path.join(v, "draft.json")
@@ -169,10 +169,10 @@ chk(rc == 0 and j["ndcg"]["@5"] > 0 and bc.get("en") == {"cases": 1, "recall": {
     and bc.get("zh", {}).get("cases") == 2 and bc["zh"]["recall"]["@5"] == 0.5
     and "by_category" not in plain and "ndcg" in plain,
     "eval reports ndcg and per-category recall")
-w("MOC/tax-moc.md", "---\ntype: moc\ntitle: 税收遵从总览\n---\n# MOC\n[[smith2020]] [[chen2018]]\n")
+w("04-MOC/tax-moc.md", "---\ntype: moc\ntitle: 税收遵从总览\n---\n# MOC\n[[smith2020]] [[chen2018]]\n")
 rc, out, _ = run("orient", "纳税遵从", "工具变量"); j = json.loads(out)
 years = [x["year"] for x in j["timeline"] if x["year"] is not None]
-chk(rc == 0 and j["matched_aliases"] and any(m["path"] == "MOC/tax-moc.md" for m in j["mocs"]) and years == sorted(years) and len(years) >= 2,
+chk(rc == 0 and j["matched_aliases"] and any(m["path"] == "04-MOC/tax-moc.md" for m in j["mocs"]) and years == sorted(years) and len(years) >= 2,
     "orient: returns matched aliases, MOCs, and chronological timeline")
 ans_ok = os.path.join(v, "ans_ok.md")
 open(ans_ok, "w", encoding="utf-8").write("- 稽查威慑提高遵从 [source: smith2020 | as-of: 2026-11-27]\n见 [@chen2018]。\n")
@@ -183,7 +183,7 @@ open(ans_bad, "w", encoding="utf-8").write("- 幻觉引用 [source: ghost9999 | 
 rc, out, _ = run("check-cites", ans_bad); j = json.loads(out)
 chk(rc == 1 and not j["ok"] and set(j["unknown"]) == {"ghost9999", "missing2025"}, "check-cites fails on unknown sources")
 rc, out, _ = run("context", "稽查威慑", "--limit", "3"); j = json.loads(out)
-chk(rc == 0 and j["items"] and all(re.match(r".+#L\d+-L\d+$", i["ref"]) and i["excerpt"] for i in j["items"]) and not any("raw.md" in i["path"] or "06-Data" in i["path"] for i in j["items"]),
+chk(rc == 0 and j["items"] and all(re.match(r".+#L\d+-L\d+$", i["ref"]) and i["excerpt"] for i in j["items"]) and not any("raw.md" in i["path"] or "03-Data" in i["path"] for i in j["items"]),
     "context pack: refs path#Lx-Ly with excerpts, no raw/data")
 rc, out, _ = run("context", "完全不存在的外星税制"); j = json.loads(out)
 chk(rc == 0 and j["items"] == [] and "no match" in j["note"], "context pack: no match says so")

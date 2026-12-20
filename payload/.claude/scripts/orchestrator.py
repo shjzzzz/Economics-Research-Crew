@@ -1374,7 +1374,7 @@ def cmd_pr_brief(a):
         "",
         "## 核验与评审清单（`REVIEW.md`）",
         "- [ ] 已运行 `/verify`（`orchestrator.py doctor` / `paper_tools.py doctor` / `wiki_lint.py lint`）",
-        "- [ ] 原始层 `06-Data/raw/` 与 `03-Literature/_sources/` 未被修改",
+        "- [ ] 原始层 `03-Data/raw/` 与 `02-Literature/_sources/` 未被修改",
         "- [ ] 引文 `[@key]` 与结果 `{{res:id}}` 均已登记可复现",
         "- [ ] 合并决定留给研究者（禁止自动 `gh pr merge`）",
         "",

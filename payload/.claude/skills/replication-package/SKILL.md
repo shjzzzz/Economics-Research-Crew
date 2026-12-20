@@ -14,7 +14,7 @@ task_type: open-ended
 - **保密数据**（如行政记录或保密微观数据）不放入复现包；在 README 写明获取途径、申请机构、审批周期与费用，并给出可公开的模拟数据或代码路径，如实说明数据不可公开。
 
 ## 2. 前置读取
-- 项目 `analysis-log.md`、项目 `code/<lang>/`（旧布局为 `07-Code/<lang>/<项目>/`）、`06-Data/metadata/` 数据卡、`paper/final.md`。
+- 项目 `analysis-log.md`、项目 `code/<lang>/`（旧布局为 `09-Code/<lang>/<项目>/`）、`03-Data/metadata/` 数据卡、`paper/final.md`。
 - `python .claude/scripts/paper_tools.py spec summary` 与 `paper_tools.py report` 的输出。
 - 目标期刊若有专门的数据与代码政策，以研究者提供的政策文本为准；未提供则按本节清单执行，并用 `⟦问：…⟧` 询问是否有期刊专门要求。
 
@@ -30,4 +30,4 @@ task_type: open-ended
 
 ## 4. 产出与知识回流
 - `replication/`（README、主脚本、代码、可公开数据、输出）+ `package check` 原样输出。
-- 复现包中可复用的数据获取经验写回对应数据卡（`06-Data/metadata/`），供下一个项目检索。
+- 复现包中可复用的数据获取经验写回对应数据卡（`03-Data/metadata/`），供下一个项目检索。

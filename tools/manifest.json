@@ -1,6 +1,6 @@
 {
   "_comment": "Single source of truth for Economics Research Crew installer and checkers (used by Install-EconomicsResearchCrew.ps1, Test-EconomicsResearchCrew.ps1 and tools/erc_cli.py).",
-  "expected_tests": 867,
+  "expected_tests": 892,
   "agents_md_limit": 24000,
   "agents": [
     "literature-agent",
@@ -64,26 +64,19 @@
   "research_dirs": [
     "00-Inbox",
     "01-Research-Projects",
-    "02-Areas",
-    "03-Literature",
-    "03-Literature/_sources",
-    "04-Theories",
-    "05-Methods",
-    "06-Data/raw",
-    "06-Data/processed",
-    "06-Data/metadata",
-    "07-Code/python",
-    "07-Code/R",
-    "07-Code/stata",
-    "08-Research-Notes",
-    "09-Writing",
-    "10-Archive",
-    "MOC"
+    "02-Literature/_sources",
+    "03-Data/raw",
+    "03-Data/processed",
+    "04-MOC"
   ],
+  "legacy_dirs": {
+    "02-Literature": "03-Literature",
+    "03-Data": "06-Data",
+    "04-MOC": "MOC"
+  },
   "required_dirs": [
-    "06-Data/raw",
-    "06-Data/processed",
-    "07-Code"
+    "03-Data/raw",
+    "03-Data/processed"
   ],
   "user_owned": [
     "Meta/index.md",

@@ -58,7 +58,7 @@ PLATFORM_NOTE = """## 平台说明（Antigravity / Codex）
 - Skills 位于 `.agents/skills/<名称>/SKILL.md`；文中的 `/名称`（如 `/literature-review`）指同名 Skill，按路由规则激活后照其步骤执行。
 - Agent 说明位于 `.agents/agents/<名称>.md`。工具支持子 Agent 时按 Skill 要求派出；不支持时，读该文件并在主会话按其职责完成，独立审查须只依据产物并说明独立性降低。
 - 确定性脚本在 `.agents/scripts/`（如 `python .agents/scripts/wiki_lint.py lint --vault .`；项目编排用 `python .agents/scripts/orchestrator.py`）。
-- 原始材料保护：Antigravity 由 `.agents/hooks.json` 的 hook 拦截；Codex 无此 hook，必须自觉遵守“`06-Data/raw` 与 `03-Literature/_sources` 只读”的规则。
+- 原始材料保护：Antigravity 由 `.agents/hooks.json` 的 hook 拦截；Codex 无此 hook，必须自觉遵守“`03-Data/raw` 与 `02-Literature/_sources` 只读”的规则。
 """
 
 

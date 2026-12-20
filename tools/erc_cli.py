@@ -40,6 +40,7 @@ SKILLS = MANIFEST["skills"]
 META_REQUIRED = MANIFEST["meta_required"]
 RESEARCH_DIRS = MANIFEST["research_dirs"]
 REQUIRED_DIRS = MANIFEST["required_dirs"]
+LEGACY_DIRS = MANIFEST.get("legacy_dirs", {})
 CLAUDE_REQUIRED = MANIFEST["claude_required"]
 AGENTS_REQUIRED = MANIFEST["agents_required"]
 HOOKS_CLAUDE = MANIFEST["hooks_claude"]
@@ -287,8 +288,17 @@ def cmd_install(a):
 
     # 7. Research directories
     if not a.dry_run:
+        legacy = []
         for d in RESEARCH_DIRS:
+            top = d.split("/")[0]
+            old = LEGACY_DIRS.get(top)
+            if old and os.path.isdir(os.path.join(vault, old)) and not os.path.isdir(os.path.join(vault, top)):
+                if old not in legacy:
+                    legacy.append(old)
+                continue
             os.makedirs(os.path.join(vault, *d.split("/")), exist_ok=True)
+        if legacy:
+            notes.append("发现旧版目录 %s，未新建对应的新目录。迁移（先看再执行）：python tools/migrate_layout.py <库路径> --rename-dirs，确认后加 --apply" % "、".join(legacy))
 
     # 8. Refresh maps
     if not a.dry_run:
@@ -376,7 +386,10 @@ def cmd_test(a):
     req_files(META_REQUIRED)
     for d in REQUIRED_DIRS:
         if not os.path.isdir(os.path.join(vault, *d.split("/"))):
-            errors.append("缺少目录: " + d)
+            if os.path.isdir(os.path.join(vault, LEGACY_DIRS.get(d.split("/")[0], "\0"))):
+                print("  旧版目录 %s 尚未迁移（migrate_layout.py --rename-dirs），跳过检查: %s" % (LEGACY_DIRS[d.split("/")[0]], d))
+            else:
+                errors.append("缺少目录: " + d)
 
     if has_claude:
         check_defs(".claude")

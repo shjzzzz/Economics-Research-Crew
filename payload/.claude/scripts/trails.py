@@ -238,7 +238,7 @@ def intake_inbox(vault, dry_run=False, include_all=False):
     if not inbox.is_dir():
         return {"moved": [], "registered": 0, "indexed": 0, "logged": False}
 
-    lit_dir = vpath / "03-Literature"
+    lit_dir = vpath / "02-Literature"
     src_dir = lit_dir / "_sources"
     law_dir = src_dir / "法源原文"
     plan = []
@@ -274,8 +274,8 @@ def intake_inbox(vault, dry_run=False, include_all=False):
         final_dst = _unique_dest(dst)
         if kind == "card":
             txt = src.read_text(encoding="utf-8-sig", errors="replace")
-            txt = txt.replace("00-Inbox/官方文件/法源/", "03-Literature/_sources/法源原文/")
-            txt = txt.replace("00-Inbox/文献/", "03-Literature/_sources/")
+            txt = txt.replace("00-Inbox/官方文件/法源/", "02-Literature/_sources/法源原文/")
+            txt = txt.replace("00-Inbox/文献/", "02-Literature/_sources/")
             final_dst.write_text(txt, encoding="utf-8")
             src.unlink()
             new_cards.append(final_dst)
@@ -334,7 +334,7 @@ def intake_inbox(vault, dry_run=False, include_all=False):
             ck = cm.group(1).strip() if cm else ""
             rows.append("| [[%s]] | %s | %s | 1 | %s |" % (cp.stem, title, ck, today_str))
         if rows:
-            anchor = "### 理论与机制（04-Theories）"
+            anchor = "### 理论与机制（06-Theories）"
             if anchor in idx_text:
                 idx_text = idx_text.replace(anchor, "\n".join(rows) + "\n\n" + anchor, 1)
             else:
@@ -349,7 +349,7 @@ def intake_inbox(vault, dry_run=False, include_all=False):
         log_text = log_path.read_text(encoding="utf-8-sig", errors="replace")
         entry = (
             "\n## [%s] ingest | 自动归位摄入 %d 个文件（`00-Inbox/`）\n"
-            "- 项目 / 页面：`03-Literature/`、`Meta/source-registry.md`、`Meta/index.md`\n"
+            "- 项目 / 页面：`02-Literature/`、`Meta/source-registry.md`、`Meta/index.md`\n"
             "- Agent / Skill：`trails.py intake`\n"
             "- 输入：`00-Inbox/` 待归位批次\n"
             "- 输出：归位 %d 个文件（来源登记 +%d，索引 +%d）\n"
@@ -453,7 +453,7 @@ def audit_redundant(vault):
                 elif p.is_dir() and re.match(r"(?i)^(submission_|archive_|old_)", p.name):
                     files = [x for x in p.rglob("*") if x.is_file()]
                     add(rel + "/", "old-submission", "archive",
-                        "历史投稿快照目录（%d 个文件），定稿后可归档至 10-Archive/" % len(files),
+                        "历史投稿快照目录（%d 个文件），定稿后可归档至 11-Archive/" % len(files),
                         sum(x.stat().st_size for x in files))
             vdir = paper / "versions"
             if vdir.is_dir():

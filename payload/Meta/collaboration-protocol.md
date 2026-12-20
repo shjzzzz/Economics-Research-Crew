@@ -22,7 +22,7 @@ updated: 2026-12-08
 ## 1. 需要研究者本人的事项
 - 引文来源的人工核验（`cite confirm`）、统计结果的确认或免重跑（`results confirm|waive`）、Zotero 云端写入：记录“研究者亲自核对过”，由研究者作出。
 - 识别策略、因果措辞强度、投稿、接受或拒绝审稿意见：研究者决定。
-- 不编造文献、法条、数据、结果；不改 `06-Data/raw` 与 `03-Literature/_sources`。
+- 不编造文献、法条、数据、结果；不改 `03-Data/raw` 与 `02-Literature/_sources`。
 - 关卡（`gate`）、定稿 `final.md` 等由研究者表态后记录。
 
 ## 2. 论文检查点（可参考）

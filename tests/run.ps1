@@ -117,8 +117,9 @@ $tpl = ([IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md")).Replac
 $got = ([IO.File]::ReadAllText((Join-Path $v "CLAUDE.local.md")).Replace("`r`n","`n") -replace $mapRe,"MAP").TrimEnd()
 Ok ($got -eq $tpl) "root CLAUDE.local.md equals template (UTF-8, no mojibake)"
 Ok (-not (Test-Path (Join-Path $v "CLAUDE.md"))) "fresh install does not create a root CLAUDE.md (researcher-owned)"
-Ok (Test-Path (Join-Path $v "03-Literature\_sources")) "_sources dir created"
-Ok (Test-Path (Join-Path $v "02-Areas") -PathType Container) "02-Areas dir created"
+Ok (Test-Path (Join-Path $v "02-Literature\_sources")) "_sources dir created"
+Ok ((@("00-Inbox","01-Research-Projects","02-Literature\_sources","03-Data\raw","03-Data\processed","04-MOC") | Where-Object { -not (Test-Path (Join-Path $v $_) -PathType Container) }).Count -eq 0) "core research dirs created"
+Ok (-not (Test-Path (Join-Path $v "05-Areas"))) "non-core dirs are created on demand (05-Areas absent)"
 
 # --- 2. idempotent ----------------------------------------------------------
 }
@@ -276,40 +277,41 @@ Ok ($rc -ne 0 -and ([IO.File]::ReadAllText($sjc, $enc)) -eq '{not json') "invali
 # --- 7. protect_raw hook ------------------------------------------------------
 }
 if (Begin-Sec "7" "protect_raw hook") {
-$rawDir = Join-Path $v "06-Data\raw"
+$rawDir = Join-Path $v "03-Data\raw"
 $existing = Join-Path $rawDir "a.csv"
 [IO.File]::WriteAllText($existing, "x,y`n1,2`n", $enc)
-$proc = Join-Path $v "06-Data\processed\out.csv"
+$proc = Join-Path $v "03-Data\processed\out.csv"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=(Join-Path $rawDir "new.csv")}}) -eq 0) "Write NEW raw file allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$existing}}) -eq "ask") "Write EXISTING raw file asks"
 Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=$existing}}) -eq "ask") "Edit raw file asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="06-Data/raw/a.csv"}}) -eq "ask") "Edit via relative path asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path="03-Literature/_sources/p.pdf"}}) -eq 0) "Write NEW source allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="03-Data/raw/a.csv"}}) -eq "ask") "Edit via relative path asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path="02-Literature/_sources/p.pdf"}}) -eq 0) "Write NEW source allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$proc}}) -eq 0) "Write processed allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 06-Data/raw/a.csv"}}) -eq "ask") "Bash rm raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 03-Data/raw/a.csv"}}) -eq "ask") "Bash rm raw asks"
 $fpDeny = @("git -C . push --force origin main", "git -c push.default=current push origin main -f", "git push --force", "git -C . push origin main" | ForEach-Object { [bool]((((@{tool_name="PowerShell"; cwd=$v; tool_input=@{command=$_}} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null) -join "") -match '"permissionDecision": "deny"') })
 Ok (($fpDeny -join ",") -eq "True,True,True,False") "protect_raw denies a force push behind git -C / -c options in PowerShell, not a plain push"
 $jn = Join-Path $v "linkraw"; $null = New-Item -ItemType Junction -Path $jn -Target $rawDir
 try { Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=(Join-Path $jn "a.csv")}}) -eq "ask") "protect_raw asks for an Edit through a junction that points into 06-Data/raw" }
 finally { (Get-Item -LiteralPath $jn -Force).Delete() }
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq "ask") "PowerShell Remove-Item raw asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="echo x > 06-Data/raw/a.csv"}}) -eq "ask") "Bash redirect into raw asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/"}}) -eq "ask") "Bash cp into raw asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="head -3 06-Data/raw/a.csv"}}) -eq 0) "Bash read of raw allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp 06-Data/raw/a.csv 06-Data/processed/a.csv"}}) -eq 0) "Bash copy FROM raw allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="Remove-Item .\03-Data\raw\a.csv"}}) -eq "ask") "PowerShell Remove-Item raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="echo x > 03-Data/raw/a.csv"}}) -eq "ask") "Bash redirect into raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp /tmp/x.csv 03-Data/raw/"}}) -eq "ask") "Bash cp into raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="head -3 03-Data/raw/a.csv"}}) -eq 0) "Bash read of raw allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="cp 03-Data/raw/a.csv 03-Data/processed/a.csv"}}) -eq 0) "Bash copy FROM raw allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm tmp.txt"}}) -eq 0) "unrelated rm allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 09-Writing/brief.md"}}) -eq "ask") "Bash rm under 09-Writing asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 07-Code/tmp.py"}}) -eq 0) "Bash rm under 07-Code (scratch) allowed"
-Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Remove-Item .\06-Data\raw\a.csv"}}) -eq "ask") "PowerShell TOOL Remove-Item raw asks"
-Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Get-Content .\06-Data\raw\a.csv"}}) -eq 0) "PowerShell TOOL read raw allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 10-Writing/brief.md"}}) -eq "ask") "Bash rm under 10-Writing asks"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 09-Code/tmp.py"}}) -eq 0) "Bash rm under 09-Code (scratch) allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Remove-Item .\03-Data\raw\a.csv"}}) -eq "ask") "PowerShell TOOL Remove-Item raw asks"
+Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v; tool_input=@{command="Get-Content .\03-Data\raw\a.csv"}}) -eq 0) "PowerShell TOOL read raw allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=".claude/hooks/protect_raw.py"}}) -eq "ask" -and (Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=".claude/settings.local.json"}}) -eq "ask") "Edit of the harness's own hooks or settings asks"
-Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="09-Writing/draft.md"}}) -eq 0 -and (Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=".claude/skills/x/notes.md"}}) -eq 0) "ordinary writing files and other .claude files stay allowed"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="10-Writing/draft.md"}}) -eq 0 -and (Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=".claude/skills/x/notes.md"}}) -eq 0) "ordinary writing files and other .claude files stay allowed"
 "not json" | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null
 Ok ($LASTEXITCODE -eq 0) "malformed input fails open"
 
 # --- 8. validate_frontmatter hook ---------------------------------------------
 }
 if (Begin-Sec "8" "validate_frontmatter hook") {
+New-Item -ItemType Directory -Force (Join-Path $v "08-Research-Notes") | Out-Null
 $good = Join-Path $v "08-Research-Notes\good.md"
 $bad = Join-Path $v "08-Research-Notes\bad.md"
 $tab = Join-Path $v "08-Research-Notes\tab.md"
@@ -364,14 +366,14 @@ Ok ((HintPlain (@{hookEventName="PreInvocation"; invocationNum=0; lastUserInput=
 }
 if (Begin-Sec "9" "wiki_lint") {
 $lint = Join-Path $v ".claude\scripts\wiki_lint.py"
-$lit = Join-Path $v "03-Literature"
+$lit = Join-Path $v "02-Literature"
 [IO.File]::WriteAllText((Join-Path $lit "_sources\a.pdf"), "pdf", $enc)
-[IO.File]::WriteAllText((Join-Path $lit "good.md"), "---`ntype: literature`nsources: [03-Literature/_sources/a.pdf]`nverification: verified`n---`nsee [[other]]`n", $enc)
+[IO.File]::WriteAllText((Join-Path $lit "good.md"), "---`ntype: literature`nsources: [02-Literature/_sources/a.pdf]`nverification: verified`n---`nsee [[other]]`n", $enc)
 [IO.File]::WriteAllText((Join-Path $lit "other.md"), "---`ntype: literature`nsources: [https://doi.org/10.1/x]`nverification: unverified`n---`nback to [[good]]`n", $enc)
 [IO.File]::WriteAllText((Join-Path $v "Meta\index.md"), "---`ntype: index`n---`n[[good]] [[other]]`n", $enc)
 & $py -X utf8 $lint lint --vault $v *> $null
 Ok ($LASTEXITCODE -eq 0) "clean wiki exit 0"
-[IO.File]::WriteAllText((Join-Path $lit "broken.md"), "---`ntype: literature`nsources: [03-Literature/_sources/missing.pdf]`nverification: verified`n---`n[[nonexistent]]`n", $enc)
+[IO.File]::WriteAllText((Join-Path $lit "broken.md"), "---`ntype: literature`nsources: [02-Literature/_sources/missing.pdf]`nverification: verified`n---`n[[nonexistent]]`n", $enc)
 [IO.File]::WriteAllText((Join-Path $lit "stale.md"), "---`ntype: literature`nsources: [https://doi.org/10.1/y]`nverification: unverified`nupdated: 2020-01-01`n---`n[[good]] [[other]]`n", $enc)
 [IO.File]::WriteAllText((Join-Path $lit "nofm.md"), "---`ntype: literature`n# no closing`n", $enc)
 $out = (& $py -X utf8 $lint lint --vault $v --json) -join "`n"
@@ -381,7 +383,7 @@ Ok (@($j.findings | Where-Object { $_.check -eq "link" }).Count -ge 1) "broken w
 Ok (@($j.findings | Where-Object { $_.check -eq "sources" -and $_.level -eq "error" }).Count -ge 1) "unresolvable source found"
 Ok (@($j.findings | Where-Object { $_.check -eq "frontmatter" -and $_.level -eq "error" }).Count -ge 1) "unclosed frontmatter found"
 Ok (@($j.findings | Where-Object { $_.check -eq "orphan" }).Count -ge 1 -and @($j.findings | Where-Object { $_.check -eq "freshness" -and $_.file -match "stale" }).Count -eq 1 -and @($j.findings | Where-Object { $_.check -eq "freshness" -and $_.file -match "good" }).Count -eq 0) "orphan page found; stale evidence page gets one freshness warning"
-[IO.File]::WriteAllText((Join-Path $lit "drift.md"), "---`ntype: literature`nsources: [03-Literature/newsrc.md]`nverification: unverified`nupdated: 2020-01-01`n---`nx`n", $enc)
+[IO.File]::WriteAllText((Join-Path $lit "drift.md"), "---`ntype: literature`nsources: [02-Literature/newsrc.md]`nverification: unverified`nupdated: 2020-01-01`n---`nx`n", $enc)
 [IO.File]::WriteAllText((Join-Path $lit "newsrc.md"), "---`ntype: literature`nsources: [https://doi.org/10.1/z]`nverification: unverified`nupdated: 2021-01-01`n---`ny`n", $enc)
 $jd = ((& $py -X utf8 $lint lint --vault $v --json) -join "`n") | ConvertFrom-Json
 $sd = @($jd.findings | Where-Object { $_.check -eq "source-drift" })
@@ -488,12 +490,12 @@ function AgyHook([string]$Script, [string]$Json) {
     $out = $Json | & $py -X utf8 (Join-Path $payload ".claude\hooks\$Script") 2>$null
     return (($out -join " ") + "|rc=$LASTEXITCODE")
 }
-$rawf = Join-Path $v10 "06-Data\raw\p.csv"; [IO.File]::WriteAllText($rawf, "a", $enc)
+$rawf = Join-Path $v10 "03-Data\raw\p.csv"; [IO.File]::WriteAllText($rawf, "a", $enc)
 $jp = { param($tool,$args2) (@{toolCall=@{name=$tool; args=$args2}; cwd=$v10} | ConvertTo-Json -Depth 5 -Compress) }
 Ok ((AgyHook "protect_raw.py" (& $jp "edit_file" @{Path=$rawf; Target="a"; Replacement="b"})) -match '"decision": "deny".*\|rc=0') "agy edit_file on raw -> deny JSON"
 Ok ((AgyHook "protect_raw.py" (& $jp "write_file" @{Path=$rawf; Content="x"})) -match '"decision": "deny"') "agy write_file overwriting raw -> deny"
-Ok ((AgyHook "protect_raw.py" (& $jp "write_file" @{Path=(Join-Path $v10 "06-Data\raw\new.csv"); Content="x"})) -match '^\{"decision":"ask"\}\|rc=0') "agy write_file creating new raw file -> ask (normal flow)"
-Ok ((AgyHook "protect_raw.py" (& $jp "run_command" @{CommandLine="del 06-Data\raw\p.csv"})) -match '"decision": "deny"') "agy run_command deleting raw -> deny"
+Ok ((AgyHook "protect_raw.py" (& $jp "write_file" @{Path=(Join-Path $v10 "03-Data\raw\new.csv"); Content="x"})) -match '^\{"decision":"ask"\}\|rc=0') "agy write_file creating new raw file -> ask (normal flow)"
+Ok ((AgyHook "protect_raw.py" (& $jp "run_command" @{CommandLine="del 03-Data\raw\p.csv"})) -match '"decision": "deny"') "agy run_command deleting raw -> deny"
 Ok ((AgyHook "protect_raw.py" (& $jp "read_file" @{Path=$rawf})) -match '^\{"decision":"ask"\}') "agy read_file -> ask (never allow)"
 Ok ((AgyHook "protect_raw.py" '{"toolCall":broken') -match '^\{"decision":"ask"\}\|rc=0') "agy malformed input -> neutral JSON"
 Ok ((AgyHook "protect_raw.py" (& $jp "edit_file" @{Path=(Join-Path $v10 ".agents\hooks.json"); Target="a"; Replacement="b"})) -match '^\{"decision":"ask"\}\|rc=0') "agy edit_file on its own hooks -> ask (normal approval), not deny"
@@ -720,11 +722,11 @@ $o = PTA @("cite","check",$rtDraft,"--strict"); Ok ($o -match "rc=1" -and $o -ma
 $null = PTA @("cite","add","--key","nf1","--title","Lost Tax Study","--year","2016","--doi","10.9/nofound")
 $null = PTA @("cite","add","--key","down2","--title","Down Tax Study","--year","2017","--doi","10.9/down")
 $o1 = PTA @("cite","retraction","--key","nf1"); $o2 = PTA @("cite","retraction","--key","down2"); Ok ($o1 -match "nf1\s+Crossref 无此 DOI 记录" -and $o1 -match "无此 DOI 记录 1 条、不可用 0 条" -and $o2 -match "down2\s+Crossref 不可用" -and $o2 -match "无此 DOI 记录 0 条、不可用 1 条" -and $o1 -match "未见撤稿 0 条") "cite retraction counts a 404 DOI and an unavailable Crossref apart from a checked-clean key"
-$res = Join-Path $v12 "06-Data\processed\t.csv"
+$res = Join-Path $v12 "03-Data\processed\t.csv"
 New-Item -ItemType Directory -Force (Split-Path $res) | Out-Null
 [IO.File]::WriteAllText($res, "row,coef`nDID,-0.12345`n", $enc)
-Ok ((PT @("results","import","06-Data\processed\t.csv","--prefix","t2")) -match "已登记 1") "results import registers cells"
-Ok ((PT @("results","register","--id","n","--value","1000","--source","06-Data\processed\t.csv")) -match "n = 1000") "results register with source"
+Ok ((PT @("results","import","03-Data\processed\t.csv","--prefix","t2")) -match "已登记 1") "results import registers cells"
+Ok ((PT @("results","register","--id","n","--value","1000","--source","03-Data\processed\t.csv")) -match "n = 1000") "results register with source"
 $dr = Join-Path $v12 "01-Research-Projects\demo\paper"
 New-Item -ItemType Directory -Force $dr | Out-Null
 $d1 = Join-Path $dr "draft.md"
@@ -732,11 +734,11 @@ $d1 = Join-Path $dr "draft.md"
 Ok ((PT @("cite","check",$d1)) -match "rc=0") "cite check passes when all keys are in the table"
 Ok ((PT @("results","check",$d1)) -match "错误 0") "results check passes for registered ids"
 # 12b. reproducible results: run recipe, results verify (re-read / --rerun), confirm, waive, results_reproduced
-$rpIn = Join-Path $v12 "06-Data\processed\rp_in.csv"; [IO.File]::WriteAllText($rpIn, "x`n1`n", $enc)
-$rpOut = Join-Path $v12 "06-Data\processed\rp.csv"; [IO.File]::WriteAllText($rpOut, "row,coef`nb,0.5`n", $enc)
-$rpPy = Join-Path $v12 "07-Code\python\rp.py"; New-Item -ItemType Directory -Force (Split-Path $rpPy) | Out-Null
-[IO.File]::WriteAllText($rpPy, "open('06-Data/processed/rp.csv', 'w').write('row,coef\nb,0.5\n')`n", $enc)
-Ok ((PT @("results","import","06-Data\processed\rp.csv","--prefix","rp","--script","07-Code\python\rp.py","--data","06-Data\processed\rp_in.csv","--software","Python 3","--seed","42")) -match "已登记 1") "results import records the run recipe (--data/--software/--seed)"
+$rpIn = Join-Path $v12 "03-Data\processed\rp_in.csv"; [IO.File]::WriteAllText($rpIn, "x`n1`n", $enc)
+$rpOut = Join-Path $v12 "03-Data\processed\rp.csv"; [IO.File]::WriteAllText($rpOut, "row,coef`nb,0.5`n", $enc)
+$rpPy = Join-Path $v12 "09-Code\python\rp.py"; New-Item -ItemType Directory -Force (Split-Path $rpPy) | Out-Null
+[IO.File]::WriteAllText($rpPy, "open('03-Data/processed/rp.csv', 'w').write('row,coef\nb,0.5\n')`n", $enc)
+Ok ((PT @("results","import","03-Data\processed\rp.csv","--prefix","rp","--script","09-Code\python\rp.py","--data","03-Data\processed\rp_in.csv","--software","Python 3","--seed","42")) -match "已登记 1") "results import records the run recipe (--data/--software/--seed)"
 $o = PT @("results","verify","--prefix","rp"); Ok ($o -match "matches_output 1" -and $o -match "rc=0") "results verify without --rerun reports matches_output"
 [IO.File]::WriteAllText($rpIn, "x`n2`n", $enc); $o = PT @("results","verify","--prefix","rp")
 [IO.File]::WriteAllText($rpIn, "x`n1`n", $enc)
@@ -752,7 +754,7 @@ Ok ((PT @("results","verify","--prefix","rp")) -match "within_tolerance") "resul
 [IO.File]::WriteAllText($rpPy, "pass`n", $enc); [IO.File]::WriteAllText($rpOut, "row,coef`nb,0.5`n", $enc); (Get-Item $rpOut).LastWriteTime = (Get-Date).AddHours(-1)
 $o = PT @("results","verify","--prefix","rp","--rerun","--yes")
 Ok ($o -match "unverifiable" -and $o -match "rc=0") "results verify --rerun does not trust an output file the script did not rewrite"
-[IO.File]::WriteAllText($rpPy, "open('06-Data/processed/rp.csv', 'w').write('row,coef\nb,0.5\n')`n", $enc); $null = PT @("results","verify","--prefix","rp","--rerun","--yes")
+[IO.File]::WriteAllText($rpPy, "open('03-Data/processed/rp.csv', 'w').write('row,coef\nb,0.5\n')`n", $enc); $null = PT @("results","verify","--prefix","rp","--rerun","--yes")
 $null = PT @("results","register","--id","m1","--value","3","--no-source-reason","hand")
 $null = PT @("results","register","--id","w1","--value","4","--no-source-reason","confidential")
 $rpDraft = Join-Path $dr "repro.md"; [IO.File]::WriteAllText($rpDraft, "{{res:m1}} {{res:w1}} {{res:rp.b.coef}}`n", $enc)
@@ -763,12 +765,12 @@ $null = PT @("results","confirm","--id","m1","--note","researcher checked the lo
 $null = PT @("results","waive","--id","w1","--reason","confidential tax microdata")
 Ok ($before -eq "2" -and (RR) -eq "0") "results_reproduced blocks unconfirmed manual numbers until confirm / waive"
 # 12c. results refresh: update changed numbers, register new cells, drop or flag vanished ones, move outdated files
-$rfDir = Join-Path $v12 "06-Data\processed\rf"; New-Item -ItemType Directory -Force $rfDir | Out-Null
+$rfDir = Join-Path $v12 "03-Data\processed\rf"; New-Item -ItemType Directory -Force $rfDir | Out-Null
 $rfCsv = Join-Path $rfDir "r.csv"; $rfCsv2 = Join-Path $rfDir "r2.csv"
 [IO.File]::WriteAllText($rfCsv, "row,coef,se`nb,0.5,0.1`nc,0.7,0.2`nd,0.9,0.3`n", $enc)
 [IO.File]::WriteAllText($rfCsv2, "row,coef`nz,1.5`n", $enc)
-$null = PT @("results","import","06-Data\processed\rf\r.csv","--prefix","rf","--script","07-Code\python\rp.py","--data","06-Data\processed\rp_in.csv","--software","Python 3","--seed","1")
-$null = PT @("results","import","06-Data\processed\rf\r2.csv","--prefix","rg")
+$null = PT @("results","import","03-Data\processed\rf\r.csv","--prefix","rf","--script","09-Code\python\rp.py","--data","03-Data\processed\rp_in.csv","--software","Python 3","--seed","1")
+$null = PT @("results","import","03-Data\processed\rf\r2.csv","--prefix","rg")
 $rfDraft = Join-Path $v12 "rf-draft.md"; [IO.File]::WriteAllText($rfDraft, "系数 {{res:rf.d.coef}}，图见 keep.png。`n", $enc)
 $null = PT @("results","confirm","--id","rf.b.coef","--note","checked"); $null = PT @("results","verify","--prefix","rf")
 [IO.File]::WriteAllText($rfCsv, "row,coef,se`nb,0.55,0.1`ne,1.1,0.4`n", $enc)
@@ -780,7 +782,7 @@ $o = PT @("results","refresh","--prefix","rf","--dry-run"); $led = Led
 Ok ($o -match "rc=1" -and $led.entries.'rf.b.coef'.value -eq "0.5" -and $null -ne $led.entries.'rf.c.coef' -and $null -eq $led.entries.'rf.e.coef' -and -not (Test-Path (Join-Path $v12 "_erc-trash"))) "results refresh --dry-run reports but changes nothing"
 $o = PT @("results","refresh","--prefix","rf"); $led = Led; $b = $led.entries.'rf.b.coef'
 Ok ($b.value -eq "0.55" -and $b.history[0].value -eq "0.5" -and ($b.PSObject.Properties.Name -notcontains "repro") -and ($b.PSObject.Properties.Name -notcontains "confirmed") -and $o -match "rf.b.coef") "results refresh: changed value updated with history; repro and confirmed cleared"
-Ok ($null -ne $led.entries.'rf.e.coef' -and $led.entries.'rf.e.coef'.value -eq "1.1" -and $led.entries.'rf.e.coef'.script -eq "07-Code/python/rp.py") "results refresh: new CSV row registered with the group recipe"
+Ok ($null -ne $led.entries.'rf.e.coef' -and $led.entries.'rf.e.coef'.value -eq "1.1" -and $led.entries.'rf.e.coef'.script -eq "09-Code/python/rp.py") "results refresh: new CSV row registered with the group recipe"
 Ok ($null -eq $led.entries.'rf.c.coef' -and $null -eq $led.entries.'rf.c.se') "results refresh: removed row that no draft cites is deleted"
 Ok ($o -match "rc=1" -and $null -ne $led.entries.'rf.d.coef'.stale -and $o -match "rf-draft.md:1") "results refresh: removed row still cited is kept as stale, listed with file:line, exit 1"
 Ok ((PT @("results","check",$rfDraft)) -match "rf.d.coef 的登记值已过期") "results check warns when a draft cites a stale entry"
@@ -794,7 +796,7 @@ Ok ((Test-Path (Join-Path $rfDir "new.png")) -and (Test-Path $rfCsv) -and (Test-
 Ok ($o -match "r2.csv" -and $o -match "keep.png") "results refresh warns about the registered output and the draft-referenced file it left alone"
 # 12d. layout check: scripts, data, tables and figures in their fixed folders; academic plot styles
 $lv = Join-Path (Split-Path $v12) ("erc-layout-" + [guid]::NewGuid().ToString("N").Substring(0,8))
-foreach ($d in "Meta","01-Research-Projects\p1\output\figures","01-Research-Projects\p1\output\tables","01-Research-Projects\p1\data","01-Research-Projects\p1\paper","01-Research-Projects\p1\code\stata","06-Data\processed\_shared","07-Code\stata\p1") { New-Item -ItemType Directory -Force (Join-Path $lv $d) | Out-Null }
+foreach ($d in "Meta","01-Research-Projects\p1\output\figures","01-Research-Projects\p1\output\tables","01-Research-Projects\p1\data","01-Research-Projects\p1\paper","01-Research-Projects\p1\code\stata","03-Data\processed\_shared","09-Code\stata\p1") { New-Item -ItemType Directory -Force (Join-Path $lv $d) | Out-Null }
 function PngBytes([int]$Dpi) { $ppm = [int][math]::Round($Dpi / 0.0254); $b = New-Object Collections.Generic.List[byte]
     $b.AddRange([byte[]](0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A, 0,0,0,13, 0x49,0x48,0x44,0x52, 0,0,7,8, 0,0,4,176, 8,2,0,0,0, 0,0,0,0))
     $p = [BitConverter]::GetBytes([uint32]$ppm); [Array]::Reverse($p)
@@ -805,26 +807,26 @@ LW "01-Research-Projects\p1\code\stata\01_clean.do"; LW "01-Research-Projects\p1
 function PL([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
     try { $o = ((& $py -X utf8 $pt --vault $lv @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev } }
 Ok ((PL @("layout","check")) -match "错误 0 条，提醒 0 条" -and (PL @("layout","check")) -match "rc=0$") "layout check: scripts, data, tables and figures in their fixed folders pass"
-LW "01-Research-Projects\p1\data\clean.do"; LW "01-Research-Projects\p1\paper\all.dta"; LW "07-Code\stata\p1\old.do"; LW "01-Research-Projects\p1\data\annual_report.pdf"
+LW "01-Research-Projects\p1\data\clean.do"; LW "01-Research-Projects\p1\paper\all.dta"; LW "09-Code\stata\p1\old.do"; LW "01-Research-Projects\p1\data\annual_report.pdf"
 New-Item -ItemType Directory -Force (Join-Path $lv "01-Research-Projects\p1\paper\versions") | Out-Null; LW "01-Research-Projects\p1\paper\versions\old_draft_v2.do"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\paper\fig2.png"), (PngBytes 300)); LW "01-Research-Projects\p1\paper\fig2.pdf"
 [IO.File]::WriteAllBytes((Join-Path $lv "01-Research-Projects\p1\output\figures\fig3_v3.png"), (PngBytes 72))
 $lo = PL @("layout","check")
 Ok ($lo -match "p1/data/clean.do：脚本应放在 01-Research-Projects/<项目>/code/stata/" -and $lo -match "rc=1") "layout check: script outside <project>/code/<lang>/ is an error (exit 1)"
 Ok ($lo -match "p1/paper/all.dta：项目数据应放在 01-Research-Projects/<项目>/data/") "layout check: project data outside <project>/data/ is an error"
-Ok ($lo -match "07-Code/stata/p1/old.do：旧布局") "layout check: a script in the old 07-Code/<lang>/<project>/ layout is a migration warning, not moved"
+Ok ($lo -match "09-Code/stata/p1/old.do：旧布局") "layout check: a script in the old 09-Code/<lang>/<project>/ layout is a migration warning, not moved"
 Ok ($lo -match "p1/paper/fig2.png：图应放在" -and $lo -match "p1/paper/fig2.pdf：图应放在") "layout check: figures outside <project>/output/figures/ are errors"
 Ok ($lo -match "fig3_v3.png：文件名带版本后缀") "layout check: version-suffixed file name is an error"
 Ok ($lo -notmatch "annual_report.pdf") "layout check: a PDF document (not a figure) is not treated as a figure"
 Ok ($lo -notmatch "old_draft_v2") "layout check: backups under paper/versions/ are not checked"
 Ok ($lo -match "fig3_v3：缺矢量版") "layout check: figure without its PDF twin is a warning"
 Ok ($lo -match "fig3_v3.png：分辨率 72 dpi，低于 300 dpi") "layout check: PNG under 300 dpi (pHYs) is a warning"
-New-Item -ItemType Directory -Force (Join-Path $lv "07-Code\python\p2") | Out-Null; LW "07-Code\python\p2\run_v2.py"
+New-Item -ItemType Directory -Force (Join-Path $lv "09-Code\python\p2") | Out-Null; LW "09-Code\python\p2\run_v2.py"
 $lp = PL @("--project","p2","layout","check")
 Ok ($lp -match "run_v2.py" -and $lp -notmatch "clean.do") "layout check --project limits the report to one project"
-LW "01-Research-Projects\p1\data\v9_panel.dta"; LW "06-Data\processed\_shared\vendor_download.xlsx"; LW "01-Research-Projects\p1\code\stata\11a_build_v9_panel.do"
+LW "01-Research-Projects\p1\data\v9_panel.dta"; LW "03-Data\processed\_shared\vendor_download.xlsx"; LW "01-Research-Projects\p1\code\stata\11a_build_v9_panel.do"
 $ld = PL @("layout","check")
-Ok ($ld -notmatch "v9_panel" -and $ld -notmatch "vendor_download") "layout check: a design name inside a file name (v9_panel) and spreadsheets under 06-Data are not flagged"
+Ok ($ld -notmatch "v9_panel" -and $ld -notmatch "vendor_download") "layout check: a design name inside a file name (v9_panel) and spreadsheets under 03-Data are not flagged"
 New-Item -ItemType Directory -Force (Join-Path $lv "01-Research-Projects\p1\replication\code") | Out-Null
 LW "01-Research-Projects\p1\code\stata\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\02_same.do" "same"; LW "01-Research-Projects\p1\replication\code\01_clean.do" "edited copy"
 $pk = PL @("package","check",(Join-Path $lv "01-Research-Projects\p1\replication"))
@@ -961,7 +963,7 @@ Ok ((Test-Path (Join-Path $v12 "Meta\folder-map.md")) -and (Test-Path (Join-Path
 $cb = MapBlock (Join-Path $v12 "CLAUDE.local.md"); $ab = MapBlock (Join-Path $v12 "AGENTS.md")
 Ok ($cb -match "文件夹地图" -and $cb -match "双链地图" -and $cb -notmatch "尚未生成") "CLAUDE.local.md carries both maps (generated, not placeholder)"
 Ok ($cb.Length -gt 0 -and $cb -eq $ab) "AGENTS.md carries the identical map block"
-$lit = Join-Path $v12 "03-Literature"; $legacy = Join-Path $v12 "00-Inbox\old-tax"
+$lit = Join-Path $v12 "02-Literature"; $legacy = Join-Path $v12 "00-Inbox\old-tax"
 New-Item -ItemType Directory -Force $legacy | Out-Null
 [IO.File]::WriteAllText((Join-Path $lit "alpha.md"), "---`ntype: literature`n---`n链接 [[beta]] 与 [[ghost]] 与 [[图.base]]`n", $enc)
 [IO.File]::WriteAllText((Join-Path $lit "beta.md"), "---`ntype: literature`n---`n回链 [[alpha]]`n", $enc)
@@ -988,29 +990,30 @@ $vg = New-Vault; Run-Install $vg | Out-Null
 $researcherMd = "# 我自己的 CLAUDE`n不要动我`n"
 [IO.File]::WriteAllText((Join-Path $vg "CLAUDE.md"), $researcherMd, $enc)
 $mb0 = MapBlock (Join-Path $vg "CLAUDE.local.md")
-[IO.File]::WriteAllText((Join-Path $vg "03-Literature\delta.md"), "---`ntype: literature`n---`n新页 delta`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vg "02-Literature\delta.md"), "---`ntype: literature`n---`n新页 delta`n", $enc)
 $rg = (& $py -X utf8 (Join-Path $vg ".claude\scripts\wiki_lint.py") map --vault $vg 2>&1) -join "`n"
 Ok ($rg -match "CLAUDE\.local\.md: updated" -and (MapBlock (Join-Path $vg "CLAUDE.local.md")) -ne $mb0 -and [IO.File]::ReadAllText((Join-Path $vg "CLAUDE.md"), $enc) -ceq $researcherMd) "map writes the compact map into CLAUDE.local.md and leaves the researcher's CLAUDE.md alone"
 $vh = New-Vault; Run-Install $vh | Out-Null
 Move-Item -LiteralPath (Join-Path $vh "CLAUDE.local.md") -Destination (Join-Path $vh "CLAUDE.md")
 $mh0 = MapBlock (Join-Path $vh "CLAUDE.md")
-[IO.File]::WriteAllText((Join-Path $vh "03-Literature\delta.md"), "---`ntype: literature`n---`n新页 delta`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vh "02-Literature\delta.md"), "---`ntype: literature`n---`n新页 delta`n", $enc)
 $rh = (& $py -X utf8 (Join-Path $vh ".claude\scripts\wiki_lint.py") map --vault $vh 2>&1) -join "`n"
 Ok ($rh -match "CLAUDE\.md: updated" -and -not (Test-Path (Join-Path $vh "CLAUDE.local.md")) -and (MapBlock (Join-Path $vh "CLAUDE.md")) -ne $mh0) "map fallback: legacy vault with markers only in CLAUDE.md still refreshed"
-[IO.File]::WriteAllText((Join-Path $v12 "04-Theories\alpha.md"), "---`ntype: theory`n---`n同名页`n", $enc)
+New-Item -ItemType Directory -Force (Join-Path $v12 "06-Theories") | Out-Null
+[IO.File]::WriteAllText((Join-Path $v12 "06-Theories\alpha.md"), "---`ntype: theory`n---`n同名页`n", $enc)
 Ok ((LM @("lint","--vault",$v12)) -match "duplicate") "lint warns about duplicate page names"
-Remove-Item (Join-Path $v12 "04-Theories\alpha.md") -Force
+Remove-Item (Join-Path $v12 "06-Theories\alpha.md") -Force
 
 # 12d. table-prose sync ({{res:id:sig}}, significance wording) and manuscript layout (format check)
-$sgCsv = Join-Path $v12 "06-Data\processed\sg.csv"; [IO.File]::WriteAllText($sgCsv, "row,m1,m2`ndid,0.1234***,0.05`nN,28002,28002`n", $enc)
-$null = PT @("results","import","06-Data\processed\sg.csv","--prefix","sg")
+$sgCsv = Join-Path $v12 "03-Data\processed\sg.csv"; [IO.File]::WriteAllText($sgCsv, "row,m1,m2`ndid,0.1234***,0.05`nN,28002,28002`n", $enc)
+$null = PT @("results","import","03-Data\processed\sg.csv","--prefix","sg")
 $sgD = Join-Path $dr "sg.md"; $sgOut = Join-Path $v12 "_erc-tmp\sg.rendered.md"
 [IO.File]::WriteAllText($sgD, "系数为 {{res:sg.did.m1:3}}，{{res:sg.did.m1:sig}}。第(2)列{{res:sg.did.m2:sig}}。`n", $enc)
 $o = PT @("results","render",$sgD); $sgTxt = if (Test-Path $sgOut) { [IO.File]::ReadAllText($sgOut, $enc) } else { "" }
 Ok ($o -match "rc=0" -and $sgTxt -match "系数为 0\.123，在1%水平上显著。第\(2\)列不显著。") "results render: :sig gives the significance level and a formatted starred value drops its stars"
 [IO.File]::WriteAllText($sgD, "系数为 {{res:sg.did.m2:3}}，未在10%水平上显著。大小企业系数为 {{res:sg.did.m1:3}}，组间差异在10%水平上显著。`n", $enc)
 Ok ((PT @("results","check",$sgD)) -match "错误 0") "results check does not block negated wording or a level that belongs to a group difference"
-[IO.File]::WriteAllText((Join-Path $v12 "06-Data\processed\sp.csv"), "row,m1`ndid,0.01`n", $enc); $null = PT @("results","import","06-Data\processed\sp.csv","--prefix","sp","--stars")
+[IO.File]::WriteAllText((Join-Path $v12 "03-Data\processed\sp.csv"), "row,m1`ndid,0.01`n", $enc); $null = PT @("results","import","03-Data\processed\sp.csv","--prefix","sp","--stars")
 [IO.File]::WriteAllText($sgD, "安慰剂系数{{res:sp.did.m1:sig}}。`n", $enc)
 Ok ((PT @("results","check",$sgD)) -match "错误 0") "results import --stars: an all-insignificant table still resolves :sig"
 $null = PT @("results","register","--id","sgx","--value","0.5","--no-source-reason","hand")
@@ -1114,11 +1117,11 @@ $ecT = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\econometric-an
 Ok ((Test-Path (Join-Path $v12 $tjP)) -and (Test-Path (Join-Path $v12 ($tjP -replace '^\.claude','.agents'))) -and $ecT -match "软件分工" -and $ecT -match "优先用 Python（pandas") "top-journal writing spec is installed on both platforms; software split and who runs what are declared"
 
 # 12e. archived raw-data diagnostics: diagnose once, reuse until the file changes
-$dgD = Join-Path $v12 "06-Data\raw\dg.csv"; $dgR = Join-Path $v12 "06-Data\metadata\dg.md"; New-Item -ItemType Directory -Force (Split-Path $dgD), (Split-Path $dgR) | Out-Null
-[IO.File]::WriteAllText($dgD, "id,x`n1,2`n", $enc); $dgA = @("data","record","06-Data/raw/dg.csv","--report","06-Data/metadata/dg.md","--scope","主键、缺失")
-Ok ((PT @("data","status","06-Data/raw/dg.csv")) -match "未诊断[\s\S]*rc=1" -and (PT $dgA) -match "rc=1") "data status: undiagnosed file reported; data record needs a written report"
+$dgD = Join-Path $v12 "03-Data\raw\dg.csv"; $dgR = Join-Path $v12 "03-Data\metadata\dg.md"; New-Item -ItemType Directory -Force (Split-Path $dgD), (Split-Path $dgR) | Out-Null
+[IO.File]::WriteAllText($dgD, "id,x`n1,2`n", $enc); $dgA = @("data","record","03-Data/raw/dg.csv","--report","03-Data/metadata/dg.md","--scope","主键、缺失")
+Ok ((PT @("data","status","03-Data/raw/dg.csv")) -match "未诊断[\s\S]*rc=1" -and (PT $dgA) -match "rc=1") "data status: undiagnosed file reported; data record needs a written report"
 [IO.File]::WriteAllText($dgR, "主键唯一。`n", $enc); $null = PT $dgA; (Get-Item $dgD).LastWriteTime = (Get-Date).AddHours(-1)
-Ok ((PT @("data","status","06-Data/raw/dg.csv")) -match "已诊断.*主键、缺失.*dg\.md[\s\S]*rc=0") "data status: archived diagnosis is reused (a new mtime with the same SHA256 stays fresh)"
+Ok ((PT @("data","status","03-Data/raw/dg.csv")) -match "已诊断.*主键、缺失.*dg\.md[\s\S]*rc=0") "data status: archived diagnosis is reused (a new mtime with the same SHA256 stays fresh)"
 [IO.File]::WriteAllText($dgD, "id,x`n1,3`n", $enc)
 Ok ((PT @("data","status")) -match "已变化[\s\S]*rc=1") "data status: changed content asks for a new diagnosis"
 Remove-Item -LiteralPath $dgD, $dgR -Force
@@ -1193,9 +1196,9 @@ Ok ($lm13 -notmatch "draft\.md" -and $lm13 -notmatch "v0\.md" -and $lm13 -notmat
 [IO.File]::WriteAllText((Join-Path $v13 "01-Research-Projects\projA\paper\draft.md"), "引用不存在页 [[broken_in_draft]]`n", $enc)
 $l13b = (& $py -X utf8 $lint13 lint --vault $v13 --json) -join "`n"
 Ok ($LASTEXITCODE -eq 1 -and $l13b -match "broken_in_draft") "broken wikilink in paper/draft.md still caught"
-# 13e. paper_tools cite from-note bridges 03-Literature cards into citation-map.json
-$noteEn = Join-Path $v13 "03-Literature\chetty2009.md"
-$noteZh = Join-Path $v13 "03-Literature\tax_cn_2024.md"
+# 13e. paper_tools cite from-note bridges 02-Literature cards into citation-map.json
+$noteEn = Join-Path $v13 "02-Literature\chetty2009.md"
+$noteZh = Join-Path $v13 "02-Literature\tax_cn_2024.md"
 [IO.File]::WriteAllText($noteEn, "---`ntype: literature`ncite_key: chetty2009salience`ntitle: Salience and Taxation`nauthors: [Raj Chetty, Adam Looney]`nyear: 2009`njournal: AER`ndoi: 10.1257/aer.99.4.1145`nlocator: p.1146, Table 2`nclaim_scope: US grocery stores`n---`n# 笔记`n", $enc)
 [IO.File]::WriteAllText($noteZh, "---`ntype: literature`ncite_key: zhang2024tax`ntitle: 税收征管数字化与企业税收遵从`nauthors: [张三]`nyear: 2024`njournal: 经济研究`nlocator: 第45页, 表3`nclaim_scope: 中国上市公司`n---`n# 笔记`n", $enc)
 function PT13([string[]]$A) { $ErrorActionPreference = "Continue"; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
@@ -1220,10 +1223,10 @@ if (Begin-Sec "14" "ARS v3.24.4 patterns, upstream tracker & cross-platform CLI"
 # 14a. honest null for results register (--no-source-reason)
 $hn1 = PT13 @("results","register","--id","conf1","--value","0.15","--no-source-reason","税务保密机房脱敏汇总")
 Ok ($hn1 -match "诚实空值" -and $hn1 -match "rc=0") "results register accepts --no-source-reason honest null"
-$sfile14 = Join-Path $v13 "06-Data\processed\s14.csv"
+$sfile14 = Join-Path $v13 "03-Data\processed\s14.csv"
 New-Item -ItemType Directory -Force (Split-Path $sfile14) | Out-Null
 [IO.File]::WriteAllText($sfile14, "a,b`n1,2`n", $enc)
-$hnBad = PT13 @("results","register","--id","conf2","--value","0.2","--source","06-Data\processed\s14.csv","--no-source-reason","conflict")
+$hnBad = PT13 @("results","register","--id","conf2","--value","0.2","--source","03-Data\processed\s14.csv","--no-source-reason","conflict")
 Ok ($hnBad -match "不能同时提供" -and $hnBad -match "rc=1") "results register rejects --source + --no-source-reason together"
 # 14b. paper_tools review verify (NFC quote check + suggested-references Crossref check)
 $rvDraft = Join-Path $p13 "rv_draft.md"
@@ -1336,9 +1339,9 @@ function G16([string]$Tool, [hashtable]$In) { $ErrorActionPreference = "Continue
     $json = @{tool_name=$Tool; tool_input=$In; cwd=$v16} | ConvertTo-Json -Depth 5 -Compress
     $out = $json | & $py (Join-Path $v16 ".claude\hooks\orchestrator_guard.py") 2>$null; return "$(($out -join ' '))|rc=$(HookRc $out $LASTEXITCODE)" }
 # 16a. protect_raw chained & named -Destination bypasses
-Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v16; tool_input=@{command="cp /tmp/x.csv 06-Data/raw/ && echo ok"}}) -eq "ask") "protect_raw blocks chained cp into raw"
-Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Destination 06-Data/raw/a.csv -Path x.csv"}}) -eq "ask") "protect_raw blocks Copy-Item -Destination raw"
-Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Path 06-Data/raw/a.csv -Destination 06-Data/processed/a.csv"}}) -eq 0) "protect_raw allows Copy-Item FROM raw to processed"
+Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v16; tool_input=@{command="cp /tmp/x.csv 03-Data/raw/ && echo ok"}}) -eq "ask") "protect_raw blocks chained cp into raw"
+Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Destination 03-Data/raw/a.csv -Path x.csv"}}) -eq "ask") "protect_raw blocks Copy-Item -Destination raw"
+Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Path 03-Data/raw/a.csv -Destination 03-Data/processed/a.csv"}}) -eq 0) "protect_raw allows Copy-Item FROM raw to processed"
 # 16b. orchestrator_guard spaced --vault paths
 Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "^\|rc=0") "gate with spaced --vault is not prompted"
 Ok ((G16 "Bash" @{command='python .claude/scripts/paper_tools.py --vault "D:\My Vault" cite confirm --key k1 --note ok'}) -match "rc=ask") "guard blocks cite confirm with spaced --vault"
@@ -1364,9 +1367,9 @@ function RouteCode([string]$Rel) {
     Remove-Item Env:CLAUDE_PROJECT_DIR; return "$(($o -join ' '))|rc=$(HookRc $o $LASTEXITCODE)" }
 Ok ((RouteCode "01-Research-Projects\p1\reg.do") -match "p1[\\/]+code[\\/]+stata[\\/]+reg\.do.*rc=0") "route_code files a project .do under <project>/code/stata/"
 Ok ((RouteCode "01-Research-Projects\p1\code\a.R") -match "p1[\\/]+code[\\/]+R[\\/]+a\.R") "route_code files a project .R under <project>/code/R/"
-Ok ((RouteCode "07-Code\python\p1\a.do") -match "01-Research-Projects[\\/]+p1[\\/]+code[\\/]+stata[\\/]+a\.do") "route_code moves an old 07-Code project path into the project and corrects the language folder"
+Ok ((RouteCode "09-Code\python\p1\a.do") -match "01-Research-Projects[\\/]+p1[\\/]+code[\\/]+stata[\\/]+a\.do") "route_code moves an old 09-Code project path into the project and corrects the language folder"
 Ok ((RouteCode "01-Research-Projects\p1\code\python\a.py") -eq "|rc=0") "route_code leaves a correct project code path alone"
-Ok ((RouteCode "07-Code\python\_shared\a.py") -eq "|rc=0") "route_code leaves cross-project code in 07-Code/<lang>/_shared/ alone"
+Ok ((RouteCode "09-Code\python\_shared\a.py") -eq "|rc=0") "route_code leaves cross-project code in 09-Code/<lang>/_shared/ alone"
 Ok ((RouteCode "foo.py") -match "rc=ask") "route_code blocks a stray script when the project is ambiguous"
 Ok ((RouteCode ".claude\scripts\x.py") -eq "|rc=0") "route_code skips .claude/"
 Ok ((RouteCode "01-Research-Projects\p1\replication\m.do") -eq "|rc=0") "route_code skips <project>/replication/"
@@ -1418,9 +1421,9 @@ Ok ((O16 @("--project","p2","verify","--stage","S5")) -match "规格账本为空
 $p2Draft = Join-Path $p2dir "draft.md"; [IO.File]::WriteAllText($p2Draft, "跨项目误引 {{res:only_p1}}`n", $enc)
 Ok ((VP16 $p2Draft) -eq 2) "validate_paper reads project-local results-ledger and blocks cross-project id"
 Ok ((G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\spec-ledger.json")}) -match "rc=0" -and (G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\results-ledger.json")}) -match "rc=ask") "orchestrator_guard no longer asks for spec-ledger.json but still asks for results-ledger.json"
-$shDir = Join-Path $v16 "06-Data\processed\_shared\tax_panel"; New-Item -ItemType Directory -Force $shDir | Out-Null
+$shDir = Join-Path $v16 "03-Data\processed\_shared\tax_panel"; New-Item -ItemType Directory -Force $shDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $shDir "panel.dta"), "x", $enc)
-Ok ((PT16 @("--project","p1","layout","check")) -match "错误 0.*rc=0") "layout check accepts shared cleaned dataset under 06-Data/processed/_shared/"
+Ok ((PT16 @("--project","p1","layout","check")) -match "错误 0.*rc=0") "layout check accepts shared cleaned dataset under 03-Data/processed/_shared/"
 # require_outline auto-backup with timestamp & change-log when modifying existing outline/draft
 $ro16 = Join-Path $v16 ".claude\hooks\require_outline.py"
 $roIn = @{tool_name="Edit"; tool_input=@{file_path=(Join-Path $p16 "outline.md")}; cwd=$v16} | ConvertTo-Json -Depth 5 -Compress
@@ -1434,10 +1437,10 @@ $m16 = Join-Path $v16 "mock16.json"
 $env:ERC_CROSSREF_MOCK = $m16
 Ok ((PT16 @("cite","add","--key","forth26","--title","Forthcoming Tax Study","--year","forthcoming")) -match "verified") "cite add handles non-integer year (forthcoming) without crashing"
 Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue
-$zhShort = Join-Path $v16 "03-Literature\shui.md"
+$zhShort = Join-Path $v16 "02-Literature\shui.md"
 [IO.File]::WriteAllText($zhShort, "---`ntype: literature`ncite_key: shui2024`ntitle: 税法学`nyear: 2024`n---`n", $enc)
 Ok ((PT16 @("cite","from-note",$zhShort,"--offline")) -match "shui2024 -> manual") "cite from-note classifies short 3-char Chinese title as manual"
-$zhCsv = Join-Path $v16 "06-Data\processed\zh.csv"
+$zhCsv = Join-Path $v16 "03-Data\processed\zh.csv"
 New-Item -ItemType Directory -Force (Split-Path $zhCsv) | Out-Null
 [IO.File]::WriteAllText($zhCsv, "模型,系数,标准误`n基准回归,-0.12,0.03`n稳健性,-0.11,0.04`n", $enc)
 Ok ((PT16 @("results","import",$zhCsv,"--prefix","cn")) -match "已登记 4.*rc=0") "results import handles Chinese CSV row/column headers"
@@ -1556,7 +1559,7 @@ Ok ($lintDom -match 'domain-drift' -and $lintDom -match 'changed after checked')
 [IO.File]::WriteAllText($dom, "---`ntype: domain-guide`nchecked: 2999-01-01`ncovers: [domain-data.csv]`n---`n# d`n", $enc)
 $lintDom2 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Ok ($lintDom2 -notmatch 'domain-drift') "wiki_lint is quiet once the domain file is re-checked"
-$near = Join-Path $v17 "06-Data\processed\demo"; New-Item -ItemType Directory -Force $near | Out-Null
+$near = Join-Path $v17 "03-Data\processed\demo"; New-Item -ItemType Directory -Force $near | Out-Null
 [IO.File]::WriteAllText((Join-Path $near "data.csv"), "a", $enc)
 [IO.File]::WriteAllText((Join-Path $near "DOMAIN.md"), "---`ntype: domain-guide`nchecked: 2000-01-01`n---`n# d`n", $enc)
 $lintDom3 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
@@ -1670,7 +1673,7 @@ Ok ($rmCheck -eq "OK") "refmgr indexed duplicate detection and PDF lookup match 
 # protect_raw UTF-8 stderr on Windows
 $prChk = & $py -c @"
 import json, subprocess, sys
-inp = json.dumps({'tool_name': 'Edit', 'tool_input': {'file_path': '06-Data/raw/a.csv'}, 'cwd': sys.argv[2]}).encode('utf-8')
+inp = json.dumps({'tool_name': 'Edit', 'tool_input': {'file_path': '03-Data/raw/a.csv'}, 'cwd': sys.argv[2]}).encode('utf-8')
 p = subprocess.run([sys.executable, sys.argv[1]], input=inp, capture_output=True)
 o = json.loads(p.stdout)['hookSpecificOutput']
 print('OK' if o['permissionDecision'] == 'ask' and '原始资料' in o['permissionDecisionReason'] else 'BAD')
@@ -1704,7 +1707,7 @@ $studyTpl = [IO.File]::ReadAllText((Join-Path $payload "Templates\paper-study.md
 Ok ($ingTxt -match "学习模式" -and $ingTxt -match "paper-study\.md" -and $studyTpl -match "(?m)^card: study" -and $studyTpl -match "## 一、数据" -and $studyTpl -match "## 二、识别与方法" -and $studyTpl -match "## 三、结论") "ingest-source study mode writes the data / identification-method / conclusion study card"
 $areaTpl = [IO.File]::ReadAllText((Join-Path $payload "Templates\area-page.md"), $enc)
 $qwTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\query-wiki\SKILL.md"), $enc)
-Ok ($areaTpl -match "(?m)^type: area" -and $areaTpl -match "## 一、常用数据" -and $areaTpl -match "## 二、识别与方法" -and $areaTpl -match "## 三、主要结论" -and $ingTxt -match "02-Areas/<领域>\.md" -and $qwTxt -match "02-Areas/<领域>\.md") "study mode feeds 02-Areas area pages; query-wiki reads them first"
+Ok ($areaTpl -match "(?m)^type: area" -and $areaTpl -match "## 一、常用数据" -and $areaTpl -match "## 二、识别与方法" -and $areaTpl -match "## 三、主要结论" -and $ingTxt -match "05-Areas/<领域>\.md" -and $qwTxt -match "05-Areas/<领域>\.md") "study mode feeds 05-Areas area pages; query-wiki reads them first"
 $draftTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\SKILL.md"), $enc)
 $polTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-polish\SKILL.md"), $enc)
 $refTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-refine\SKILL.md"), $enc)
@@ -1740,7 +1743,7 @@ $g10Rc = $LASTEXITCODE
 Ok ($g9Rc -eq 0 -and $g9Out -notmatch '"ask"' -and $g10Rc -eq 0 -and $g10Out -notmatch '"ask"') "orchestrator_guard no longer stops a 9th dispatch in one stage (dispatch is only recorded)"
 # protect_raw blocks shell delete on core dirs (Meta / 01-Research-Projects) while allowing normal Write and unrelated metadata delete
 $delMeta = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm -rf Meta/index.md'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(json.loads(p.stdout)['hookSpecificOutput']['permissionDecision'])" $pr18b $v18b
-$delMetaData = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm 06-Data/metadata/tmp.txt'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode if not p.stdout else 'ask')" $pr18b $v18b
+$delMetaData = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm 03-Data/metadata/tmp.txt'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode if not p.stdout else 'ask')" $pr18b $v18b
 $wrProj = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Write','tool_input':{'file_path':'01-Research-Projects/demo-cb/note.md'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode)" $pr18b $v18b
 Ok ($delMeta -eq "ask" -and $delMetaData -eq "0" -and $wrProj -eq "0") "protect_raw blocks shell delete on core dirs without false-positive on metadata or Write"
 # orchestrator_record computes duration_ms on SubagentStop and orchestrator.py trace summarizes per-stage stats
@@ -1790,21 +1793,21 @@ $agIng = [IO.File]::ReadAllText((Join-Path $v19 ".agents\skills\ingest-source\SK
 $agWl  = [IO.File]::ReadAllText((Join-Path $v19 ".agents\skills\wiki-lint\SKILL.md"), $enc)
 Ok ($agIng -match "\.agents/scripts/wiki_lint\.py inspect" -and $agSk -match "\.agents/scripts/kb_search\.py orient" -and $agSk -match "check-cites" -and $agWl -match "--against" -and $agIng -notmatch "\.claude/scripts" -and $agWl -notmatch "\.claude/scripts") "agy/Codex skills auto-adapted with inspect, orient, check-cites and --against"
 $vGit = New-Vault
-New-Item -ItemType Directory -Force (Join-Path $vGit "03-Literature"),(Join-Path $vGit "04-Theories"),(Join-Path $vGit "Meta") | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $vGit "02-Literature"),(Join-Path $vGit "06-Theories"),(Join-Path $vGit "Meta") | Out-Null
 [IO.File]::WriteAllText((Join-Path $vGit "Meta\index.md"), "# Index`n- [[tax2024]]`n- [[vat-mech]]`n", $enc)
-[IO.File]::WriteAllText((Join-Path $vGit "03-Literature\tax2024.md"), "---`ntype: literature`ncite_key: tax2024`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n- 标准税率为 13% [source: tax2024 | as-of: 2026-01-01]`n", $enc)
-[IO.File]::WriteAllText((Join-Path $vGit "04-Theories\vat-mech.md"), "---`ntype: theory`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n<!-- current-picture:start -->`n- 现行税率 13% [source: tax2024 | as-of: 2026-01-01]`n<!-- current-picture:end -->`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vGit "02-Literature\tax2024.md"), "---`ntype: literature`ncite_key: tax2024`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n- 标准税率为 13% [source: tax2024 | as-of: 2026-01-01]`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vGit "06-Theories\vat-mech.md"), "---`ntype: theory`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n<!-- current-picture:start -->`n- 现行税率 13% [source: tax2024 | as-of: 2026-01-01]`n<!-- current-picture:end -->`n", $enc)
 $wlGood = ((& $py -X utf8 $wl19 lint --vault $vGit --json) -join "`n") | ConvertFrom-Json
 Ok ($wlGood.errors -eq 0) "wiki_lint passes valid [source: ...] fact tags and current-picture block"
 git -C $vGit init -q 2>$null; git -C $vGit config user.email "t@e.com"; git -C $vGit config user.name "t"
 git -C $vGit add -A 2>$null; git -C $vGit commit -q -m "base" 2>$null
 # lifecycle-only edit (adding valid_to) passes --against HEAD
-[IO.File]::WriteAllText((Join-Path $vGit "03-Literature\tax2024.md"), "---`ntype: literature`ncite_key: tax2024`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n- 标准税率为 13% [source: tax2024 | as-of: 2026-01-01 | valid_to: 2026-10-01]`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vGit "02-Literature\tax2024.md"), "---`ntype: literature`ncite_key: tax2024`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n- 标准税率为 13% [source: tax2024 | as-of: 2026-01-01 | valid_to: 2026-10-01]`n", $enc)
 $agOk = ((& $py -X utf8 $wl19 lint --vault $vGit --against HEAD --json) -join "`n") | ConvertFrom-Json
 Ok ($agOk.errors -eq 0) "wiki_lint --against HEAD allows appending valid_to lifecycle field"
 # deleting/altering fact line fails --against HEAD; malformed tag & unclosed current-picture also fail
-[IO.File]::WriteAllText((Join-Path $vGit "03-Literature\tax2024.md"), "---`ntype: literature`ncite_key: tax2024`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n- 改写后的事实 [source: bad_tag_no_date]`n", $enc)
-[IO.File]::WriteAllText((Join-Path $vGit "04-Theories\vat-mech.md"), "---`ntype: theory`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n<!-- current-picture:start -->`n普通段落非列表`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vGit "02-Literature\tax2024.md"), "---`ntype: literature`ncite_key: tax2024`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n- 改写后的事实 [source: bad_tag_no_date]`n", $enc)
+[IO.File]::WriteAllText((Join-Path $vGit "06-Theories\vat-mech.md"), "---`ntype: theory`nsources: []`nverification: verified`nupdated: 2026-11-27`n---`n<!-- current-picture:start -->`n普通段落非列表`n", $enc)
 $agBad = ((& $py -X utf8 $wl19 lint --vault $vGit --against HEAD --json) -join "`n") | ConvertFrom-Json
 $chkNames = @($agBad.findings | ForEach-Object { $_.check })
 Ok ($agBad.errors -ge 3 -and ($chkNames -contains "against") -and ($chkNames -contains "source-tag") -and ($chkNames -contains "current-picture")) "wiki_lint catches --against fact deletion, malformed source-tag and unclosed current-picture"
@@ -1889,13 +1892,13 @@ Ok ($smLate.targets.'target-ban'.state -eq "hard_inhibit_review" -and $smLate.ta
 $stDir = Join-Path $v21 "00-Inbox\batch1"
 New-Item -ItemType Directory -Force $stDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $stDir "sample_paper.pdf"), "%PDF-1.4 dummy", $enc)
-[IO.File]::WriteAllText((Join-Path $stDir "card21.md"), "---`ntype: literature`ntitle: `"Sample21`"`ncite_key: sample21`nverification: verified`nsources:`n  - `"03-Literature/_sources/sample_paper.pdf`"`n---`n# Sample21`n", $enc)
+[IO.File]::WriteAllText((Join-Path $stDir "card21.md"), "---`ntype: literature`ntitle: `"Sample21`"`ncite_key: sample21`nverification: verified`nsources:`n  - `"02-Literature/_sources/sample_paper.pdf`"`n---`n# Sample21`n", $enc)
 $inOut = ((& $py -X utf8 $orc21 --vault $v21 intake --json) -join "`n") | ConvertFrom-Json
-Ok ($inOut.moved.Count -eq 2 -and $inOut.registered -eq 1 -and $inOut.indexed -eq 1 -and $inOut.logged -eq $true -and (Test-Path (Join-Path $v21 "03-Literature\card21.md")) -and (Test-Path (Join-Path $v21 "03-Literature\_sources\sample_paper.pdf"))) "orchestrator intake moves inbox batch, computes SHA256, updates index and log"
+Ok ($inOut.moved.Count -eq 2 -and $inOut.registered -eq 1 -and $inOut.indexed -eq 1 -and $inOut.logged -eq $true -and (Test-Path (Join-Path $v21 "02-Literature\card21.md")) -and (Test-Path (Join-Path $v21 "02-Literature\_sources\sample_paper.pdf"))) "orchestrator intake moves inbox batch, computes SHA256, updates index and log"
 # 3. Meta/workspace.yaml logical mounts resolve sibling vault wikilinks without copying
-New-Item -ItemType Directory -Force (Join-Path $v21Sib "MOC") | Out-Null
-[IO.File]::WriteAllText((Join-Path $v21Sib "MOC\SharedHub21.md"), "---`ntype: moc`n---`n# SharedHub21`n", $enc)
-[IO.File]::WriteAllText((Join-Path $v21 "03-Literature\card21.md"), "---`ntype: literature`ntitle: `"Sample21`"`ncite_key: sample21`nverification: verified`nsources:`n  - `"03-Literature/_sources/sample_paper.pdf`"`n---`nSee [[MOC/SharedHub21]].`n", $enc)
+New-Item -ItemType Directory -Force (Join-Path $v21Sib "04-MOC") | Out-Null
+[IO.File]::WriteAllText((Join-Path $v21Sib "04-MOC\SharedHub21.md"), "---`ntype: moc`n---`n# SharedHub21`n", $enc)
+[IO.File]::WriteAllText((Join-Path $v21 "02-Literature\card21.md"), "---`ntype: literature`ntitle: `"Sample21`"`ncite_key: sample21`nverification: verified`nsources:`n  - `"02-Literature/_sources/sample_paper.pdf`"`n---`nSee [[04-MOC/SharedHub21]].`n", $enc)
 $lNoMnt = ((& $py -X utf8 $wl21 lint --vault $v21 --json) -join "`n") | ConvertFrom-Json
 $noMntErr = @($lNoMnt.findings | Where-Object { $_.check -eq "link" -and $_.msg -match "SharedHub21" }).Count
 Ok ($noMntErr -eq 1) "wiki_lint flags broken sibling wikilink before Meta/workspace.yaml mount"
@@ -1991,6 +1994,7 @@ $logTxt21 = [IO.File]::ReadAllText((Join-Path $v21 "Meta\log.md"), $enc)
 $scNext21 = ((@{cwd=$v21; source="startup"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
 Ok ($wu21.pending -eq "补做异质性分组检验" -and $logTxt21 -match "## \[\d{4}-\d{2}-\d{2}\] session \|" -and $scNext21 -match "上次会话待办" -and $scNext21 -match "补做异质性分组检验") "orchestrator wrapup appends session entry to Meta/log.md and SessionStart surfaces pending item"
 $vf21 = Join-Path $v21 ".claude\hooks\validate_frontmatter.py"
+New-Item -ItemType Directory -Force (Join-Path $v21 "08-Research-Notes") | Out-Null
 $secNote21 = Join-Path $v21 "08-Research-Notes\leak_test.md"
 [IO.File]::WriteAllText($secNote21, "---`ntype: query`n---`nAPI key: sk-1234567890abcdefghijklmnop`n", $enc)
 $secOut21 = ((@{tool_name="Write"; tool_input=@{file_path=$secNote21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vf21 2>&1) -join "`n"; $secRc21 = $LASTEXITCODE
@@ -2033,16 +2037,16 @@ Ok ((Test-Path $rPaper21) -and (Test-Path $rCode21) -and ([IO.File]::ReadAllText
 # 11. RAG-Anything complementarity: multimodal sidecar inspect + modality-aware kb_search
 $wl21 = Join-Path $v21 ".claude\scripts\wiki_lint.py"
 $kb21 = Join-Path $v21 ".claude\scripts\kb_search.py"
-$pdf21 = Join-Path $v21 "03-Literature\_sources\chetty2009.pdf"
-$scDir21 = Join-Path $v21 "03-Literature\_sources\_parsed\chetty2009"
+$pdf21 = Join-Path $v21 "02-Literature\_sources\chetty2009.pdf"
+$scDir21 = Join-Path $v21 "02-Literature\_sources\_parsed\chetty2009"
 New-Item -ItemType Directory -Path $scDir21 -Force | Out-Null
 [IO.File]::WriteAllText($pdf21, "%PDF-1.4 stub`n", $enc)
 $scJson21 = '[{"type":"text","page_idx":0,"text":"Tax salience lowers demand response."},{"type":"table","page_idx":1,"table_caption":["Table 2 Baseline"],"table_body":"<table><tr><th>Var</th><th>Coef</th></tr><tr><td>Salience</td><td>-0.08</td></tr></table>"},{"type":"equation","page_idx":1,"text":"Y_{it} = \\beta D_{it} + \\epsilon_{it}"},{"type":"image","page_idx":1,"img_caption":["Figure 1 Event Study"],"img_path":"images/fig1.png"}]'
 [IO.File]::WriteAllText((Join-Path $scDir21 "chetty2009_content_list.json"), $scJson21, $enc)
 $ins21 = ((& $py -X utf8 $wl21 inspect $pdf21 --extract --json) -join "`n") | ConvertFrom-Json
 Ok ($LASTEXITCODE -eq 0 -and $ins21.status -eq "ok" -and $ins21.encoding -eq "multimodal-json" -and $ins21.modalities.table -eq 1 -and $ins21.modalities.equation -eq 1 -and $ins21.modalities.image -eq 1 -and $ins21.text -match "\| Salience \| -0.08 \|" -and $ins21.text -match "path: images/fig1.png") "wiki_lint inspect parses MinerU/RAG-Anything multimodal content_list.json sidecar with stdlib only"
-$litTbl21 = Join-Path $v21 "03-Literature\chetty_tbl.md"
-$litTxt21 = Join-Path $v21 "03-Literature\chetty_txt.md"
+$litTbl21 = Join-Path $v21 "02-Literature\chetty_tbl.md"
+$litTxt21 = Join-Path $v21 "02-Literature\chetty_txt.md"
 [IO.File]::WriteAllText($litTbl21, "---`ntype: literature`ncite_key: chetty2009tbl`ntitle: Salience Table`n---`n## Main Results`nSalience effect:`n| Spec | Coef |`n| --- | --- |`n| DID | -0.08 |`n`n`$`$Y_{it} = \beta D_{it}`$`$`n", $enc)
 [IO.File]::WriteAllText($litTxt21, "---`ntype: literature`ncite_key: chetty2009txt`ntitle: Salience Prose`n---`n## Discussion`nSalience prose discussion without tables or equations.`n", $enc)
 $kbTbl21 = ((& $py -X utf8 $kb21 search "salience" --vault $v21 --modality table) -join "`n") | ConvertFrom-Json
@@ -2068,10 +2072,11 @@ $wlIdx21 = ((& $py -X utf8 $wl21 lint --vault $v21 --json) -join "`n") | Convert
 $idxChecks21 = @($wlIdx21.findings | ForEach-Object { $_.check })
 Ok ($idxChecks21 -contains "index-size") "wiki_lint flags Meta/index.md over 200 lines with index-size warning"
 # 13. Section-aware Agentic RAG for social science paper writing (Claude Code + agy CLI)
-$thMech21 = Join-Path $v21 "04-Theories\salience_mech.md"
+New-Item -ItemType Directory -Force (Join-Path $v21 "06-Theories") | Out-Null
+$thMech21 = Join-Path $v21 "06-Theories\salience_mech.md"
 [IO.File]::WriteAllText($thMech21, "---`ntype: theory`ntitle: Salience Attention Mechanism`nyear: 2015`n---`n## Model`nSalience shifts perceived tax price:`n`$`$p^e = p + \theta t`$`$`n", $enc)
-$litOld21 = Join-Path $v21 "03-Literature\salience_2009.md"
-$litNew21 = Join-Path $v21 "03-Literature\salience_2022.md"
+$litOld21 = Join-Path $v21 "02-Literature\salience_2009.md"
+$litNew21 = Join-Path $v21 "02-Literature\salience_2022.md"
 [IO.File]::WriteAllText($litOld21, "---`ntype: literature`ncite_key: s2009`ntitle: Early Salience Policy`nyear: 2009`n---`nSalience policy reform started in 2009.`n", $enc)
 [IO.File]::WriteAllText($litNew21, "---`ntype: literature`ncite_key: s2022`ntitle: Late Salience Policy`nyear: 2022`n---`nSalience policy amendment in 2022.`n", $enc)
 [IO.File]::WriteAllText((Join-Path $v21 "Meta\spec-ledger.json"), '{"entries":{"s1":{"id":"s1","spec":"salience robustness baseline","reported":false}}}', $enc)
@@ -2079,7 +2084,7 @@ $ctxTh21 = ((& $py -X utf8 $kb21 context "salience" --section theory --vault $v2
 $ctxRes21 = ((& $py -X utf8 $kb21 context "salience" --section results --vault $v21) -join "`n") | ConvertFrom-Json
 $ctxBg21 = ((& $py -X utf8 $kb21 context "salience" --section background --vault $v21) -join "`n") | ConvertFrom-Json
 $bgYrs21 = @($ctxBg21.items | Where-Object { $null -ne $_.year } | ForEach-Object { [int]$_.year })
-Ok ($ctxTh21.evidence_status -eq "sufficient" -and $ctxTh21.items[0].path -eq "04-Theories/salience_mech.md" -and ($ctxRes21.items.tier -contains "meta") -and ($ctxRes21.items.tier -contains "wiki") -and $bgYrs21.Count -ge 2 -and $bgYrs21[0] -le $bgYrs21[$bgYrs21.Count - 1]) "kb_search context --section routes theory (04-Theories+equation), results (meta+wiki) and background (chronological)"
+Ok ($ctxTh21.evidence_status -eq "sufficient" -and $ctxTh21.items[0].path -eq "06-Theories/salience_mech.md" -and ($ctxRes21.items.tier -contains "meta") -and ($ctxRes21.items.tier -contains "wiki") -and $bgYrs21.Count -ge 2 -and $bgYrs21[0] -le $bgYrs21[$bgYrs21.Count - 1]) "kb_search context --section routes theory (06-Theories+equation), results (meta+wiki) and background (chronological)"
 $ctxMiss21 = ((& $py -X utf8 $kb21 context "xyzzy_nonexistent_term" --section literature --vault $v21) -join "`n") | ConvertFrom-Json
 Ok ($ctxMiss21.evidence_status -eq "missing" -and $ctxMiss21.note -match "⟦问：") "kb_search context --section flags missing evidence with stop-loss prompt"
 $agyKb21 = Join-Path $v21 ".agents\scripts\kb_search.py"
@@ -2139,7 +2144,7 @@ $st3 = ((@{hook_event_name="Stop"; cwd=$v21} | ConvertTo-Json -Compress) | & $py
 Ok ($st1 -match '"decision":\s*"block"' -and $st2 -match '"decision":\s*"block"' -and [string]::IsNullOrWhiteSpace($st3)) "validate_paper Stop hook blocks twice on broken draft then releases on 3rd try to prevent runaway loops"
 $pr21 = Join-Path $v21 ".claude\hooks\protect_raw.py"
 $prSc21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 ".claude\scripts\paper_tools.py")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
-$prRm21 = ((@{tool_name="Bash"; tool_input=@{command="rm -rf 06-Data/raw"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
+$prRm21 = ((@{tool_name="Bash"; tool_input=@{command="rm -rf 03-Data/raw"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
 $prFp21 = ((@{tool_name="Bash"; tool_input=@{command="git push --force origin main"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
 Ok ($prSc21 -match '"permissionDecision":\s*"ask"' -and $prRm21 -match '"permissionDecision":\s*"deny"' -and $prFp21 -match '"permissionDecision":\s*"deny"') "protect_raw guards checker scripts (ask) and hard-denies irreversible rm -rf raw and git push --force"
 $wmC21 = Join-Path $v21 ".claude\rules\wiki-maintenance.md"
@@ -2200,7 +2205,7 @@ $stTmp21 = Join-Path $v21 ".claude\settings.deny-test.json"
 & $py -X utf8 $mh21 $stTmp21 $sn21 *> $null
 $set21 = Get-Content $stTmp21 -Raw -Encoding UTF8 | ConvertFrom-Json
 $deny21 = @($set21.permissions.deny)
-Ok (($deny21 -contains "Read(.env)") -and ($deny21 -contains "Bash(git push * --force*)") -and ($deny21 -contains "Bash(rm -rf 06-Data/raw*)") -and (@($set21.permissions.allow) -contains "Bash(pytest)") -and (($deny21 | Select-Object -Unique).Count -eq $deny21.Count)) "merge_hooks idempotently installs deterministic permissions.deny rules while preserving user allow rules"
+Ok (($deny21 -contains "Read(.env)") -and ($deny21 -contains "Bash(git push * --force*)") -and ($deny21 -contains "Bash(rm -rf 03-Data/raw*)") -and (@($set21.permissions.allow) -contains "Bash(pytest)") -and (($deny21 | Select-Object -Unique).Count -eq $deny21.Count)) "merge_hooks idempotently installs deterministic permissions.deny rules while preserving user allow rules"
 $agRev21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)
 $agCau21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\causal-inference-agent.md"), $enc)
 $agThy21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\theory-agent.md"), $enc)
@@ -2462,7 +2467,7 @@ $out23 = Join-Path $d23 "tmp-out\sub\good.md"
 $txt23 = ((& $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out $out23 2>$null) -join "`n"); $rcOut23 = $LASTEXITCODE
 $srcBefore23 = (Get-Sha (Join-Path $d23 "good.docx"))
 & $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out (Join-Path $d23 "good.docx") 2>$null | Out-Null; $rcSelf23 = $LASTEXITCODE
-$srcDir23 = Join-Path $d23 "03-Literature\_sources"; $rawDir23 = Join-Path $d23 "06-Data\raw"
+$srcDir23 = Join-Path $d23 "02-Literature\_sources"; $rawDir23 = Join-Path $d23 "03-Data\raw"
 & $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out (Join-Path $srcDir23 "g.md") 2>$null | Out-Null; $rcSrc23 = $LASTEXITCODE
 & $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out (Join-Path $rawDir23 "g.md") 2>$null | Out-Null; $rcRaw23 = $LASTEXITCODE
 $blankOut23 = Join-Path $d23 "tmp-out\blank.md"
@@ -2480,6 +2485,75 @@ Ok ($r23n.rc -eq 1 -and $r23n.j.status -eq "unsupported" -and $r23n.j.note -matc
 [Console]::OutputEncoding = $prevOE23
 Remove-Item Env:FAKE_ODK_LOG -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $d23 -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# --- 24. folder rename: legacy vault protection, installer note, migrate_layout --rename-dirs -------------
+if (Begin-Sec "24" "Folder rename: legacy protection + migrate_layout --rename-dirs") {
+$v24 = New-Vault
+$mig24 = Join-Path $pkg "tools\migrate_layout.py"
+function W24([string]$Rel, [string]$Text) { $p = Join-Path $v24 $Rel; New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, $Text, $enc) }
+W24 "03-Literature\_sources\a.md" "raw clip mentions 06-Data/raw`n"
+W24 "03-Literature\smith2020.md" "---`nsources: 03-Literature/_sources/a.md`n---`nsee [[MOC/tax]] and [[03-Literature/_sources/a]] and 07-Code/python/s.py then 09-Writing/d.md`n"
+W24 "06-Data\raw\a.csv" "x`n1`n"
+W24 "06-Data\processed\x.csv" "x`n1`n"
+W24 "MOC\tax.md" "[[04-Theories/t]]`n"
+W24 "04-Theories\t.md" "t`n"
+W24 "07-Code\python\s.py" "df = read('06-Data\\processed\\x.csv')`n"
+W24 "09-Writing\d.md" "d`n"
+W24 "07-Code\python\p1\a.py" "print(1)`n"
+W24 "10-Archive\o.md" "o`n"
+W24 "Meta\results-ledger.json" '{"entries": {"r1": {"script": "07-Code/python/s.py", "data": "06-Data/processed/x.csv"}}}'
+W24 "Meta\log.md" "# log`n- 06-Data/raw kept as is`n"
+W24 "Meta\vault-map.md" "---`nliterature: 03-Literature`nmoc: MOC`n---`n"
+$ins24 = (& $shell -NoProfile -File $installer -VaultPath $v24 -Platform claude *>&1 | Out-String)
+Ok ($ins24 -match "migrate_layout\.py <库路径> --rename-dirs" -and $ins24 -match "03-Literature" -and $ins24 -match "06-Data") "installer on an old-layout vault prints the migration note"
+Ok (-not (Test-Path (Join-Path $v24 "02-Literature")) -and -not (Test-Path (Join-Path $v24 "03-Data")) -and -not (Test-Path (Join-Path $v24 "04-MOC"))) "installer on an old-layout vault creates no duplicate new core dirs"
+Ok ((Test-Path (Join-Path $v24 "00-Inbox")) -and (Test-Path (Join-Path $v24 "03-Literature\smith2020.md"))) "installer keeps old-layout content and still creates 00-Inbox"
+$cli24 = New-Vault; New-Item -ItemType Directory -Force -Path (Join-Path $cli24 "06-Data\raw"), (Join-Path $cli24 "MOC") | Out-Null
+$clo24 = (& $py -X utf8 (Join-Path $pkg "tools\erc_cli.py") install --vault $cli24 --platform claude 2>&1 | Out-String)
+Ok ($clo24 -match "rename-dirs" -and -not (Test-Path (Join-Path $cli24 "03-Data")) -and -not (Test-Path (Join-Path $cli24 "04-MOC")) -and (Test-Path (Join-Path $cli24 "02-Literature\_sources"))) "erc_cli install on an old-layout vault: note printed, old-covered dirs not duplicated, others created"
+Remove-Item -LiteralPath $cli24 -Recurse -Force -ErrorAction SilentlyContinue
+$ck24 = (& $shell -NoProfile -File $checker -VaultPath $v24 *>&1 | Out-String)
+Ok ($ck24 -notmatch "缺少目录") "checker does not demand new core dirs on an unmigrated vault"
+# protection layer: old and new names both guarded
+$pr24 = Join-Path $payload ".claude\hooks\protect_raw.py"
+New-Item -ItemType Directory -Force -Path (Join-Path $v24 "03-Data\raw") | Out-Null
+[IO.File]::WriteAllText((Join-Path $v24 "03-Data\raw\n.csv"), "x`n", $enc)
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v24; tool_input=@{file_path=(Join-Path $v24 "06-Data\raw\a.csv"); old_string="x"; new_string="y"}}) -eq "ask") "protect_raw asks before editing OLD 06-Data/raw (unmigrated vault)"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v24; tool_input=@{file_path=(Join-Path $v24 "03-Data\raw\n.csv"); old_string="x"; new_string="y"}}) -eq "ask") "protect_raw asks before editing NEW 03-Data/raw"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v24; tool_input=@{file_path=(Join-Path $v24 "03-Literature\_sources\a.md"); old_string="x"; new_string="y"}}) -eq "ask") "protect_raw asks before editing OLD 03-Literature/_sources"
+$rm24 = ((@{tool_name="Bash"; tool_input=@{command="rm -rf 06-Data/raw"}; cwd=$v24} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr24 2>$null) -join "`n"
+Ok ($rm24 -match '"permissionDecision":\s*"deny"') "protect_raw hard-denies rm -rf on OLD 06-Data/raw"
+Remove-Item -LiteralPath (Join-Path $v24 "03-Data") -Recurse -Force
+Ok ((Get-Content (Join-Path $payload ".claude\settings.hooks.json") -Raw | ConvertFrom-Json).permissions.deny -contains "Bash(rm -rf 06-Data/raw*)") "deny rules keep the old raw/_sources paths next to the new ones"
+function MG24([string[]]$A) { $ErrorActionPreference = "Continue"; $o = ((& $py -X utf8 $mig24 $v24 @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" }
+$oe24 = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+$lay24 = ((& $py -X utf8 (Join-Path $payload ".claude\scripts\paper_tools.py") --vault $v24 layout check 2>&1) -join "`n")
+[Console]::OutputEncoding = $oe24
+Ok ($lay24 -match "旧布局" -and $lay24 -match "09-Code/python/") "layout check recognises the old 07-Code/<lang>/<project> layout and names 09-Code"
+$dry24 = MG24 @("--rename-dirs")
+Ok ($dry24 -match "03-Literature" -and $dry24 -match "02-Literature" -and $dry24 -match "smith2020\.md" -and $dry24 -match "rc=0$" -and (Test-Path (Join-Path $v24 "03-Literature")) -and -not (Test-Path (Join-Path $v24 "02-Literature"))) "--rename-dirs dry run lists moves and changes nothing"
+$bad24 = MG24 @("--check")
+Ok ($bad24 -match "missing 0" -and $bad24 -match "rc=0$") "--check passes on the old layout before migration"
+New-Item -ItemType Directory -Force -Path (Join-Path $v24 "03-Data") | Out-Null; [IO.File]::WriteAllText((Join-Path $v24 "03-Data\keep.txt"), "k", $enc)
+$cf24 = MG24 @("--rename-dirs", "--apply")
+Ok ($cf24 -match "rc=3" -and (Test-Path (Join-Path $v24 "06-Data\raw\a.csv")) -and (Test-Path (Join-Path $v24 "03-Literature"))) "--rename-dirs --apply stops on a non-empty target and moves nothing"
+Remove-Item -LiteralPath (Join-Path $v24 "03-Data") -Recurse -Force
+$ap24 = MG24 @("--rename-dirs", "--apply")
+Ok ($ap24 -match "APPLIED 7 folders renamed" -and $ap24 -match "rc=0$") "--rename-dirs --apply renames every old folder present"
+Ok ((@("02-Literature\_sources\a.md","03-Data\raw\a.csv","03-Data\processed\x.csv","04-MOC\tax.md","06-Theories\t.md","09-Code\python\s.py","10-Writing\d.md","11-Archive\o.md") | Where-Object { -not (Test-Path (Join-Path $v24 $_)) }).Count -eq 0 -and -not (Test-Path (Join-Path $v24 "06-Data")) -and -not (Test-Path (Join-Path $v24 "MOC"))) "renamed folders hold the original files"
+$card24 = [IO.File]::ReadAllText((Join-Path $v24 "02-Literature\smith2020.md"))
+Ok ($card24 -match "sources: 02-Literature/_sources/a\.md" -and $card24 -match "\[\[04-MOC/tax\]\]" -and $card24 -match "\[\[02-Literature/_sources/a\]\]" -and $card24 -match "09-Code/python/s\.py then 10-Writing/d\.md") "references rewritten in one simultaneous pass (frontmatter, wikilinks, no swap chain 09-Code vs 10-Writing)"
+Ok (([IO.File]::ReadAllText((Join-Path $v24 "04-MOC\tax.md"))) -match "\[\[06-Theories/t\]\]" -and ([IO.File]::ReadAllText((Join-Path $v24 "09-Code\python\s.py"))) -match "03-Data\\\\processed\\\\x\.csv") "wikilinks and backslash script paths rewritten"
+Ok (([IO.File]::ReadAllText((Join-Path $v24 "Meta\results-ledger.json"))) -match '09-Code/python/s\.py' -and ([IO.File]::ReadAllText((Join-Path $v24 "Meta\vault-map.md"))) -match "moc: 04-MOC") "ledger paths and vault-map moc key rewritten"
+Ok (([IO.File]::ReadAllText((Join-Path $v24 "02-Literature\_sources\a.md"))) -match "06-Data/raw" -and ([IO.File]::ReadAllText((Join-Path $v24 "Meta\log.md"))) -match "06-Data/raw kept as is" -and ([IO.File]::ReadAllText((Join-Path $v24 "Meta\log.md"))) -match "目录改名") "_sources contents and old log lines untouched; one log line appended"
+Ok ((Test-Path (Join-Path $v24 "_erc-backups")) -and @(Get-ChildItem (Join-Path $v24 "_erc-backups") -Recurse -Filter "smith2020.md").Count -eq 1) "edited files backed up to _erc-backups"
+$ck24b = MG24 @("--check")
+Ok ($ck24b -match "ledger paths 2, missing 0" -and $ck24b -match "rc=0$") "--check verifies ledger paths exist after migration"
+Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v24; tool_input=@{file_path=(Join-Path $v24 "03-Data\raw\a.csv"); old_string="x"; new_string="y"}}) -eq "ask") "protect_raw guards the renamed 03-Data/raw"
+$ins24b = (& $shell -NoProfile -File $installer -VaultPath $v24 -Platform claude -Update *>&1 | Out-String)
+Ok ($ins24b -notmatch "rename-dirs" -and (Test-Path (Join-Path $v24 "04-MOC\tax.md"))) "installer upgrade on the migrated vault prints no migration note"
+Remove-Item -LiteralPath $v24 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if ($script:CurSec -and $script:SecSw) {

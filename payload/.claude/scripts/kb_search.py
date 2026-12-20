@@ -41,10 +41,10 @@ Meta/aliases.csv (canonical,alias) is expanded both ways at query time. --expand
 wikilink neighbours of the hits. Hits carry cite_key, path, heading path, line range and coverage (share of query terms found); they are leads,
 never conclusions: re-read the page before citing. No hit -> {"hits": [], "note": "no match"}, exit 0.
 Use keywords rather than sentences; Chinese terms need >= 2 characters; "quotes" keep a phrase together.
-Scopes: wiki (default: Tier 1 folders, MOC, PROJECT.md), legacy (other notes), raw (03-Literature/_sources),
+Scopes: wiki (default: Tier 1 folders, MOC, PROJECT.md), legacy (other notes), raw (02-Literature/_sources),
 project (project drafts/logs), meta (Meta/, including the results and specification ledgers, indexed as one
 section per entry so "which specification produced this number" is searchable). Never indexed: dot-folders, _erc*, _vendor, node_modules,
-Templates, 06-Data, 07-Code, paper/versions, root CLAUDE.md/CLAUDE.local.md/AGENTS.md.
+Templates, 03-Data, 09-Code, paper/versions, root CLAUDE.md/CLAUDE.local.md/AGENTS.md.
 """
 import argparse
 import csv
@@ -63,8 +63,8 @@ import wiki_lint as wl  # parse_frontmatter, WIKILINK, CODE_FENCE, INLINE_CODE, 
 
 VERSION = 6  # bump when schema or tokenizer changes (stored in PRAGMA user_version)
 DB = ".erc-index/kb.sqlite"
-WIKI_DIRS = set(wl.SCOPE) | {"MOC"}
-SKIP_DIRS, TOP_SKIP = {"node_modules", "_vendor", "Templates"}, {"06-Data", "07-Code"}
+WIKI_DIRS = set(wl.SCOPE) | {"04-MOC"}
+SKIP_DIRS, TOP_SKIP = {"node_modules", "_vendor", "Templates"}, {"03-Data", "09-Code"}
 TIERS = ("wiki", "legacy", "raw", "project", "meta")
 BODY_FIELDS = ("claim_scope", "locator")  # long frontmatter text: searchable as a "(frontmatter)" chunk
 KEYWORD_FIELDS = ("keywords", "tags", "method", "focus", "research_field", "authors", "journal", "type")
@@ -152,7 +152,7 @@ def tier_of(rel):
     top = rel.parts[0]
     if top == "Meta":
         return "meta"
-    if top == "03-Literature" and "_sources" in rel.parts:
+    if top == "02-Literature" and "_sources" in rel.parts:
         return "raw"
     if top == "01-Research-Projects":
         return "wiki" if wl._is_project_entry(rel) else "project"
@@ -472,7 +472,7 @@ def orient(vault, a):
         if any(len(t) > 1 and term_in(t, qlow) for t in g):
             matched_aliases.append({"group": sorted(g), "added": [t for t in sorted(g) if not term_in(t, qlow)]})
     mocs = [{"path": r["path"], "title": r["title"]}
-            for r in con.execute("SELECT path, title FROM docs WHERE path LIKE 'MOC/%' ORDER BY path")]
+            for r in con.execute("SELECT path, title FROM docs WHERE path LIKE '04-MOC/%' ORDER BY path")]
     ns = argparse.Namespace(query=a.query, scope=a.scope, type=None, year=None, cite_key=None,
                             limit=a.limit, mode="any", expand_links=1)
     res = find(vault, ns)
@@ -827,10 +827,10 @@ SECTIONS = {
     "literature": {"scope": "wiki", "expand_links": 1, "modality": None, "chronological": False,
                    "hint": "已沿双链扩展 1 跳以暴露争论簇与对立观点；引用前核对定位锚点。"},
     "theory":     {"scope": "wiki", "expand_links": 1, "modality": "equation", "chronological": False,
-                   "prefer_dir": "04-Theories/",
+                   "prefer_dir": "06-Theories/",
                    "hint": "优先命中含方程与理论机制块；正文留关键推导，逐步求导放附录。"},
     "empirical":  {"scope": "wiki,meta", "expand_links": 0, "modality": "table", "chronological": False,
-                   "prefer_dir": "05-Methods/",
+                   "prefer_dir": "07-Methods/",
                    "hint": "联合方法页与规格账本（spec-ledger）；确保设定编号与识别假设一致。"},
     "results":    {"scope": "meta,wiki", "expand_links": 0, "modality": "table", "chronological": False,
                    "hint": "联合结果/规格账本（{{res:id}}）与已有文献定量表，便于经济量级横向对比。"},

@@ -12,7 +12,7 @@ task_type: open-ended
 产出**按争论/机制/识别演进组织**的文献矩阵与精确缺口，而非逐篇罗列摘要；在 S9 阶段协同 `paper_tools.py cite` 完成带三层定位锚点（`locator`）的引文表建设。不编造文献，摘要不能替代全文证据。
 
 ## 2. 前置读取
-- 先读本地知识库：`Meta/purpose.md`、`Meta/index.md`、`Meta/link-map.md`（沿枢纽页与 `03-Literature/` 检索已有文献卡；Obsidian 在运行时优先用 `obsidian-cli` 的 search 与反向链接），再决定外部检索范围。新写或补写文献卡按 `/ingest-source` 第二步，卡片语法用 `obsidian-markdown`。
+- 先读本地知识库：`Meta/purpose.md`、`Meta/index.md`、`Meta/link-map.md`（沿枢纽页与 `02-Literature/` 检索已有文献卡；Obsidian 在运行时优先用 `obsidian-cli` 的 search 与反向链接），再决定外部检索范围。新写或补写文献卡按 `/ingest-source` 第二步，卡片语法用 `obsidian-markdown`。
 - 若处于论文 S9 阶段，先读 `paper/outline.md` 的第 4 节 `citation_hints` 与 `Meta/citation-map.json`（`python .claude/scripts/paper_tools.py cite list`）。
 
 ## 3. 流程与委派
@@ -26,8 +26,8 @@ task_type: open-ended
    - 每簇明确：① 代表文献与共识/分歧；② 该簇的**局限假设**（在何种数据/制度下失效）；③ **与本文的桥接**（本文如何修补该局限）。
 5. **识别真实缺口与竞争解释**：区分“没人写过”与“值得写且现有识别未解决”，并列出竞争性解释。缺口可按 §3a 的“研究缺口分类表”逐类登记，比一句笼统的“现有研究不足”更有用。
 6. **三层定位锚点与引文登记**：每条重要主张记录页码/表号/公式/条款（`--locator`）与主张适用边界（`--claim-scope`）。
-   - 已有 `03-Literature/*.md` 文献卡：优先运行 `python .claude/scripts/paper_tools.py cite from-note <卡片路径>` 桥接入库。
-   - 已在 **Zotero / EndNote** 中管理的文献：先导出 RIS / BibTeX / CSL-JSON（本机 Zotero 也可用 `cite zotero` 直接拉取），先 `paper_tools.py cite import <文件> --dry-run` 预览，再正式导入（`--attach [--pdf-dir DIR]` 复制 PDF 到 `03-Literature/_sources/`）。条目一律 `unverified`（中文为 `manual`），自动建文献笔记并登记 `Meta/index.md`；**参考文献软件只是进出口，引文表才是写稿依据**，引用前对照原文核实或由研究者 `cite confirm`。Zotero 还可 `cite zotero --query 词 --list` 先搜、`--item KEY` 拉单条、`--notes` 带入其笔记；`cite open KEY` 打开 PDF；`cite zotero-note KEY --user ID` 预览后加 `--yes` 把文献笔记作为新子笔记写回 Zotero（写入云端，会先询问研究者）。定稿后用 `cite ris|csl|bib -o` 导回 EndNote / Zotero / Word。
+   - 已有 `02-Literature/*.md` 文献卡：优先运行 `python .claude/scripts/paper_tools.py cite from-note <卡片路径>` 桥接入库。
+   - 已在 **Zotero / EndNote** 中管理的文献：先导出 RIS / BibTeX / CSL-JSON（本机 Zotero 也可用 `cite zotero` 直接拉取），先 `paper_tools.py cite import <文件> --dry-run` 预览，再正式导入（`--attach [--pdf-dir DIR]` 复制 PDF 到 `02-Literature/_sources/`）。条目一律 `unverified`（中文为 `manual`），自动建文献笔记并登记 `Meta/index.md`；**参考文献软件只是进出口，引文表才是写稿依据**，引用前对照原文核实或由研究者 `cite confirm`。Zotero 还可 `cite zotero --query 词 --list` 先搜、`--item KEY` 拉单条、`--notes` 带入其笔记；`cite open KEY` 打开 PDF；`cite zotero-note KEY --user ID` 预览后加 `--yes` 把文献笔记作为新子笔记写回 Zotero（写入云端，会先询问研究者）。定稿后用 `cite ris|csl|bib -o` 导回 EndNote / Zotero / Word。
    - 新增引文：运行 `python .claude/scripts/paper_tools.py cite add --key <k> --title "…" --year Y [--doi D] --locator "…" --claim-scope "…"`；中文文献加 `--type chinese`，法规加 `--type legal --doc-no "…" --effective YYYY-MM-DD`，均由研究者核对原文后执行 `cite confirm`。核验规则：标题在去掉标点、大小写与排版差异后**完全一致**（只是相似的标题当作不同文献），并核对第一作者姓氏与年份（±1）；Crossref 不可用时状态保持 `unverified` 并注明“暂不可用”，不代表文献不存在；带 DOI 的条目同时记录撤稿/恢复/关注声明。
    - **引文相关性预警（可选）**：对批量导入或多人汇总的文献，运行 `python .claude/scripts/paper_tools.py cite relevance <稿件> --thesis <论点或摘要> [--core-key <种子键>]` 检查词面主题重合与核心文献共引；`LOW_RELEVANCE` 仅作人工复核提醒，不会自动删除。
 
@@ -64,5 +64,5 @@ task_type: open-ended
 - 表 A 与 §3 步骤 4 的文献簇可互相对应，但不替代文献矩阵。
 
 ## 4. 产出与知识回流
-- 输出：检索记录、争论簇文献矩阵、研究缺口分类表（表 A/B/C，§3a）、未核实清单；写入项目目录或经研究者确认后按 `Templates/literature-note.md`（含 `cite_key` 与 `locator`）沉淀至 `03-Literature/`，更新 `Meta/index.md`、`Meta/log.md` 并刷新双地图。
+- 输出：检索记录、争论簇文献矩阵、研究缺口分类表（表 A/B/C，§3a）、未核实清单；写入项目目录或经研究者确认后按 `Templates/literature-note.md`（含 `cite_key` 与 `locator`）沉淀至 `02-Literature/`，更新 `Meta/index.md`、`Meta/log.md` 并刷新双地图。
 - 下游交接：缺口与竞争机制交给 S3；`Meta/citation-map.json` 交给 S8/S10。

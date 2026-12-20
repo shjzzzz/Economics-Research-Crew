@@ -1,4 +1,14 @@
-"""Move old-layout project files into the project folder and rewrite path references.
+"""Migrate an old-layout vault: (1) move project files into the project folder, (2) rename the old top-level folders.
+
+  python tools/migrate_layout.py VAULT --rename-dirs          dry run: folder renames, conflicts, files whose paths would be rewritten
+  python tools/migrate_layout.py VAULT --rename-dirs --apply  rename and rewrite (stops on any conflict)
+  Renames 03-Literature->02-Literature, 06-Data->03-Data, MOC->04-MOC, 02-Areas->05-Areas, 04-Theories->06-Theories,
+  05-Methods->07-Methods, 07-Code->09-Code, 09-Writing->10-Writing, 10-Archive->11-Archive (a folder that is absent is skipped; a
+  target that already exists and is not empty is a conflict). Path references (paths, [[wikilinks]], frontmatter sources, scripts,
+  ledgers) are rewritten in one simultaneous pass; raw data, _sources/, versions/ and Meta/log.md are not touched.
+  Same backup / log / CSV conventions as below. Run the project move below first if the vault still has 07-Code/<lang>/<project>.
+
+Project move (default mode): move old-layout project files into the project folder and rewrite path references.
 
   python tools/migrate_layout.py VAULT                  dry run: moves, conflicts, files whose paths would be rewritten
   python tools/migrate_layout.py VAULT --show           dry run plus every rewritten line
@@ -22,26 +32,73 @@ if "--check" in sys.argv:  # every script/data path recorded in the ledgers stil
         for e in (json.load(open(L, encoding="utf-8-sig")).get("entries") or {}).values():
             for k in ("script", "data", "source", "file", "output") if isinstance(e, dict) else ():
                 for p in e.get(k) if isinstance(e.get(k), list) else [e.get(k)]:
-                    if not isinstance(p, str) or "://" in p or not any(t in p for t in ("07-Code", "06-Data", "01-Research-Projects")):
+                    if not isinstance(p, str) or "://" in p or not any(t in p for t in ("09-Code", "03-Data", "07-Code", "06-Data", "01-Research-Projects")):
                         continue
                     n += 1; p = p.split("#")[0].split("::")[0]
                     if not os.path.exists(p if os.path.isabs(p) else os.path.join(vault, p)): miss[p] = miss.get(p, 0) + 1
     print("ledger paths %d, missing %d" % (n, len(miss))); [print("  missing", k, c) for k, c in list(miss.items())[:20]]
     sys.exit(1 if miss else 0)
+RENAMES = {"03-Literature": "02-Literature", "06-Data": "03-Data", "MOC": "04-MOC", "02-Areas": "05-Areas", "04-Theories": "06-Theories",
+           "05-Methods": "07-Methods", "07-Code": "09-Code", "09-Writing": "10-Writing", "10-Archive": "11-Archive"}
+if "--rename-dirs" in sys.argv:
+    # old and new names are disjoint, so the folder renames never chain; the text pass is one regex over a dict (no sequential replace)
+    todo = [(o, n) for o, n in RENAMES.items() if os.path.isdir(os.path.join(vault, o))]
+    conflicts = [n for o, n in todo if os.path.exists(os.path.join(vault, n)) and (not os.path.isdir(os.path.join(vault, n)) or os.listdir(os.path.join(vault, n)))]
+    rx = re.compile(r"(?<![\w-])(?:(%s)(?![\w-])|(MOC)(?=[/\\]))" % "|".join(re.escape(o) for o in RENAMES if o != "MOC"))
+    rx_moc = re.compile(r"(?m)^(moc:\s*)MOC(\s*)$")
+    TEXT = {".py", ".r", ".do", ".ado", ".ipynb", ".md", ".json", ".jsonl", ".yaml", ".yml", ".txt", ".qmd", ".rmd", ".sh", ".ps1", ".bat", ".csv"}
+    edits = []
+    for root, dirs, fs in os.walk(vault):
+        dirs[:] = [d for d in dirs if d not in {".git", "node_modules", "_vendor", "versions", "_sources"} and not d.startswith(("_erc", ".erc", ".obsidian", ".claude", ".agents"))]
+        if os.path.relpath(root, vault).replace("\\", "/").lower().startswith(("06-data/raw", "03-data/raw")): continue
+        for f in fs:
+            p = os.path.join(root, f); rel = os.path.relpath(p, vault).replace("\\", "/")
+            if os.path.splitext(f)[1].lower() not in TEXT or rel == "Meta/log.md" or rel.startswith("Meta/layout-migration-"): continue
+            if os.path.getsize(p) > 5_000_000 and not f.endswith(("-ledger.json", "-ledger.jsonl")): continue
+            try: s = open(p, encoding="utf-8", newline="").read()
+            except (UnicodeDecodeError, OSError): continue
+            t = rx.sub(lambda m: RENAMES[m.group(1) or m.group(2)], s)
+            if rel == "Meta/vault-map.md": t = rx_moc.sub(r"\g<1>04-MOC\2", t)
+            if t != s: edits.append((p, s, t))
+    print(json.dumps({"renames": todo, "conflicts": conflicts, "edited_files": [os.path.relpath(p, vault).replace("\\", "/") for p, _, _ in edits]}, ensure_ascii=False, indent=1))
+    if "--show" in sys.argv:
+        import difflib
+        for p, s, t in edits:
+            for l in difflib.unified_diff(s.splitlines(), t.splitlines(), lineterm="", n=0):
+                if l[:1] in "+-" and l[:3] not in ("+++", "---"): print(os.path.basename(p), l[:200])
+    if not apply or conflicts: sys.exit(0 if not conflicts else 3)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    bak = os.path.join(vault, "_erc-backups", "layout-migration-" + stamp)
+    for p, s, t in edits:
+        b = os.path.join(bak, os.path.relpath(p, vault)); os.makedirs(os.path.dirname(b), exist_ok=True); shutil.copy2(p, b)
+        open(p, "w", encoding="utf-8", newline="").write(t)
+    man = os.path.join(vault, "Meta", "layout-migration-%s.csv" % stamp); os.makedirs(os.path.join(vault, "Meta"), exist_ok=True)
+    with open(man, "w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["old", "new"])
+        for o, n in todo:
+            dst = os.path.join(vault, n)
+            if os.path.isdir(dst): os.rmdir(dst)  # empty, checked above
+            os.rename(os.path.join(vault, o), dst); w.writerow([o, n])
+    with open(os.path.join(vault, "Meta", "log.md"), "a", encoding="utf-8") as fh:
+        fh.write("\n- %s 目录改名：%s；%d 个文本文件的路径引用已改写（原件备份 %s）；清单 %s\n"
+                 % (datetime.date.today(), "、".join("%s->%s" % m for m in todo) or "无", len(edits), os.path.relpath(bak, vault).replace("\\", "/"), os.path.relpath(man, vault).replace("\\", "/")))
+    print("APPLIED", len(todo), "folders renamed;", len(edits), "files rewritten")
+    sys.exit(0)
+CODE, DATA = ("07-Code", "06-Data") if os.path.isdir(os.path.join(vault, "07-Code")) or os.path.isdir(os.path.join(vault, "06-Data")) else ("09-Code", "03-Data")  # old or renamed vault
 P = os.path.join(vault, "01-Research-Projects")
 projects = {d for d in os.listdir(P) if os.path.isdir(os.path.join(P, d))} if os.path.isdir(P) else set()
 moves, skipped = [], []
 for lang in ("python", "R", "stata"):
-    base = os.path.join(vault, "07-Code", lang)
+    base = os.path.join(vault, CODE, lang)
     for d in sorted(os.listdir(base)) if os.path.isdir(base) else []:
         if d == "_shared" or not os.path.isdir(os.path.join(base, d)): continue
-        if d in projects: moves.append((f"07-Code/{lang}/{d}", f"01-Research-Projects/{d}/code/{lang}"))
-        else: skipped.append(f"07-Code/{lang}/{d}（不是项目名，未动）")
-base = os.path.join(vault, "06-Data", "processed")
+        if d in projects: moves.append((f"{CODE}/{lang}/{d}", f"01-Research-Projects/{d}/code/{lang}"))
+        else: skipped.append(f"{CODE}/{lang}/{d}（不是项目名，未动）")
+base = os.path.join(vault, DATA, "processed")
 for d in sorted(os.listdir(base)) if os.path.isdir(base) else []:
     if d == "_shared" or not os.path.isdir(os.path.join(base, d)): continue
-    if d in projects: moves.append((f"06-Data/processed/{d}", f"01-Research-Projects/{d}/data"))
-    else: skipped.append(f"06-Data/processed/{d}（不是项目名，未动）")
+    if d in projects: moves.append((f"{DATA}/processed/{d}", f"01-Research-Projects/{d}/data"))
+    else: skipped.append(f"{DATA}/processed/{d}（不是项目名，未动）")
 for a in sys.argv:
     if a.startswith("--map="):
         o, n = a[6:].split("=", 1); moves.append((o, n)); skipped[:] = [s for s in skipped if not s.startswith(o + "（")]
@@ -61,10 +118,10 @@ def sub(m, n):
 TEXT = {".py", ".r", ".do", ".ado", ".ipynb", ".md", ".json", ".jsonl", ".yaml", ".yml", ".txt", ".qmd", ".rmd", ".sh", ".ps1", ".bat"}
 SKIP = {".git", "node_modules", "_vendor", "versions"}
 edits = []
-moved_roots = [os.path.normcase(os.path.join(vault, o)) + os.sep for o, n in moves if o.startswith("07-Code")]
+moved_roots = [os.path.normcase(os.path.join(vault, o)) + os.sep for o, n in moves if o.startswith(CODE)]
 for root, dirs, fs in os.walk(vault):
     dirs[:] = [d for d in dirs if d not in SKIP and not d.startswith(("_erc", ".erc", ".obsidian", ".claude", ".agents"))]
-    if os.path.relpath(root, vault).replace("\\", "/").startswith("06-Data/raw"): continue
+    if os.path.relpath(root, vault).replace("\\", "/").startswith(DATA + "/raw"): continue
     for f in fs:
         if os.path.splitext(f)[1].lower() not in TEXT: continue
         p = os.path.join(root, f); rel = os.path.relpath(p, vault).replace("\\", "/")

@@ -12,7 +12,7 @@ task_type: open-ended
 在跑回归之前审查研究设计的因果可信度，产出**分析计划核心**（威胁—检验—证伪矩阵 + 设计能支撑的因果措辞强度）。本 Skill 侧重审查设计；回归通常随后交给 S5 `/econometric-analysis`，需要时在此做快速探查也可以。
 
 ## 2. 前置读取
-- 读取 `Meta/research-standards.md`、`05-Methods/` 既有方法笔记。
+- 读取 `Meta/research-standards.md`、`07-Methods/` 既有方法笔记。
 - 若处于项目 S4：读取 `PROJECT.md`、S3 理论假说与制度/政策冲击要素表（发文日/生效日/门槛/试点表/同期改革）。
 
 > 第 2 步可逐条回答；第 3 步的分方法诊断按设计挑选，不必全做。
@@ -46,4 +46,4 @@ task_type: open-ended
 
 ## 4. 产出与知识回流
 - 输出：识别审查报告 + 基于 `Templates/analysis-plan.md` 的预设分析计划（研究者确认后可冻结，作为 S4 产物与 S8 措辞依据）。
-- 通用方法论经验可沉淀至 `05-Methods/`（`type: method`），更新 `Meta/index.md` 与 `Meta/log.md`。
+- 通用方法论经验可沉淀至 `07-Methods/`（`type: method`），更新 `Meta/index.md` 与 `Meta/log.md`。

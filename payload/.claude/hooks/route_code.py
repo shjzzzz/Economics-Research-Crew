@@ -4,7 +4,7 @@
 Matcher: Write (Claude Code only; Edit/Bash writes are not intercepted).
 
 When a NEW file with a code extension is written anywhere that is not already
-01-Research-Projects/<project>/code/<lang>/... (or 07-Code/<lang>/_shared/ for cross-project code), the call is rewritten (updatedInput) to that path and the model is told
+01-Research-Projects/<project>/code/<lang>/... (or 09-Code/<lang>/_shared/ for cross-project code), the call is rewritten (updatedInput) to that path and the model is told
 the new location (additionalContext), so later Bash/PowerShell runs use the right path.
 
   language by extension : .do .ado -> stata | .R .Rmd -> R | .py .ipynb -> python
@@ -14,7 +14,7 @@ the new location (additionalContext), so later Bash/PowerShell runs use the righ
                            otherwise -> ASK the researcher: name the project, or approve the path.
 
 Left alone: existing files (overwrites), hidden/underscore dirs (.claude, .agents, _vendor, _erc-*),
-thesis/, Meta/, Templates/, 06-Data/, 10-Archive/, <project>/replication/ and anything outside the vault.
+thesis/, Meta/, Templates/, 03-Data/, 11-Archive/, <project>/replication/ and anything outside the vault.
 Escape hatch (researcher only): ERC_ALLOW_ANY_CODE_PATH=1.
 Fails open on malformed input or any unexpected error.
 """
@@ -24,9 +24,9 @@ import os
 import sys
 
 LANG = {".do": "stata", ".ado": "stata", ".r": "R", ".rmd": "R", ".py": "python", ".ipynb": "python"}
-EXEMPT_TOP = {"thesis", "meta", "templates", "06-data", "10-archive"}
+EXEMPT_TOP = {"thesis", "meta", "templates", "03-data", "11-archive"}
 PROJECTS = "01-Research-Projects"
-CODE = "07-Code"
+CODE = "09-Code"
 
 
 def out_json(obj):
@@ -69,7 +69,7 @@ def pick_project(vault):
 
 def route(parts, lang, vault):
     """Target path parts under the vault, or None to leave as is; raises LookupError when no project.
-    Project code lives with the project; only cross-project code stays in 07-Code/<lang>/_shared/."""
+    Project code lives with the project; only cross-project code stays in 09-Code/<lang>/_shared/."""
     top = parts[0].lower()
     langs = ("python", "r", "stata")
     if top == CODE.lower():
@@ -86,7 +86,7 @@ def route(parts, lang, vault):
         if len(parts) > 3 and parts[2].lower() == "replication":
             return None
         rest = parts[2:]
-        if rest[0].lower() in ("code", "scripts", "07-code") and len(rest) > 1:
+        if rest[0].lower() in ("code", "scripts", "09-code") and len(rest) > 1:
             rest = rest[1:]
         if rest[0].lower() in langs and len(rest) > 1:
             rest = rest[1:]

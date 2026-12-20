@@ -2,7 +2,7 @@
 paths:
   - "01-Research-Projects/*/*.md"
   - "01-Research-Projects/*/paper/outline.md"
-  - "04-Theories/**"
+  - "06-Theories/**"
 ---
 
 # 经济学、管理学与社会学思维范式（选题、建模、设计与论证时可参考）

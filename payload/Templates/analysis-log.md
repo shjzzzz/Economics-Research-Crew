@@ -11,8 +11,8 @@ git_commit: ""
 # 实证分析日志（Analysis Log）
 
 ## 1. 输入数据与版本
-- 原始数据路径（`06-Data/raw/...`，只读）与校验和：
-- 衍生数据路径（`06-Data/processed/...`）：
+- 原始数据路径（`03-Data/raw/...`，只读）与校验和：
+- 衍生数据路径（`03-Data/processed/...`）：
 - 软件与核心包版本（Stata / R / Python）：
 
 ## 2. 样本瀑布核算（Sample Waterfall）

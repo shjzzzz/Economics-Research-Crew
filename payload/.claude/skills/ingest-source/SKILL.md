@@ -1,7 +1,7 @@
 ---
 name: ingest-source
 description: "Ingest one source (paper, report, legal document, data note) into the research wiki: analyze first, then write the cards (the researcher can adjust in between); read it under an explicit focus (the project's research question by default) and re-ingest under a new focus without duplicating the card; cross-link concept pages and prepare cite_key for paper writing. Use for 摄入文献、入库、把这篇论文加入知识库、处理 00-Inbox（及 _sources）里的文件."
-argument-hint: "[path to a file under 00-Inbox/ (e.g. 00-Inbox/文献/) or 03-Literature/_sources/] [optional focus: the research question or aspect to read this source for]"
+argument-hint: "[path to a file under 00-Inbox/ (e.g. 00-Inbox/文献/) or 02-Literature/_sources/] [optional focus: the research question or aspect to read this source for]"
 data_access_level: raw
 task_type: open-ended
 ---
@@ -9,11 +9,11 @@ task_type: open-ended
 # Ingest Source（原始来源 → 复利知识库）
 
 ## 1. 目标
-一次处理一个原始来源：先分析，再写入。除孤立文献卡外，也可推动跨文献概念页（`04-Theories/`、`05-Methods/`、`MOC/`）生长，并预置 `cite_key` 桥接论文引文表。分析后是否停下等研究者确认，按研究者的意愿和任务大小定；研究者要先看分析再写入时就停。
+一次处理一个原始来源：先分析，再写入。除孤立文献卡外，也可推动跨文献概念页（`06-Theories/`、`07-Methods/`、`04-MOC/`）生长，并预置 `cite_key` 桥接论文引文表。分析后是否停下等研究者确认，按研究者的意愿和任务大小定；研究者要先看分析再写入时就停。
 
 ## 2. 前置
 1. 可读 `Meta/purpose.md`（未填则按“方向未定”处理）、`Meta/link-map.md`、`Meta/source-registry.md`、`Meta/constraints.md`（研究者的纠正）、`Meta/aliases.csv`（建概念页前查别名，已有规范名则并入）；`Meta/index.md` 在 ≤200 行时可通读，更长时用 `kb_search.py orient/search` 查重与找关联页。
-2. 来源通常在 `00-Inbox/`（如 `00-Inbox/文献/`）或已归档的 `03-Literature/_sources/`。原始文件不移动、不改名、不修改、不删除。
+2. 来源通常在 `00-Inbox/`（如 `00-Inbox/文献/`）或已归档的 `02-Literature/_sources/`。原始文件不移动、不改名、不修改、不删除。
 3. 哈希去重：`python .claude/scripts/wiki_lint.py hash <文件> --vault .`。返回 `ALREADY REGISTERED` 说明已入库；研究者要求**换一个 focus 重新摄入**时，走下面“追加 focus 小节”，不新建文献卡。
 4. **读取与转换**：`python .claude/scripts/wiki_lint.py inspect <文件> --extract --out _erc-tmp/<文件名>.md`，全文写入该文件、终端只显示元信息，再分段读（`suggested_chunks > 1` 时）。装了可选引擎 OpenDocKit 时，`.pdf/.docx/.pptx/.hwp/.hwpx/.odt/.ods/.odp/.rtf/.epub/.doc/.ppt/.xls/.mht/.mbox` 自动经它离线转换（见 `docs/USAGE.md`）；没装时标准库读 `.txt/.md/.csv/.html/.eml/.docx/.xlsx/.pptx`（UTF-8 / UTF-16 / GB18030），PDF 靠 pypdf。同目录 `_parsed/<文件名>/` 下有 MinerU / Docling 导出的 `content_list.json` 或 `.parsed.md` 时优先用（按页输出回归表、LaTeX 公式与图注）；关键事件研究图或系数图可用原生 `Read` 看图片，批量审图可委派子代理回传纯文本。
    - 返回 `scanned_pdf`（退出码 `2`）说明是扫描版，需先 OCR 或 MinerU/Docling 解析，凭猜测补全不可靠。
@@ -37,9 +37,9 @@ task_type: open-ended
 
 ### 第二步：写入
 0. 卡片语法（properties、`[[双链]]`、callout、embed）可参照 `obsidian-markdown`；Obsidian 在运行且 `obsidian help` 可用时可用 `obsidian-cli` 建卡（`create path=…`）、改属性（`property:set`）、查反向链接。CLI 不可用、内容含反斜杠（LaTeX、Windows 路径）或超过约 4 KB 时直接写文件。登记与 `wiki_lint` 照常做。
-1. 按 `Templates/literature-note.md` 写入 `03-Literature/`，frontmatter：`type: literature`、`cite_key`、`title`、`locator`、`claim_scope`、`sources`（指向 `00-Inbox/` 或 `03-Literature/_sources/` 原始文件）、`sha256`、`updated`、`verification`（`verified | unverified`）、`checked`（对照原文核验的日期 YYYY-MM-DD，没有当场对照就留空）；`focus`（可选列表，记录摄入的 focus；旧卡没有视为通用摄入）。本次 focus 的内容写进卡内“Focus 视角”小节，格式 `### Focus：<问题或方面>（YYYY-MM-DD）`。`tags` 中英文并写（含核心概念、方法、政策名）。
+1. 按 `Templates/literature-note.md` 写入 `02-Literature/`，frontmatter：`type: literature`、`cite_key`、`title`、`locator`、`claim_scope`、`sources`（指向 `00-Inbox/` 或 `02-Literature/_sources/` 原始文件）、`sha256`、`updated`、`verification`（`verified | unverified`）、`checked`（对照原文核验的日期 YYYY-MM-DD，没有当场对照就留空）；`focus`（可选列表，记录摄入的 focus；旧卡没有视为通用摄入）。本次 focus 的内容写进卡内“Focus 视角”小节，格式 `### Focus：<问题或方面>（YYYY-MM-DD）`。`tags` 中英文并写（含核心概念、方法、政策名）。
    - **换 focus 重新摄入**：不新建卡、不改 `sha256` 与既有各节；在原卡“Focus 视角”下追加一个新小节，把新 focus 追加进 `focus` 列表，并在“更新记录”写一行日期与 focus。
-2. 更新触及的 `04-Theories/`、`05-Methods/` 或 `MOC/` 页面：追加相关段落与 `[[双链]]`，文末“更新记录”注明日期与来源。涉及时间敏感的税法条文、政策税率或关键实证发现时，可在事实行末附生命周期标签 `[source: <cite_key> | as-of: YYYY-MM-DD]`（修订/废止/撤回时追加 `| valid_to: YYYY-MM-DD` 或 `| retracted: YYYY-MM-DD`，保留原事实行）；汇总页可在页首维护 `<!-- current-picture:start -->` … `<!-- current-picture:end -->` 块（列出当前共识与 `CONFLICT:`）。
+2. 更新触及的 `06-Theories/`、`07-Methods/` 或 `04-MOC/` 页面：追加相关段落与 `[[双链]]`，文末“更新记录”注明日期与来源。涉及时间敏感的税法条文、政策税率或关键实证发现时，可在事实行末附生命周期标签 `[source: <cite_key> | as-of: YYYY-MM-DD]`（修订/废止/撤回时追加 `| valid_to: YYYY-MM-DD` 或 `| retracted: YYYY-MM-DD`，保留原事实行）；汇总页可在页首维护 `<!-- current-picture:start -->` … `<!-- current-picture:end -->` 块（列出当前共识与 `CONFLICT:`）。
 3. 矛盾：在相关页面并列写出两侧主张与来源，记入 `Meta/review-queue.md`（状态 `open`）。
 4. 更新 `Meta/index.md`（每页一行，附 `cite_key`）、在 `Meta/source-registry.md` 登记 SHA256 与访问日期、在 `Meta/log.md` 追加 `## [YYYY-MM-DD] ingest | 标题`。
 5. 研究者认可的同义词行追加到 `Meta/aliases.csv`：先读全文去重（忽略大小写），文件为空时先写表头 `canonical,alias`，只追加。
@@ -48,8 +48,8 @@ task_type: open-ended
 
 ## 3b. 学习模式（研究者说“学习这篇”“精读学习”或 focus 为“学习”时）
 只为学习一篇论文，不为某个项目写作服务。前置照常，抽取与写入收窄为三项：
-1. **分析只抽三项**，每条附定位锚点：**数据**（来源、样本单位与时期、样本量、$Y$/$D$ 的度量）；**识别与方法**（识别策略与外生变化来源、关键假设及作者的检验、估计方法与设定）；**结论**（核心发现的方向与经济量级、作者认定的机制、适用边界）。另列拟追加实例的 `05-Methods/` 方法页，以及拟更新的 `02-Areas/<领域>.md` 领域页（没有合适的页就建议新建）。
-2. **写入**：按 `Templates/paper-study.md` 写入 `03-Literature/`（`type: literature`、`card: study`，其余字段与普通文献卡相同）；在方法页“实例”小节追加一行：`- [[<学习卡>]]：<设定一句话>（<定位锚点>）`，没有该小节就在文末新建；在 `02-Areas/<领域>.md`（不存在时按 `Templates/area-page.md` 新建）“常用数据 / 识别与方法 / 主要结论”三节各追加一行：一句结论 + `[[<学习卡>]]` + 定位锚点，与已有结论冲突时写进“争议与未决”并记入 `Meta/review-queue.md`。然后照常更新 `Meta/index.md`、`source-registry.md`、`log.md` 并运行 `wiki_lint.py map` / `lint`。
+1. **分析只抽三项**，每条附定位锚点：**数据**（来源、样本单位与时期、样本量、$Y$/$D$ 的度量）；**识别与方法**（识别策略与外生变化来源、关键假设及作者的检验、估计方法与设定）；**结论**（核心发现的方向与经济量级、作者认定的机制、适用边界）。另列拟追加实例的 `07-Methods/` 方法页，以及拟更新的 `05-Areas/<领域>.md` 领域页（没有合适的页就建议新建）。
+2. **写入**：按 `Templates/paper-study.md` 写入 `02-Literature/`（`type: literature`、`card: study`，其余字段与普通文献卡相同）；在方法页“实例”小节追加一行：`- [[<学习卡>]]：<设定一句话>（<定位锚点>）`，没有该小节就在文末新建；在 `05-Areas/<领域>.md`（不存在时按 `Templates/area-page.md` 新建）“常用数据 / 识别与方法 / 主要结论”三节各追加一行：一句结论 + `[[<学习卡>]]` + 定位锚点，与已有结论冲突时写进“争议与未决”并记入 `Meta/review-queue.md`。然后照常更新 `Meta/index.md`、`source-registry.md`、`log.md` 并运行 `wiki_lint.py map` / `lint`。
 3. 学习模式不写 focus 小节、不同步论文引文表；以后要用于写作时，再按普通流程补成完整文献卡（换 focus 重新摄入）。
 
 ## 4. 产出

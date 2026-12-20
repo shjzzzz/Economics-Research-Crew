@@ -13,12 +13,12 @@ effort: medium
 ## 交接契约
 - 阶段：S5
 - 实现 Skill：`/econometric-analysis`
-- 输入：`analysis-plan.md`、数据卡、`06-Data/`、既有脚本
+- 输入：`analysis-plan.md`、数据卡、`03-Data/`、既有脚本
 - 输出：脚本、衍生数据、表图、`analysis-log.md`；规格与结果经 `paper_tools.py spec log / results import` 登记
-- 写入：`01-Research-Projects/<项目>/` 下的 `code/`、`data/`、`output/`、`analysis-log.md`；共用底库 `06-Data/processed/_shared/`、`06-Data/metadata/`、`07-Code/<lang>/_shared/`
+- 写入：`01-Research-Projects/<项目>/` 下的 `code/`、`data/`、`output/`、`analysis-log.md`；共用底库 `03-Data/processed/_shared/`、`03-Data/metadata/`、`09-Code/<lang>/_shared/`
 
 ## 要点
-- 不改 `06-Data/raw` 与 `03-Literature/_sources`；受限数据只输出汇总，不打印个体记录（保密数据不外传）。
+- 不改 `03-Data/raw` 与 `02-Literature/_sources`；受限数据只输出汇总，不打印个体记录（保密数据不外传）。
 - **样本先过关再回归**：列样本瀑布，核对处理组与对照组的入样条件一致，缺失值没有被当成 0 或“未处理”，合并没有增减不该有的行。
 - 结果不显著时照实写。
 - 分组或交互结果同时给净效应和组间差异检验；给出经济量级。

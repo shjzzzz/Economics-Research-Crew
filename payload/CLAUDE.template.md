@@ -16,10 +16,10 @@
 ## 二、文件地图
 | 层级 | 路径 | 边界 |
 |---|---|---|
-| Tier 0 原始只读 | `03-Literature/_sources`、`06-Data/raw`、根目录既有笔记 | 不改写、不移动；不自动视为已核实 |
-| Tier 1 知识库 | `02-Areas`、`03-Literature`、`04-Theories`、`05-Methods`、`08-Research-Notes`、`MOC` | 领域页、文献卡、理论、方法、综合页、主题枢纽 |
-| Tier 2 项目 | `01-Research-Projects/<项目>/`（`code/`、`data/`、`output/`、`paper/`） | 项目产物放在项目文件夹内；多项目共用放 `06-Data/processed/_shared`、`07-Code/<lang>/_shared` |
-| Tier 3 交付归档 | `09-Writing`、`10-Archive` | 独立文稿；结项归档 |
+| Tier 0 原始只读 | `02-Literature/_sources`、`03-Data/raw`、根目录既有笔记 | 不改写、不移动；不自动视为已核实 |
+| Tier 1 知识库 | `02-Literature`、`04-MOC`、`05-Areas`、`06-Theories`、`07-Methods`、`08-Research-Notes` | 领域页、文献卡、理论、方法、综合页、主题枢纽 |
+| Tier 2 项目 | `01-Research-Projects/<项目>/`（`code/`、`data/`、`output/`、`paper/`） | 项目产物放在项目文件夹内；多项目共用放 `03-Data/processed/_shared`、`09-Code/<lang>/_shared` |
+| Tier 3 交付归档 | `10-Writing`、`11-Archive` | 独立文稿；结项归档 |
 | Meta | `Meta/` | 规范、账本与机读文件（清单见 `Meta/vault-map.md`） |
 
 新增或下载的文件同一轮用 `orchestrator.py intake` 归位登记；重复性错误记入 `Meta/memory/lessons.md`。

@@ -12,7 +12,7 @@ task_type: open-ended
 把经济直觉与行为/制度机制转化为严谨的形式化模型，推导出**可区分竞争性机制的排他性可检验假说**，并明确理论比较静态如何映射到实证回归系数。**不写装饰性数学方程，不允许无推导的命题。**
 
 ## 2. 前置读取（规划前 Pre-RAG）
-- 读取 `Meta/purpose.md`、`Meta/constraints.md`（研究者的纠正）、`Meta/link-map.md`（枢纽页）、`Meta/mechanism-library.md`（公共经济学 × 行为经济学机制起点，参考文献均标“待核实”，引用前先核实）与 `04-Theories/` 既有笔记。
+- 读取 `Meta/purpose.md`、`Meta/constraints.md`（研究者的纠正）、`Meta/link-map.md`（枢纽页）、`Meta/mechanism-library.md`（公共经济学 × 行为经济学机制起点，参考文献均标“待核实”，引用前先核实）与 `06-Theories/` 既有笔记。
 - 若属于项目 S3：读取 `01-Research-Projects/<项目>/PROJECT.md` 及 S2 文献缺口、S3 制度与政策事实。
 - 按 `.claude/rules/economic-thinking.md` 自动选主范式与竞争范式（有 `[thinking]` 提示先用提示），推敲机制与模型。
 
@@ -31,4 +31,4 @@ task_type: open-ended
 
 ## 4. 产出与知识回流
 - 输出：模型设定、假设表、逐步推导、比较静态、竞争机制排他推论表、简化式映射与强假设清单。
-- 跨项目可复用的机制模型写入 `04-Theories/`（frontmatter 含 `type: theory`、`sources`、`updated`、`verification`），更新 `Meta/index.md` 与 `Meta/log.md`；项目专属假说同步写入 `PROJECT.md`：假说每条一行 `H1：…`，机制每条一行 `M1（H1）：…`（括号内写服务的假说，后接排他性可检验推论），供 S4 检验矩阵与 S8 主张清单按编号对接；交关卡前运行 `python .claude/scripts/orchestrator.py links` 查看未对上的编号。
+- 跨项目可复用的机制模型写入 `06-Theories/`（frontmatter 含 `type: theory`、`sources`、`updated`、`verification`），更新 `Meta/index.md` 与 `Meta/log.md`；项目专属假说同步写入 `PROJECT.md`：假说每条一行 `H1：…`，机制每条一行 `M1（H1）：…`（括号内写服务的假说，后接排他性可检验推论），供 S4 检验矩阵与 S8 主张清单按编号对接；交关卡前运行 `python .claude/scripts/orchestrator.py links` 查看未对上的编号。

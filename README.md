@@ -67,7 +67,7 @@
 
 | Skill / 工具 | 用途 | 核心机制 |
 |---|---|---|
-| `/ingest-source` | 两步摄入 `03-Literature/_sources/` 来源 | SHA256 去重 → 按 focus（默认项目研究问题）先分析并停下等确认 → 写文献卡（中英双语 tags，提议 `aliases.csv` 同义词）；换 focus 重摄入只追加小节；说“学习这篇”走学习模式：只记数据 / 识别与方法 / 结论（`paper-study.md`），并追加到方法页与 `02-Areas/<领域>.md` 领域学习页 |
+| `/ingest-source` | 两步摄入 `02-Literature/_sources/` 来源 | SHA256 去重 → 按 focus（默认项目研究问题）先分析并停下等确认 → 写文献卡（中英双语 tags，提议 `aliases.csv` 同义词）；换 focus 重摄入只追加小节；说“学习这篇”走学习模式：只记数据 / 识别与方法 / 结论（`paper-study.md`），并追加到方法页与 `05-Areas/<领域>.md` 领域学习页 |
 | `kb_search.py` | 全库本地全文召回 | SQLite FTS5 + BM25、中文 bigram、同义词展开、`--expand-links` 沿双链扩展；每条命中带锚点与 `coverage`，弱匹配会提示；结果与规格账本也可检索（`--scope meta`）；`eval` 计算 recall@k 与 MRR |
 | `/query-wiki` | 基于知识库与决策记录作答 | 先召回、再读 `Meta/index.md` 与枢纽页、沿 `[[双链]]` 展开；命中只是线索，结论回到原文核对，零命中即答“库内证据不足” |
 | `/wiki-lint` | 知识库确定性体检与语义审计 | `wiki_lint.py lint/map` + `paper_tools.py report` + 矛盾/过时/知识回流检查（批准后再修） |
@@ -88,7 +88,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | `tools/check_upstreams.py` | `list`、`check [--repo NAME] [--out FILE] [--json]`、`verify`、`mark-audited --repo NAME --sha S [--tag T]` | **零 LLM 额度**一次检测全部上游（`academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers`、`Auto-Empirical-Research-Skills`、`agy-wiki`、`SuperARIS`、`agentero`、`opendockit`），按各自清单映射受影响模块并输出原生适配简报；**上游演进层**全在 `tools/upstreams/`：每个上游一份清单（`<名>.json`，加第 4、5 个上游只需加一份清单），每次审计一份评估记录（`reviews/<名>-<日期>.md`，ADOPT/ADAPT/INSPIRE/REJECT 表；没有记录 `mark-audited` 拒绝前移基线），每个已采纳设计挂上测试锚点（`verify` 离线核对，锚点失效即报错）；GitHub Actions 每周一自动运行，有更新时开 issue，**只检测，不自动改库** |
 | `tools/check_ars_updates.py` | `check [--out FILE] [--json]`、`mark-audited --tag T --sha S` | ARS 单上游检测（`check_upstreams.py` 的底层，保持兼容） |
 | `tools/erc_cli.py` + `install.sh` | `install / test / sync / check-ars / check-upstreams` | Windows 11 与 macOS / Linux 跨平台安装、校验与同步，自动适配 `python` / `python3` hook 命令 |
-| 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据、确认引文/结果、手改机读账本或写 Zotero 云端时弹窗由研究者决定（派发 Agent 不拦截，只记录）；草稿未知引文/结果即时告警；改稿前自动备份到 `paper/versions/`；新建 Stata/R/Python 脚本自动归入 `07-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
+| 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据、确认引文/结果、手改机读账本或写 Zotero 云端时弹窗由研究者决定（派发 Agent 不拦截，只记录）；草稿未知引文/结果即时告警；改稿前自动备份到 `paper/versions/`；新建 Stata/R/Python 脚本自动归入 `09-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
 
 ---
 
@@ -96,10 +96,10 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 
 | 层级 | 目录 | 职责与隔离边界 |
 |---|---|---|
-| **Tier 0 原始只读层** | `03-Literature/_sources/`、`06-Data/raw/`、库内既有笔记（文献库/知识库） | **不可变**（hook 拦写）；保持原位、按目录检索、不自动视为已核实结论 |
-| **Tier 1 跨项目复利层** | `02-Areas/`、`03-Literature/`、`04-Theories/`、`05-Methods/`、`08-Research-Notes/`、`MOC/` | 跨项目复用的结构化文献卡（含 `cite_key` 与三层定位锚点）、机制页、方法页、综合页与枢纽页 |
-| **Tier 2 项目执行层** | `01-Research-Projects/<项目>/`、`06-Data/{processed,metadata}/`、`07-Code/{stata,python,R}/` | 仅 `PROJECT.md` 进索引与双链图；`STATE.json`、`analysis-plan.md` 与 `paper/` 过程稿/版本快照不污染全库图谱 |
-| **Tier 3 交付与归档层** | `09-Writing/`、`10-Archive/` | `09-Writing/` 仅放**非完整研究项目的独立文稿**（政策简报/评论/讲义）；`10-Archive/` 结项归档 |
+| **Tier 0 原始只读层** | `02-Literature/_sources/`、`03-Data/raw/`、库内既有笔记（文献库/知识库） | **不可变**（hook 拦写）；保持原位、按目录检索、不自动视为已核实结论 |
+| **Tier 1 跨项目复利层** | `02-Literature/`、`04-MOC/`、`05-Areas/`、`06-Theories/`、`07-Methods/`、`08-Research-Notes/` | 跨项目复用的结构化文献卡（含 `cite_key` 与三层定位锚点）、机制页、方法页、综合页与枢纽页 |
+| **Tier 2 项目执行层** | `01-Research-Projects/<项目>/`、`03-Data/{processed,metadata}/`、`09-Code/{stata,python,R}/` | 仅 `PROJECT.md` 进索引与双链图；`STATE.json`、`analysis-plan.md` 与 `paper/` 过程稿/版本快照不污染全库图谱 |
+| **Tier 3 交付与归档层** | `10-Writing/`、`11-Archive/` | `10-Writing/` 仅放**非完整研究项目的独立文稿**（政策简报/评论/讲义）；`11-Archive/` 结项归档 |
 | **Meta 控制面** | `Meta/` | **静态规范**（`purpose` / `research-standards` / `collaboration-protocol` / `style-guide` / `mechanism-library` / `thinking-paradigms` / `ai-tells.json`）、**协作账本**（`index` / `log` / `review-queue` / `decisions` / `constraints` / `source-registry` / `impossible`；另有 `aliases.csv` 术语别名表）、**脚本独占机读文件**（`citation-map.json` / `results-ledger.json` / `spec-ledger.json` / `run-ledger.jsonl` / `folder-map.md` / `link-map.md`） |
 
 两张自动生成地图（`Meta/folder-map.md`、`Meta/link-map.md`）及其精简版写入 `CLAUDE.local.md` / `AGENTS.md` 的 `ERC:MAP` 标记之间，由 `wiki_lint.py map` 生成。
@@ -148,7 +148,7 @@ chmod +x install.sh
 ./install.sh check-upstreams                                                # 检测全部上游更新
 ```
 
-> 所有安装器只新增不覆盖，不生成备份目录，`-Update` 就地覆盖未改过的文件，需要回退请用 git。详细操作手册见 [docs/USAGE.md](docs/USAGE.md)。
+> 所有安装器只新增不覆盖，不生成备份目录，只建核心目录（`00-Inbox`、`01-Research-Projects`、`02-Literature/_sources`、`03-Data/raw`、`03-Data/processed`、`MOC`），其余目录首次写入时才创建，`-Update` 就地覆盖未改过的文件，需要回退请用 git。详细操作手册见 [docs/USAGE.md](docs/USAGE.md)。
 
 ---
 
