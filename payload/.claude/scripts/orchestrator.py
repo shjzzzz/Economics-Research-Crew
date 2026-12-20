@@ -2,21 +2,21 @@
 """Orchestration layer for the Research Director (/research-pipeline).
 
 Keeps a machine-readable project state (STATE.json), an append-only run ledger
-(Meta/run-ledger.jsonl) and enforces stage order / retries / researcher gates.
+(Meta/run-ledger.jsonl) and records stage progress and researcher gates; nothing here stops a dispatch.
 Pure standard library; no model calls.
 
 Commands (run from the vault root, or pass --vault):
   init <project_dir> [--title T]     create STATE.json at S1 (project_dir under 01-Research-Projects/)
   status [--json]                    where the project is
-  next                               what to do now (stage, owner, missing artifacts, retries)
+  next                               what to do now (stage, owner, missing artifacts, failures)
   artifact <path>... [--stage Sn]    register stage outputs (must exist, be non-empty, be inside the vault)
   verify [--stage Sn]                check the stage's exit criteria (exit 1 when not met)
   gate --decision pass|revise|return|stop --note TEXT [--unchecked TEXT] [--to Sn] [--force] [--fatal-resolved]
-                                     record the researcher's decision at a gate (only the researcher decides)
+                                     record the researcher's decision at a gate; unmet exit criteria are listed and recorded
   fail --agent A --reason R [--category C]
-                                     record a failed dispatch; reports retry budget & same-error streak
+                                     record a failed dispatch
   recover                            mark stale "running" dispatches abandoned
-  enforce on|off                     toggle hook enforcement for this project
+  enforce on|off                     kept for old scripts; has no effect
   log [-n N]                         tail the run ledger
   trace [--json]                     summarize per-stage dispatches, fails, duration and forced gates
   links [--json] [--strict]          cross-stage id chain: hypotheses H# (PROJECT.md) -> mechanisms M# (S3) -> test rows
@@ -233,36 +233,6 @@ def skipped_checks_for(cfg, st, sid):
     return set((p.get("skip_checks") or {}).get(sid, []))
 
 
-def retry_budget(cfg):
-    """Dispatches allowed per agent and stage: the first attempt plus max_retries."""
-    return 1 + cfg.get("max_retries", 2)
-
-
-def agent_stage_index(cfg, agent):
-    for i, s in enumerate(cfg["stages"]):
-        if agent in s.get("agents", []):
-            return i
-    return -1
-
-
-def stage_dispatch_count(vault, project, sid):
-    """Count dispatch_request events for project+stage since the last revise/return/init reset."""
-    n = 0
-    for r in ledger_read(vault):
-        if r.get("project") != project:
-            continue
-        ev = r.get("event")
-        if ev == "init":
-            n = 0
-        elif ev == "gate" and r.get("decision") == "return":
-            n = 0
-        elif ev == "gate" and r.get("decision") == "revise" and r.get("stage") == sid:
-            n = 0
-        elif ev == "dispatch_request" and r.get("stage") == sid:
-            n += 1
-    return n
-
-
 def running_dispatches(vault, cfg):
     """Dispatches that were requested/started but have no stop yet and are not stale or abandoned."""
     stale = datetime.timedelta(minutes=cfg.get("stale_minutes", 30))
@@ -435,7 +405,7 @@ def cmd_init(a):
         stages_map[sid] = {"status": status, "artifacts": [], "attempts": {}}
     stages_map[start_sid]["status"] = "in_progress"
     st = {"project": name, "title": a.title or name, "profile": prof,
-          "active": True, "enforce": True, "status": "active",
+          "active": True, "status": "active",
           "gate_state": "auto", "blockers": [],
           "created": now(), "stage": start_sid,
           "stages": stages_map,
@@ -487,8 +457,8 @@ def cmd_status(a):
         print(json.dumps(st, ensure_ascii=False, indent=2))
         return
     prof = profile_name(cfg, st)
-    print("项目：%s  轨道：%s  状态：%s  当前阶段：%s  闸门：%s  强制：%s" % (
-        st["project"], prof, st["status"], st["stage"], st.get("gate_state", "auto"), "开" if st.get("enforce", True) else "关"))
+    print("项目：%s  轨道：%s  状态：%s  当前阶段：%s  闸门：%s" % (
+        st["project"], prof, st["status"], st["stage"], st.get("gate_state", "auto")))
     if st.get("blockers"):
         print("阻塞项：%s" % "；".join(str(b) for b in st["blockers"]))
     by_id = {s["id"]: s for s in cfg["stages"]}
@@ -518,22 +488,14 @@ def cmd_next(a):
     nxt = next_stage_id(cfg, st, sid)
     print("当前阶段 %s %s（轨道：%s / %s）；负责：%s%s" % (
         sid, s["name"], prof, plabel, s["owner"], ("；下一阶段：%s" % nxt) if nxt else "（终检）"))
-    max_disp = cfg.get("max_stage_dispatches", 8)
-    cur_disp = stage_dispatch_count(vault, st["project"], sid)
     agents = list(s.get("agents", [])) + [ag for ag in sorted(rec["attempts"]) if ag not in s.get("agents", [])]
-    if cur_disp or agents:
-        suffix = "（已触发熔断：停下并按降级格式汇报阶段进展与阻塞原因，等研究者决定 revise/return/stop）" if cur_disp >= max_disp else ""
-        print("  阶段派发步数：%d / %d%s" % (cur_disp, max_disp, suffix))
-    if agents:
-        budget = retry_budget(cfg)
-        fails = [e for e in ledger_read(vault) if e.get("event") == "fail"
-                 and e.get("project") == st["project"] and e.get("stage") == sid]
-        for ag in agents:
-            n = rec["attempts"].get(ag, 0)
-            print("  Agent %s：已失败 %d 次，%s" % (ag, n, "可重试" if n < budget else "已达重试上限，停下并向研究者报告"))
-            last = [e for e in fails if e.get("agent") == ag]
-            if n and last:
-                print("    上次失败原因：%s（重试时必须把它附进任务简报）" % last[-1].get("reason", ""))
+    fails = [e for e in ledger_read(vault) if e.get("event") == "fail"
+             and e.get("project") == st["project"] and e.get("stage") == sid]
+    for ag in agents:
+        n = rec["attempts"].get(ag, 0)
+        last = [e for e in fails if e.get("agent") == ag]
+        if n and last:
+            print("  Agent %s：已失败 %d 次；上次失败原因：%s（重派时附进任务简报会有帮助）" % (ag, n, last[-1].get("reason", "")))
     problems = verify_stage(vault, cfg, st, sid)
     replans = [e for e in ledger_read(vault) if e.get("event") == "replan"
                and e.get("project") == st["project"] and e.get("stage") == sid]
@@ -547,10 +509,10 @@ def cmd_next(a):
     if problems:
         print_problems("通过关卡前还缺：", problems)
     else:
-        print("退出条件已满足。请向研究者汇报，并询问关卡问题：「%s」" % s["gate"])
-        print("研究者表态后，再运行：orchestrator.py gate --decision pass|revise|return|stop --note \"…\"")
+        print("退出条件已满足。可向研究者汇报，关卡问题：「%s」" % s["gate"])
+        print("研究者表态后可运行：orchestrator.py gate --decision pass|revise|return|stop --note \"…\"")
         if s.get("require_unchecked"):
-            print("本阶段通过须再加 --unchecked \"本次检查没有覆盖的一件事\"（研究者亲写）。")
+            print("本阶段通过时建议再加 --unchecked \"本次检查没有覆盖的一件事\"（研究者亲写）。")
 
 
 def cmd_artifact(a):
@@ -598,7 +560,7 @@ def cmd_verify(a):
     ledger_append(vault, "verify", project=st["project"], stage=sid, ok=not problems, problems=problems or None,
                   advisories=advisories or None)
     if advisories:
-        print_problems("提示（不阻断关卡，S12 终检时会阻断）：", advisories)
+        print_problems("提示（不阻断）：", advisories)
     if problems:
         print_problems("阶段 %s 未满足退出条件：" % sid, problems)
         sys.exit(1)
@@ -606,20 +568,6 @@ def cmd_verify(a):
 
 
 FAIL_CATEGORIES = ("context", "tool", "permission", "data", "spec", "other")
-
-
-def error_fingerprint(reason):
-    """Normalize a failure reason into a short fingerprint for same-error loop detection."""
-    s = re.sub(r"[A-Za-z]:[/\\][^\s'\"]+|/[^\s'\"]+", "<path>", (reason or "").strip().lower())
-    s = re.sub(r"\b\d+(?:\.\d+)?\b", "<n>", s)
-    s = re.sub(r"\s+", " ", s).strip()
-    return s[:80]
-
-
-def same_error_streak(proj, sid, agent):
-    """Return (streak, fingerprint) for consecutive identical failures of (sid, agent)."""
-    lf = (proj.get("stages", {}).get(sid, {}).get("last_fail") or {}).get(agent) or {}
-    return int(lf.get("streak") or 0), str(lf.get("fp") or "")
 
 
 def _append_gate_receipt(vault, st, sid, stage_name, entry, problems):
@@ -667,7 +615,7 @@ def cmd_gate(a):
     rec = st["stages"][sid]
     unchecked = (a.unchecked or "").strip()
     if a.decision == "pass" and cfg["stages"][idx].get("require_unchecked") and not unchecked:
-        sys.exit("阶段 %s 通过须加 --unchecked \"…\"，由研究者写下本次检查没有覆盖的一件事（--force 不能代替）。" % sid)
+        print("提示：阶段 %s 通过时通常由研究者写下本次检查没有覆盖的一件事（--unchecked \"…\"）。" % sid)
     entry = {"ts": now(), "stage": sid, "decision": a.decision, "note": a.note, "forced": bool(a.force)}
     if unchecked:
         entry["unchecked"] = unchecked
@@ -675,13 +623,13 @@ def cmd_gate(a):
     if a.decision == "pass":
         problems = verify_stage(vault, cfg, st, sid)
         if sid == "S7" and not a.fatal_resolved:
-            problems.append("S7 通过必须加 --fatal-resolved，表示研究者确认致命问题已解决")
-        if problems and not a.force:
-            print_problems("阶段 %s 未满足退出条件，不能通过（研究者坚持时用 --force 并在 --note 写明原因）：" % sid, problems)
-            sys.exit(1)
-        if a.force:  # researcher override (SOFT-GATE): keep the audit trail of exactly what was waived ([] = nothing was unmet)
+            problems.append("S7 通过时通常加 --fatal-resolved，表示研究者确认致命问题已解决")
+        if problems:  # recorded, not refused: the researcher decides
+            print_problems("阶段 %s 仍有未满足的退出条件（已记入回执与账本）：" % sid, problems)
+        if problems or a.force:  # keep the audit trail of what was unmet ([] = nothing was unmet)
             unmet = [str(p) for p in problems]
             entry["unmet"] = unmet
+            entry["forced"] = True
         rec["status"] = "passed"
         _append_gate_receipt(vault, st, sid, cfg["stages"][idx]["name"], entry, problems)
         nxt = next_stage_id(cfg, st, sid)
@@ -695,9 +643,8 @@ def cmd_gate(a):
             msg = "全部阶段通过，项目完成。"
     elif a.decision == "revise":
         rec["attempts"] = {}
-        rec["last_fail"] = {}
         rec["status"] = "in_progress"
-        msg = "阶段 %s 退回修改（重试计数已清零）。" % sid
+        msg = "阶段 %s 退回修改（失败计数已清零）。" % sid
     elif a.decision == "return":
         order = profile_order(cfg, st)
         cur_pos = stage_pos(cfg, st, sid)
@@ -707,7 +654,6 @@ def cmd_gate(a):
         for rsid in order[to_pos:]:
             st["stages"][rsid]["status"] = "pending"
             st["stages"][rsid]["attempts"] = {}
-            st["stages"][rsid]["last_fail"] = {}
         st["stage"] = a.to
         st["stages"][a.to]["status"] = "in_progress"
         entry["to"] = a.to
@@ -718,32 +664,20 @@ def cmd_gate(a):
     st["history"].append(entry)
     save(vault, path, st)
     ledger_append(vault, "gate", project=st["project"], stage=sid, decision=a.decision, note=a.note,
-                  to=entry.get("to"), forced=bool(a.force) or None, unmet=unmet, unchecked=unchecked or None)
+                  to=entry.get("to"), forced=entry["forced"] or None, unmet=unmet, unchecked=unchecked or None)
     print(msg)
 
 
 def cmd_fail(a):
-    cfg = load_cfg()
     vault, path, st = project_ctx(a)
     sid = st["stage"]
     rec = st["stages"][sid]
     rec["attempts"][a.agent] = rec["attempts"].get(a.agent, 0) + 1
-    n, budget = rec["attempts"][a.agent], retry_budget(cfg)
-    fp = error_fingerprint(a.reason)
-    lf = rec.setdefault("last_fail", {})
-    prev = lf.get(a.agent) or {}
-    streak = (int(prev.get("streak") or 0) + 1) if (fp and prev.get("fp") == fp) else 1
-    lf[a.agent] = {"fp": fp, "streak": streak, "category": a.category}
+    n = rec["attempts"][a.agent]
     save(vault, path, st)
     ledger_append(vault, "fail", project=st["project"], stage=sid, agent=a.agent, reason=a.reason,
-                  attempts=n, category=a.category, fingerprint=fp or None, streak=streak)
-    if n >= budget:
-        print("%s 已失败 %d 次，达到上限。停下，向研究者报告原因；研究者决定 revise 后计数才清零。" % (a.agent, n))
-    elif streak >= 2:
-        print("已记录失败（%s 第 %d 次）；同一错误已连续出现 %d 次（%s），触发同错熔断：请先修正输入或环境再重试。"
-              % (a.agent, n, streak, fp[:40]))
-    else:
-        print("已记录失败（%s 第 %d 次）。还可重试 %d 次；请先说明原因再重试。" % (a.agent, n, budget - n))
+                  attempts=n, category=a.category)
+    print("已记录失败（%s 第 %d 次）。" % (a.agent, n))
 
 
 def cmd_recover(a):
@@ -757,11 +691,7 @@ def cmd_recover(a):
 
 
 def cmd_enforce(a):
-    vault, path, st = project_ctx(a)
-    st["enforce"] = a.mode == "on"
-    save(vault, path, st)
-    ledger_append(vault, "enforce", project=st["project"], enforce=st["enforce"])
-    print("强制已%s。" % ("开启" if st["enforce"] else "关闭（hook 只记录，不拦截）"))
+    print("enforce 已不再起作用：派发不会被拦截，仅记录到 run ledger。")
 
 
 def cmd_log(a):
@@ -1054,8 +984,6 @@ def build_checkpoint(vault, path, st, cfg=None):
     rec = (st.get("stages") or {}).get(sid, {"artifacts": [], "attempts": {}})
     problems = verify_stage(vault, cfg, st, sid) if idx >= 0 else []
     gaps, _ = link_report(vault, path, st)
-    max_disp = cfg.get("max_stage_dispatches", 8)
-    cur_disp = stage_dispatch_count(vault, st["project"], sid)
     fails = [e for e in ledger_read(vault) if e.get("event") == "fail"
              and e.get("project") == st["project"] and e.get("stage") == sid]
     recent_fails = ["%s: %s" % (e.get("agent", "?"), (e.get("reason") or "")[:80]) for e in fails[-3:]]
@@ -1067,7 +995,7 @@ def build_checkpoint(vault, path, st, cfg=None):
     next_action = (
         "修复当前阶段退出缺口后运行 `orchestrator.py verify`"
         if problems else
-        "退出条件已满足：向研究者汇报并询问关卡「%s」，表态后运行 `orchestrator.py gate`" % stage.get("gate", "")
+        "退出条件已满足：可向研究者汇报关卡「%s」，表态后运行 `orchestrator.py gate`" % stage.get("gate", "")
     )
     return {
         "ts": now(),
@@ -1079,7 +1007,6 @@ def build_checkpoint(vault, path, st, cfg=None):
         "owner": stage.get("owner", ""),
         "gate_state": st.get("gate_state", "auto"),
         "blockers": list(st.get("blockers") or []),
-        "dispatches": "%d/%d" % (cur_disp, max_disp),
         "artifacts": list(rec.get("artifacts") or []),
         "problems": list(problems),
         "link_gaps": len(gaps),
@@ -1102,8 +1029,8 @@ def render_checkpoint_md(cp):
         "",
         "# Session Checkpoint — %s (%s %s)" % (cp["project"], cp["stage"], cp["stage_name"]),
         "",
-        "- **轨道**：%s | **状态**：%s | **负责**：%s | **派发步数**：%s | **闸门**：%s" % (
-            cp.get("profile", "empirical-causal"), cp["status"], cp["owner"], cp["dispatches"], cp["gate_state"]),
+        "- **轨道**：%s | **状态**：%s | **负责**：%s | **闸门**：%s" % (
+            cp.get("profile", "empirical-causal"), cp["status"], cp["owner"], cp["gate_state"]),
         "- **下一步**：%s" % cp["next_action"],
     ]
     if cp["blockers"]:
@@ -1233,7 +1160,7 @@ def diagnose_project(vault, path, st, fix=False):
             "kind": "recent_fail",
             "detail": "阶段 %s 累计失败 %d 次；最近一次 %s：%s" % (
                 sid, len(stage_fails), last.get("agent", "?"), (last.get("reason") or "")[:80]),
-            "fix": "重试时将失败原因附入交接单；若已达上限请向研究者汇报后运行 orchestrator.py gate --decision revise",
+            "fix": "重试时将失败原因附入交接单；需要时由研究者决定 orchestrator.py gate --decision revise",
         })
 
     bloated = [e for e in rows if e.get("event") == "stop" and int(e.get("final_chars") or 0) > SUBAGENT_BLOAT_CHARS]

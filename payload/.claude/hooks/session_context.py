@@ -89,7 +89,7 @@ def main():
                 prof = orc.profile_name(cfg, st)
                 lines.append(
                     "[%s] 项目：%s（轨道：%s）；当前阶段：%s %s（负责：%s）；退出条件缺口：%d 项%s；"
-                    "恢复上下文请先运行 `python .claude/scripts/orchestrator.py next` 并读取 `Meta/decisions.md`。"
+                    "恢复上下文可先运行 `python .claude/scripts/orchestrator.py next` 并读取 `Meta/decisions.md`。"
                     % (tag, st.get("project", ""), prof, sid, stage["name"], stage["owner"], len(problems), cp_hint)
                 )
                 if src == "compact" and problems:
@@ -102,7 +102,7 @@ def main():
         if os.path.isfile(purpose):
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
-                    lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（须由研究者亲自填写，不得代编；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
+                    lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（方向由研究者填写；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
         src = data.get("source") or "startup"
         git_marker = os.path.join(vault, ".git")
         if os.path.isfile(git_marker):

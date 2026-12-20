@@ -17,17 +17,7 @@
         "payload/.claude/ECONOMICS-RESEARCH.md"
       ],
       "tests": [
-        "ECONOMICS-RESEARCH.md declares 3 minimal redlines"
-      ]
-    },
-    {
-      "id": "smart-advisory-hooks",
-      "erc_files": [
-        "payload/.claude/hooks/orchestrator_guard.py",
-        "payload/.claude/hooks/session_context.py"
-      ],
-      "tests": [
-        "orchestrator_guard emits early smart advisory"
+        "ECONOMICS-RESEARCH.md keeps 3 data/authenticity protections"
       ]
     },
     {

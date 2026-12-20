@@ -353,8 +353,8 @@ def cmd_test(a):
             fm = parse_frontmatter_simple(p)
             if not fm or fm.get("name") != ag or not fm.get("description"):
                 errors.append("agent frontmatter 无效: %s/agents/%s.md" % (root, ag))
-            if fm and (fm.get("data_access_level") not in valid_access or fm.get("task_type") not in valid_task):
-                errors.append("agent 缺少或无效的 data_access_level/task_type: %s/agents/%s.md" % (root, ag))
+            if fm and fm.get("task_type") not in valid_task:
+                errors.append("agent 缺少或无效的 task_type: %s/agents/%s.md" % (root, ag))
         for sk in SKILLS:
             p = os.path.join(vault, root, "skills", sk, "SKILL.md")
             if not os.path.isfile(p):

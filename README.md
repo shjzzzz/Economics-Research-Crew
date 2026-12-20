@@ -20,7 +20,7 @@
 
 ## 一、设计哲学与主线：一张网、两条主线、四个接口
 
-> **设计哲学（详本见 [payload/Meta/philosophy.md](payload/Meta/philosophy.md)）**：以**康德三大批判**与**丹尼尔·卡尼曼《思考，快与慢》及前景理论**为总指导思想——用《纯粹理性批判》划定经验事实与推论的界限（账本溯源、证据不足即止损）；用《实践理性批判》将硬性红线拉到最低（仅守原始层只读、引文数字真实可复现、人类裁决权三条绝对底线）；以**《判断力批判》的“反思判断力”**为核心枢纽，把机械规则交给确定性脚本（规定判断力），把理论创造与论证张力还给研究者；用**双系统分工**（低摩擦智能提醒与章节证据包服务系统 1，冷上下文独立审稿、`--unchecked` 盲区与规格账本激活系统 2）与**前景理论非对称防损**（不可逆损失零容忍、以基线为参照点可衡量演进）统摄全部人机协作细节。
+> **设计哲学（详本见 [payload/Meta/philosophy.md](payload/Meta/philosophy.md)）**：以**康德三大批判**与**丹尼尔·卡尼曼《思考，快与慢》及前景理论**为总指导思想——用《纯粹理性批判》划定经验事实与推论的界限（账本溯源、证据不足时如实说明）；用《实践理性批判》将约束拉到最低（只保留数据与真实性三项保护：原始层与保密数据、引文数字真实可复现、研究者亲自核对的记录由研究者作出）；以**《判断力批判》的“反思判断力”**为核心枢纽，把机械规则交给确定性脚本（规定判断力），把理论创造与论证张力还给研究者；用**双系统分工**（低摩擦提示与章节证据包服务系统 1，冷上下文独立审稿、`--unchecked` 盲区与规格账本激活系统 2）与**前景理论非对称防损**（不可逆损失零容忍、以基线为参照点可衡量演进）统摄全部人机协作细节。
 
 本项目不是 Skill 合集，而是一条从输入到终稿的连通链路。设计只沿两条主线展开，其余能力都挂在这两条线上：
 
@@ -30,7 +30,7 @@
 | **主线 A · RAG-wiki 证据面** | 两步摄入写入 wiki → `kb_search` 本地全文召回 → `/query-wiki` 带锚点问答、`/literature-review` 引文核验 → 把 `cite_key` 与 `locator` 送进设计与写作 | `/ingest-source`、`/query-wiki`、`/wiki-lint`、`kb_search.py` |
 | **主线 B · AERS 实证面** | 冻结分析计划 → 按计划估计，每个规格登记入账 → 独立审稿查“试了多少、报告多少” → 只用已登记的数与引文写作 → 复现包与投稿前审计 | S1–S12 的 Skill 与 7 个隔离 Agent |
 | **共享账本** | 两条主线之间只通过账本交接：`results-ledger.json`（`{{res:id}}`）、`spec-ledger.json`（每个规格）、`citation-map.json`（`[@key]` + 定位锚点）；账本也进入 `kb_search` 索引 | `Meta/` |
-| **阶段关卡** | 上一阶段的产物变成下一阶段的机械检查；检查通过后仍由研究者 `gate` 拍板，AI 不能自判放行 | `orchestrator.py`、`paper_tools.py stage_check`、`orchestrator_guard` hook |
+| **阶段关卡** | 上一阶段的产物变成下一阶段的机械检查；未满足的退出条件会列出并记录，由研究者 `gate` 拍板 | `orchestrator.py`、`paper_tools.py stage_check`、`orchestrator_guard` hook |
 | **验证层** | 逐环检查这张网是否连通，并用正反例证明评分细则能区分对错；全部离线、不耗额度 | `tests/evals/run_evals.py`、`kb_search.py eval`、`tests/run.ps1` |
 
 ### 关卡机检一览
@@ -53,7 +53,7 @@
 | **S3 机制与制度** | `/theory-modeling` + `/policy-analysis` | `theory-agent`、`policy-analysis-agent` | 竞争性假说与简化式映射；权威法源（含冲突适用）与政策冲击要素 | 假说能否推出？法源与冲击时点是否核实？ |
 | **S4 识别设计** | `/causal-inference-audit` | `causal-inference-agent` | 威胁—检验—证伪矩阵、冻结 `analysis-plan.md`、因果措辞上限 | 识别假设是否可辩护？计划是否冻结？ |
 | **S5 实证执行** | `/econometric-analysis` | `econometrics-agent`（唯一 Bash/PowerShell） | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、结果入簿 `results-ledger.json`（机检 `specs_logged`） | 是否按计划执行、记录偏离并完成入簿？ |
-| **S6 独立审查** | `/academic-review` | `academic-reviewer`（只读隔离） | 编辑初审三问 + 规格账本核查 + 已读清单 + `F1/M1/m1` + 5 维分 + 分配归宿 + 框架锁定 + 6 类 AI 失效 | 独立审查意见是否完整汇报？ |
+| **S6 独立审查** | `/academic-review` | `academic-reviewer`（独立上下文） | 编辑初审三问 + 规格账本核查 + 已读清单 + `F1/M1/m1` + 5 维分 + 分配归宿 + 框架锁定 + 6 类 AI 失效 | 独立审查意见是否完整汇报？ |
 | **S7 决策** | `/research-pipeline` | Research Director + 研究者 | 接受进入写作 / 退回某阶段 / 停止 | 致命问题是否解决？（`--fatal-resolved`） |
 | **S8 论文大纲** | `/paper-outline` | — | `paper/outline.md`（主张清单、八段引言蓝图、文献布局、一表一问） | **C1**：论证脊柱与主张清单是否确定？ |
 | **S9 引文核验** | `/literature-review` + `paper_tools cite` | — | `Meta/citation-map.json`（Crossref/人工确认 + `locator`）、`citations.bib` | **C2**：引文核验与定位锚点是否可接受？ |
@@ -88,7 +88,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | `tools/check_upstreams.py` | `list`、`check [--repo NAME] [--out FILE] [--json]`、`verify`、`mark-audited --repo NAME --sha S [--tag T]` | **零 LLM 额度**一次检测全部上游（`academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers`、`Auto-Empirical-Research-Skills`、`agy-wiki`、`SuperARIS`、`agentero`、`opendockit`），按各自清单映射受影响模块并输出原生适配简报；**上游演进层**全在 `tools/upstreams/`：每个上游一份清单（`<名>.json`，加第 4、5 个上游只需加一份清单），每次审计一份评估记录（`reviews/<名>-<日期>.md`，ADOPT/ADAPT/INSPIRE/REJECT 表；没有记录 `mark-audited` 拒绝前移基线），每个已采纳设计挂上测试锚点（`verify` 离线核对，锚点失效即报错）；GitHub Actions 每周一自动运行，有更新时开 issue，**只检测，不自动改库** |
 | `tools/check_ars_updates.py` | `check [--out FILE] [--json]`、`mark-audited --tag T --sha S` | ARS 单上游检测（`check_upstreams.py` 的底层，保持兼容） |
 | `tools/erc_cli.py` + `install.sh` | `install / test / sync / check-ars / check-upstreams` | Windows 11 与 macOS / Linux 跨平台安装、校验与同步，自动适配 `python` / `python3` hook 命令 |
-| 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据/机读账本/超并发时弹窗由研究者决定（跳阶段只提醒）；草稿未知引文/结果即时告警；写全文前提醒先有论文大纲；新建 Stata/R/Python 脚本自动归入 `07-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
+| 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据、确认引文/结果、手改机读账本或写 Zotero 云端时弹窗由研究者决定（派发 Agent 不拦截，只记录）；草稿未知引文/结果即时告警；改稿前自动备份到 `paper/versions/`；新建 Stata/R/Python 脚本自动归入 `07-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
 
 ---
 
@@ -180,7 +180,7 @@ chmod +x install.sh
 | `llm_wiki` | — | 借鉴“可积累 Wiki”思路（`purpose` / `index` / `log` / 两步摄入 / `lint`） | 原生实现，不引入桌面端或额外 MCP |
 | `My-Brain-Is-Full-Crew` | — | 借鉴 hooks 强制执行与回归测试；可选 `-WithUpstream -RepoUrl <地址>` 隔离构建 | 默认不装上游；不自动导入会冲突的上游 dispatcher |
 | `google-research/paper-orchestra` | Apache-2.0 | 借鉴受限输入写作、引文表、结果追溯与精修回退理念 | 原生重写，不含其代码（其流水线依赖外部 API 密钥与 LaTeX，与本项目零依赖原则冲突）；保留经济学研究者关卡；清单 `tools/upstreams/paper-orchestra.json` 持续追踪 |
-| `Imbad0202/academic-research-skills`（截至 `v3.24.4`） | CC-BY-NC-4.0 | 借鉴苏格拉底防越位、让步门槛、框架锁定、L3 锚点、`data_access_level`、6 类 AI 失效闸门、R&R 矩阵、审稿引述/推荐文献核验、按稿件日期评判、分配归宿核查、`--no-source-reason` 诚实空值与 `Advisory` 分层 | **仅借设计模式并在本项目原生重写，绝不含其任何代码或提示词**；通过 `tools/check_ars_updates.py` 持续追踪 |
+| `Imbad0202/academic-research-skills`（截至 `v3.24.4`） | CC-BY-NC-4.0 | 借鉴让步门槛、框架锁定、L3 锚点、6 类 AI 失效闸门、R&R 矩阵、审稿引述/推荐文献核验、按稿件日期评判、分配归宿核查、`--no-source-reason` 诚实空值与 `Advisory` 分层 | **仅借设计模式并在本项目原生重写，绝不含其任何代码或提示词**；通过 `tools/check_ars_updates.py` 持续追踪 |
 | `eugeniughelbur/obsidian-second-brain` | MIT | 已吸收（原生重写）：证据页新鲜度提示、带无答案用例的检索自测；摄入时更新已有页、共享日志等本项目已有对应 | 仅借设计模式；**排除**自主改写、定时自改和需密钥的研究集成，因其与只读层、先报告后修改、`constraints.md` 不得由 AI 自改的规则冲突；本机若已装其插件，项目 Skill 优先；清单 `tools/upstreams/obsidian-second-brain.json` 持续追踪 |
 | `leiverkus/research-superpowers`（截至 `v0.49.0`） | MIT | 已吸收（原生重写）：闸门被绕过时记录未满足的条件，近 10 次放行中强制放行超过 30% 时 `wiki_lint` 告警；摄入文献按 focus（默认项目研究问题）阅读，换 focus 重摄入只追加小节 | 仅借设计模式、不拷代码；**排除**人文学科内容、OpenCode/MCP 集成与需密钥的服务；方法类型分关卡、Skill/Agent 契约、来源分级仍是候选；清单 `tools/upstreams/research-superpowers.json` 持续追踪 |
 | `academic-humanizer` / `econ-writing-skill` / `humanizer-zh-academic` / `chengqing198-lang/paper-ai-detector`（仅词表、段落定位与前后对比的设计，不采用 AI 检测打分）；另有 Addy Osmani 论好文章三标准的文章（2026，仅借“可复制测试”等写作判断） | MIT（文章除外） | 借鉴语言精修分层、经济学章节公式与中文学术套话分类（`Meta/ai-tells.json`） | 原生重写；**不采用**“降低 AIGC 检测率”目标，AI 参与须如实披露 |

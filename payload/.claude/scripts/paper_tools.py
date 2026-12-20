@@ -119,7 +119,6 @@ import orchestrator as orc  # noqa: E402
 MAP_REL = os.path.join("Meta", "citation-map.json")
 RES_REL = os.path.join("Meta", "results-ledger.json")
 OK_STATUS = {"verified", "confirmed"}
-MAX_ROUNDS = 3
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_:\-]*$")
 ID_RE = re.compile(r"^[A-Za-z0-9_.\-:]+$")  # results-ledger and spec-ledger ids
 CITE_GROUP = re.compile(r"\[([^\[\]]*@[^\[\]]*)\]")
@@ -2347,7 +2346,7 @@ def cmd_refine_start(a):
     os.makedirs(os.path.dirname(v0), exist_ok=True)
     with open(src, "rb") as fi, open(v0, "wb") as fo:
         fo.write(fi.read())
-    save(os.path.join(pd, "reviews.json"), {"max_rounds": MAX_ROUNDS, "current": "v0", "rounds": []})
+    save(os.path.join(pd, "reviews.json"), {"current": "v0", "rounds": []})
     orc.ledger_append(vault, "refine_start", draft=relpath(src, vault))
     print("已保存 %s。先对 v0 做一次独立评审，再用 refine record --version v0 登记基线。" % os.path.relpath(v0, vault))
 
@@ -2423,9 +2422,6 @@ def cmd_refine_record(a):
         rec["decision"], rec["reason"], rec["verdict"] = "baseline", "基线", "BASELINE"
         st["current"] = ver
     else:
-        rounds_done = len(st["rounds"]) - 1
-        if rounds_done >= st["max_rounds"]:
-            sys.exit("已达最多 %d 轮精修；交研究者在 C4 检查点决定。" % st["max_rounds"])
         rec["decision"], rec["reason"] = decide(base, rec)
         mv, _ = _metric_guard(base.get("metrics") or {}, rec.get("metrics") or {})
         if rec["decision"] == "accept":
@@ -2436,10 +2432,9 @@ def cmd_refine_record(a):
     st["rounds"].append(rec)
     save(rp, st)
     orc.ledger_append(vault, "refine_record", version=ver, decision=rec["decision"], verdict=rec.get("verdict", ""), fatal=a.fatal, major=a.major)
-    left = st["max_rounds"] - (len(st["rounds"]) - 1)
-    print("%s：%s [%s]（%s）。当前采用版本：%s；还剩 %d 轮。" % (ver, rec["decision"], rec.get("verdict", ""), rec["reason"], st["current"], max(left, 0)))
+    print("%s：%s [%s]（%s）。当前采用版本：%s。" % (ver, rec["decision"], rec.get("verdict", ""), rec["reason"], st["current"]))
     if len(st["rounds"]) >= 3 and all(r.get("decision") == "revert" for r in st["rounds"][-2:]):
-        print("提示：连续 2 轮无实质改进（diminishing returns），建议止损并交研究者在 C4 裁决。")
+        print("提示：连续 2 轮无实质改进（diminishing returns），可考虑停步并交研究者在 C4 裁决。")
     if rec.get("citations"):
         print("本轮引文变动：新增 %s；删除 %s。" % (", ".join(rec["citations"]["added"]) or "无",
                                                    ", ".join(rec["citations"]["removed"]) or "无"))
@@ -2452,7 +2447,7 @@ def cmd_refine_status(a):
     st = load(os.path.join(paper_dir(a, vault), "reviews.json"), None)
     if not st:
         sys.exit("没有精修记录。")
-    print("当前采用：%s  已精修 %d/%d 轮" % (st["current"], max(len(st["rounds"]) - 1, 0), st["max_rounds"]))
+    print("当前采用：%s  已精修 %d 轮" % (st["current"], max(len(st["rounds"]) - 1, 0)))
     for r in st["rounds"]:
         print("  %-4s %-9s Fatal %d Major %d Minor %d  %s" % (r["version"], r["decision"], r["fatal"], r["major"], r["minor"], r["reason"]))
     pd = paper_dir(a, vault)
@@ -4696,7 +4691,7 @@ def cmd_length_budget(a):
     over = (total - limit) if (limit and total > limit) else 0
     advice = []
     if over > 0:
-        advice.append("总篇幅超出上限 %d（当前 %d / 上限 %d）；优先将稳健性副表、逐步求导证明与扩展异质性移入在线附录（Online Appendix），并精简文献综述中的逐篇罗列，严禁删减核心识别检验、样本瀑布与关键引文。" % (
+        advice.append("总篇幅超出上限 %d（当前 %d / 上限 %d）；优先将稳健性副表、逐步求导证明与扩展异质性移入在线附录（Online Appendix），并精简文献综述中的逐篇罗列，核心识别检验、样本瀑布与关键引文宜保留。" % (
             over, total, limit))
         for s in sorted(sec_stats, key=lambda x: -x["share_pct"])[:3]:
             if s["share_pct"] >= 35.0:

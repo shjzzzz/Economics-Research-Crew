@@ -9,11 +9,6 @@
   "last_audited_date": "2026-12-19",
   "adopted_patterns": [
     {
-      "id": "socratic-non-generation-guardrail",
-      "tests": [],
-      "untested": "prose-only rule in research-question/theory-modeling SKILL.md and literature-agent.md"
-    },
-    {
       "id": "devils-advocate-concession-threshold",
       "tests": [],
       "untested": "prose-only rule in academic-review SKILL.md, academic-reviewer.md, paper-refine SKILL.md"
@@ -30,11 +25,6 @@
         "claim check --strict passes with locator and aligned causal wording",
         "claim check --strict flags causal verb overstatement against outline"
       ]
-    },
-    {
-      "id": "data-access-level-isolation",
-      "tests": [],
-      "untested": "prose-only data_access_level declarations in ECONOMICS-RESEARCH.md"
     },
     {
       "id": "7-mode-ai-failure-gate",

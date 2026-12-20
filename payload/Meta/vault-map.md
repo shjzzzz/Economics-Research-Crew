@@ -24,8 +24,8 @@ moc: MOC
 ## 四层知识流
 1. **Tier 0 原始只读层（Immutable Sources）**
    - `00-Inbox/`：`/ingest-source` 默认待摄入原始来源入口（如 `00-Inbox/文献/`；摄入时不原地修改、移动或删除原始文件）。
-   - `03-Literature/_sources/`：已归档原始文献 PDF / 剪藏（只读，可新增、不得覆盖或修改）。
-   - `06-Data/raw/`：原始数据（只读，禁止任何原地清洗或覆盖）。
+   - `03-Literature/_sources/`：已归档原始文献 PDF / 剪藏（只读，可新增，不覆盖、不修改）。
+   - `06-Data/raw/`：原始数据（只读，不原地清洗或覆盖）。
    - 库根目录既有笔记（文献库/知识库，`resources: .`）：保持原位、不移动/重命名/批量改写，仅作本地参考资料，不自动视为已核实结论。
 2. **Tier 1 跨项目复利知识层（Compounding Wiki Graph）**
    - `02-Areas/`：领域学习页（`<领域>.md`，`Templates/area-page.md`）：这个领域从库里学到了什么——常用数据、识别与方法、主要结论、争议与未决，每行链接文献卡与定位；由 `/ingest-source` 学习模式追加，不复制卡片正文。
@@ -53,7 +53,7 @@ moc: MOC
 - **静态规范（研究者可编辑）**：`purpose.md`、`research-standards.md`、`collaboration-protocol.md`、`style-guide.md`、`mechanism-library.md`、`thinking-paradigms.md`、`ai-tells.json`、`vault-map.md`。
 - **记忆层（`memory/`）**：研究者画像、稳定规则、本机环境、跨项目经验与投稿记录；分工、写权限与读取层级只在 `memory/MEMORY.md` 定义，会话开始先读它。
 - **协作账本（人机共同维护）**：`index.md`、`source-registry.md`、`log.md`、`review-queue.md`、`decisions.md`、`constraints.md`（研究者纠正）、`aliases.csv`（术语别名）、`impossible.md`（AI 试过但做不到的任务，换模型后重跑）。
-- **脚本独占机读文件（禁止手改）**：`Meta/citation-map.json`（跨项目共享引文表）、`01-Research-Projects/<project>/{results-ledger.json,spec-ledger.json}`（项目隔离账本，兼容旧 `Meta/`）；`Meta/run-ledger.jsonl`（`orchestrator.py`）；`Meta/folder-map.md`、`Meta/link-map.md`（`wiki_lint.py map`，精简版嵌入 `CLAUDE.local.md`/`AGENTS.md` 的 `ERC:MAP` 区块）。
+- **脚本维护的机读文件（引文表与结果账本手改会先询问）**：`Meta/citation-map.json`（跨项目共享引文表）、`01-Research-Projects/<project>/{results-ledger.json,spec-ledger.json}`（项目隔离账本，兼容旧 `Meta/`）；`Meta/run-ledger.jsonl`（`orchestrator.py`）；`Meta/folder-map.md`、`Meta/link-map.md`（`wiki_lint.py map`，精简版嵌入 `CLAUDE.local.md`/`AGENTS.md` 的 `ERC:MAP` 区块）。
 
 ## 检索边界
 - 检索库根目录既有笔记时排除 `.claude`、`.agents`、`_vendor`、`_erc-staging`、`_erc-backups`、`_erc-tmp`、`06-Data`、`07-Code`。

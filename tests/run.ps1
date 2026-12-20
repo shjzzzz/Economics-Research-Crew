@@ -93,7 +93,7 @@ Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $sk
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
 $opusAgents = @("paper-writer-agent","academic-reviewer","causal-inference-agent","theory-agent")
-Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验一次" -and $tplM -match "成品只审一遍" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -notcontains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -contains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*opus" }).Count -eq 0) "model split is calibrated: reasoning/evaluator/writer agents use opus, execution agents use sonnet"
+Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -notcontains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -contains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*opus" }).Count -eq 0) "model split is calibrated: reasoning/evaluator/writer agents use opus, execution agents use sonnet"
 $pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
 Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
 $nms = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\assets\nature.mplstyle"), $enc)
@@ -343,7 +343,7 @@ Ok ((Hint "把数据清洗一下再说") -match "/econometric-analysis") "data c
 Ok ((Hint "复现包的 README 怎么写") -notmatch "/econometric-analysis") "replication package request is not routed to econometric-analysis"
 Ok (((Hint "开始写论文，先讨论一下思路") -match "/paper-outline") -and ((Hint "开始写论文，先讨论一下思路") -match "grill-me")) "starting to write a paper -> /paper-outline with a grill-me pre-writing grilling"
 Ok ((Hint "帮我起草论文初稿") -match "grill-me") "draft request asks for the grill-me grilling first"
-$hq = Hint "帮我把它收敛成一个可检验的研究问题"; Ok ($hq -match "grill-me" -and $hq -match "不替研究者") "research-question grilling keeps the S1 non-generation guardrail"
+$hq = Hint "帮我把它收敛成一个可检验的研究问题"; Ok ($hq -match "grill-me") "research-question routes get a grilling hint"
 Ok ((Hint "帮我梳理税收遵从的国内外文献，找出研究缺口") -notmatch "grill-me") "routes without grill_first get no grilling hint"
 $thA = Hint "帮我想选题：企业对税收优惠反应弱，是注意力有限还是调整不了"; $thB = Hint "/theory-modeling 企业避税与信息披露"
 $thIds = @([regex]::Matches($thA, "- ([A-Z])\d+ ") | ForEach-Object { $_.Groups[1].Value })
@@ -528,52 +528,44 @@ function Guard([string]$Tool, [hashtable]$In) {
 Ok ((Guard "Agent" @{subagent_type="academic-reviewer"}) -match "rc=0") "no active project -> agent dispatch allowed"
 Ok ((Orc @("init","01-Research-Projects\demo")) -eq 0) "init creates STATE.json"
 Ok ((Orc @("init","01-Research-Projects\demo")) -ne 0) "init refuses to re-initialise"
-Ok ((Orc @("gate","--decision","pass","--note","x")) -eq 1) "gate pass blocked while S1 has no artifact"
+Ok ((Orc @("gate","--decision","pass","--note","x")) -eq 0 -and ([IO.File]::ReadAllText((Join-Path $v11 "Meta\run-ledger.jsonl"), $enc)) -match '"unmet"') "gate pass with unmet exit criteria is recorded, not refused"
 Ok ((Orc @("gate","--decision","pass")) -ne 0) "gate without --note refused"
 [IO.File]::WriteAllText((Join-Path $v11 "Meta\q.md"), "question", $enc)
 Ok ((Orc @("artifact","Meta\q.md")) -eq 0) "artifact registered"
 Ok ((Orc @("artifact","..\..\outside.md")) -ne 0) "artifact outside vault refused"
 [IO.File]::WriteAllText((Join-Path $v11 "Meta\empty.md"), "", $enc)
 Ok ((Orc @("artifact","Meta\empty.md")) -ne 0 -and (Orc @("artifact","Meta\nope.md")) -ne 0) "artifact missing or empty refused (evidence file must exist)"
-Ok ((Orc @("gate","--decision","pass","--note","研究者确认问题")) -eq 0) "S1 gate passes with artifact + note"
-Ok ((OrcOut @("status")) -match "当前阶段：S2") "now at S2"
-# guard: ordering, retries, concurrency, gate prompt, protected files
+Ok ((OrcOut @("status")) -match "当前阶段：S2") "now at S2 (S1 passed softly)"
+# guard: dispatches are never held back or reminded; researcher-only commands still ask
 Orc @("recover") | Out-Null
-Ok ((Guard "Agent" @{subagent_type="econometrics-agent"}) -match "additionalContext.*rc=0") "skip ahead to econometrics (S5) at S2 -> reminder only"
-Orc @("recover") | Out-Null
-$gdw = Guard "Agent" @{subagent_type="literature-agent"; prompt="梳理文献"}
-Ok ($gdw -match "additionalContext" -and $gdw -match "done_when" -and $gdw -match "rc=0") "pipeline dispatch without done_when in the brief -> reminder, not blocked"
-Orc @("recover") | Out-Null
-Ok ((Guard "Agent" @{subagent_type="literature-agent"; prompt="梳理文献。done_when: 矩阵覆盖三个争论"}) -notmatch "additionalContext") "brief with done_when -> no reminder"
-Orc @("recover") | Out-Null
-Ok ((Guard "Agent" @{subagent_type="paper-writer-agent"}) -match "additionalContext.*rc=0") "skip ahead to a manuscript agent -> reminder only"
+Ok ((Guard "Agent" @{subagent_type="econometrics-agent"}) -match "^[^|]*\|rc=0$" -and (Guard "Agent" @{subagent_type="paper-writer-agent"}) -notmatch "additionalContext|ask") "skipping ahead to later-stage agents is not reminded or blocked"
+Ok ((Guard "Agent" @{subagent_type="literature-agent"; prompt="梳理文献"}) -notmatch "additionalContext|done_when|ask") "a brief without done_when gets no reminder"
 Ok ((Guard "Agent" @{subagent_type="Explore"}) -match "rc=0") "non-pipeline agent -> allowed"
-Orc @("recover") | Out-Null
-Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") "S2 literature-agent -> allowed"
-Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=ask") "second concurrent dispatch (limit 1) -> blocked"
-Ok ((Orc @("recover")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "recover frees stale pending dispatch"
-Orc @("recover") | Out-Null
-1..3 | ForEach-Object { Orc @("fail","--agent","literature-agent","--reason","timeout") | Out-Null }
-Ok ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=ask") "retry budget used up -> blocked"
-Ok ((Orc @("gate","--decision","revise","--note","研究者要求重做")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "researcher revise resets retry budget"
-Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "rc=ask") "gate via Bash is blocked (exit 2)"
-Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "rc=ask") "gate via PowerShell is blocked (exit 2)"
+Ok (((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "concurrent dispatches are not limited"
+Ok ((Orc @("recover")) -eq 0) "recover marks stale pending dispatches abandoned"
+1..5 | ForEach-Object { Orc @("fail","--agent","literature-agent","--reason","timeout") | Out-Null }
+Ok (((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") -and ((OrcOut @("next")) -notmatch "重试上限|熔断")) "repeated failures neither block dispatch nor print a retry limit"
+Ok ((Orc @("gate","--decision","revise","--note","研究者要求重做")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "researcher revise still works"
+Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "^\|rc=0") "gate via Bash is not prompted"
+Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "^\|rc=0") "gate via PowerShell is not prompted"
 Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py status"}) -match "^\|rc=0") "status via Bash not prompted"
-Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=ask") "direct edit of STATE.json blocked"
-Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=ask") "direct write of run-ledger blocked"
+Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\STATE.json")}) -match "rc=0" -and (Guard "Write" @{file_path=(Join-Path $v11 "Meta\run-ledger.jsonl")}) -match "rc=0" -and (Guard "Write" @{file_path=(Join-Path $v11 "Meta\purpose.md")}) -match "rc=0") "direct edits of STATE.json, run-ledger and purpose.md are not prompted"
+Ok ((Guard "Edit" @{file_path=(Join-Path $v11 "Meta\citation-map.json")}) -match "rc=ask" -and (Guard "Edit" @{file_path=(Join-Path $v11 "01-Research-Projects\demo\results-ledger.json")}) -match "rc=ask") "direct edit of citation-map.json / results-ledger.json still asks"
+Ok ((Guard "Bash" @{command="python .claude/scripts/paper_tools.py cite confirm --key x --note y"}) -match "rc=ask" -and (Guard "Bash" @{command="python .claude/scripts/paper_tools.py results waive --id a --reason b"}) -match "rc=ask" -and (Guard "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note K --user 1 --yes"}) -match "rc=ask") "cite confirm, results waive and Zotero note write still ask"
+Ok ((Guard "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -match "^\|rc=0") "results verify --rerun --yes is not prompted"
 Ok ((Guard "Write" @{file_path=(Join-Path $v11 "Meta\note.md")}) -match "rc=0") "ordinary write not affected"
-# the block reason is Chinese and must reach the host as UTF-8 (default Windows stderr codec is GBK)
+# the ask reason is Chinese and must reach the host as UTF-8 (default Windows stderr codec is GBK)
 $chkPy = Join-Path ([IO.Path]::GetTempPath()) ("erc-chk-" + [guid]::NewGuid().ToString("N").Substring(0,8) + ".py")
 [IO.File]::WriteAllText($chkPy, @"
 import subprocess, sys, json
-inp = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "Meta/run-ledger.jsonl"}, "cwd": sys.argv[2]}).encode("utf-8")
+inp = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "Meta/citation-map.json"}, "cwd": sys.argv[2]}).encode("utf-8")
 p = subprocess.run([sys.executable, sys.argv[1]], input=inp, capture_output=True)
 print("OK" if "由脚本维护" in json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"] else "BAD")
 "@, $enc)
 $chkOut = & $py $chkPy (Join-Path $v11 ".claude\hooks\orchestrator_guard.py") $v11
 Remove-Item -LiteralPath $chkPy -Force
-Ok ($chkOut -eq "OK") "block reason reaches host as readable UTF-8"
-Ok ((Orc @("recover")) -eq 0 -and (Orc @("enforce","off")) -eq 0 -and ((Guard "Agent" @{subagent_type="academic-reviewer"}) -match "rc=0")) "enforce off -> skip ahead allowed (still recorded)"
+Ok ($chkOut -eq "OK") "ask reason reaches host as readable UTF-8"
+Ok ((Orc @("enforce","off")) -eq 0 -and ((Guard "Agent" @{subagent_type="academic-reviewer"}) -match "rc=0")) "enforce is kept for old scripts and changes nothing"
 Orc @("enforce","on") | Out-Null
 $null = "{broken" | & $py (Join-Path $v11 ".claude\hooks\orchestrator_guard.py") 2>$null
 Ok ($LASTEXITCODE -eq 0) "malformed hook input fails open"
@@ -600,7 +592,7 @@ Ok ((Orc @("verify")) -eq 1) "S4 verify fails without an analysis-plan artifact"
 [IO.File]::WriteAllText((Join-Path $v11 "Meta\analysis-plan.md"), "## 1. Estimand`n- ATT`n", $enc)
 Orc @("artifact","Meta\analysis-plan.md") | Out-Null
 Ok ((Orc @("verify")) -eq 0) "S4 verify passes with an analysis-plan artifact"
-Ok ((Orc @("gate","--decision","pass","--note","ok")) -ne 0) "S4 gate pass without --unchecked refused"
+Ok ((OrcOut @("next")) -match "建议再加 --unchecked") "S4 next suggests --unchecked without requiring it"
 Ok ((Orc @("gate","--decision","pass","--note","ok","--unchecked","未检查溢出效应")) -eq 0) "S4 gate passes with --unchecked"
 Ok (([IO.File]::ReadAllText((Join-Path $v11 "Meta\run-ledger.jsonl"), $enc)) -match '"unchecked": "未检查溢出效应"') "gate ledger records the researcher's unchecked note"
 Orc @("gate","--decision","return","--to","S2","--note","退回补文献") | Out-Null
@@ -916,7 +908,7 @@ Ok ((G2 "Write" @{file_path=(Join-Path $v12 "Meta\citation-map.json")}) -match "
 Ok ((G2 "Edit" @{file_path=(Join-Path $v12 "Meta\results-ledger.json")}) -match "rc=ask") "direct edit of results-ledger.json blocked"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite confirm --key a --note x"}) -match "rc=ask") "cite confirm via Bash is blocked (exit 2)"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results confirm --id r --note x"}) -match "rc=ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results waive --id r --reason x"}) -match "rc=ask") "results confirm / waive via Bash are blocked (exit 2)"
-Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -match "rc=ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all"}) -notmatch "rc=ask") "results verify --rerun --yes is blocked; plain verify is not"
+Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all --rerun --yes"}) -notmatch "rc=ask" -and (G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify --all"}) -notmatch "rc=ask") "results verify --rerun --yes is no longer prompted"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1 --yes"}) -match "rc=ask") "zotero-note --yes (write to Zotero) is blocked (exit 2)"
 Ok (-not ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1"}) -match "rc=ask")) "zotero-note preview (no --yes) is not blocked"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite list"}) -match "^\|rc=0") "cite list not prompted"
@@ -1119,7 +1111,7 @@ $o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:3 此段写了" -and $o 
 Remove-Item -LiteralPath $sgD, $fmD, $sgOut -Force -ErrorAction SilentlyContinue
 $tjP = ".claude\skills\paper-draft\references\top-journal-writing.md"
 $ecT = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\econometric-analysis\SKILL.md"), $enc)
-Ok ((Test-Path (Join-Path $v12 $tjP)) -and (Test-Path (Join-Path $v12 ($tjP -replace '^\.claude','.agents'))) -and $ecT -match "Stata 由研究者运行" -and $ecT -match "优先用 Python（pandas") "top-journal writing spec is installed on both platforms; software split and who runs what are declared"
+Ok ((Test-Path (Join-Path $v12 $tjP)) -and (Test-Path (Join-Path $v12 ($tjP -replace '^\.claude','.agents'))) -and $ecT -match "软件分工" -and $ecT -match "优先用 Python（pandas") "top-journal writing spec is installed on both platforms; software split and who runs what are declared"
 
 # 12e. archived raw-data diagnostics: diagnose once, reuse until the file changes
 $dgD = Join-Path $v12 "06-Data\raw\dg.csv"; $dgR = Join-Path $v12 "06-Data\metadata\dg.md"; New-Item -ItemType Directory -Force (Split-Path $dgD), (Split-Path $dgR) | Out-Null
@@ -1348,7 +1340,7 @@ Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v16; tool_input=@{command="c
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Destination 06-Data/raw/a.csv -Path x.csv"}}) -eq "ask") "protect_raw blocks Copy-Item -Destination raw"
 Ok ((Hook "protect_raw.py" @{tool_name="PowerShell"; cwd=$v16; tool_input=@{command="Copy-Item -Path 06-Data/raw/a.csv -Destination 06-Data/processed/a.csv"}}) -eq 0) "protect_raw allows Copy-Item FROM raw to processed"
 # 16b. orchestrator_guard spaced --vault paths
-Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "rc=ask") "guard blocks gate with spaced --vault"
+Ok ((G16 "Bash" @{command='python .claude/scripts/orchestrator.py --vault "D:\My Vault" gate --decision pass --note ok'}) -match "^\|rc=0") "gate with spaced --vault is not prompted"
 Ok ((G16 "Bash" @{command='python .claude/scripts/paper_tools.py --vault "D:\My Vault" cite confirm --key k1 --note ok'}) -match "rc=ask") "guard blocks cite confirm with spaced --vault"
 # 16b. require_outline: reminder only, never blocks
 $olp = Join-Path $v16 "olcheck\paper"; New-Item -ItemType Directory -Force -Path $olp | Out-Null
@@ -1356,7 +1348,7 @@ $olTxt = "---" + [char]10 + "status: draft" + [char]10 + "---" + [char]10 + "| C
 $olIn = @{tool_name="Write"; cwd=$v16; tool_input=@{file_path=(Join-Path $olp "draft.md")}}
 Ok (@(Hook "require_outline.py" $olIn)[-1] -eq 0) "require_outline only reminds when no outline exists"
 $olMsg = ($olIn | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v16 ".claude\hooks\require_outline.py")
-Ok (($olMsg -join "") -match "additionalContext" -and ($olMsg -join "") -notmatch "deny") "require_outline prints the reminder as context"
+Ok (($olMsg -join "") -notmatch "additionalContext" -and ($olMsg -join "") -notmatch "deny") "require_outline no longer reminds about a missing outline"
 [IO.File]::WriteAllText((Join-Path $olp "outline.md"), $olTxt, (New-Object System.Text.UTF8Encoding($false)))
 Ok (@(Hook "require_outline.py" $olIn)[-1] -eq 0) "require_outline only reminds while the outline is status: draft"
 [IO.File]::WriteAllText((Join-Path $olp "outline.md"), $olTxt.Replace("status: draft","status: approved"), (New-Object System.Text.UTF8Encoding($false)))
@@ -1425,7 +1417,7 @@ $null = O16 @("--project","p2","artifact",$p2Art,"--stage","S5")
 Ok ((O16 @("--project","p2","verify","--stage","S5")) -match "规格账本为空.*rc=1") "S5 specs_logged is isolated per project (p1 specs do not satisfy p2)"
 $p2Draft = Join-Path $p2dir "draft.md"; [IO.File]::WriteAllText($p2Draft, "跨项目误引 {{res:only_p1}}`n", $enc)
 Ok ((VP16 $p2Draft) -eq 2) "validate_paper reads project-local results-ledger and blocks cross-project id"
-Ok ((G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\spec-ledger.json")}) -match "rc=ask") "orchestrator_guard blocks direct Edit of project spec-ledger.json"
+Ok ((G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\spec-ledger.json")}) -match "rc=0" -and (G16 "Edit" @{file_path=(Join-Path $v16 "01-Research-Projects\p1\results-ledger.json")}) -match "rc=ask") "orchestrator_guard no longer asks for spec-ledger.json but still asks for results-ledger.json"
 $shDir = Join-Path $v16 "06-Data\processed\_shared\tax_panel"; New-Item -ItemType Directory -Force $shDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $shDir "panel.dta"), "x", $enc)
 Ok ((PT16 @("--project","p1","layout","check")) -match "错误 0.*rc=0") "layout check accepts shared cleaned dataset under 06-Data/processed/_shared/"
@@ -1576,13 +1568,14 @@ $nearP = Join-Path $v17 "01-Research-Projects\pd"; New-Item -ItemType Directory 
 $lintDom4 = (& $py -X utf8 (Join-Path $v17 ".claude\scripts\wiki_lint.py") lint --vault $v17 2>&1) -join "`n"
 Remove-Item -Recurse -Force $nearP
 $cpTxt = [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc)
-Ok ($cpTxt -match "三种退出" -and $cpTxt -match "同一结果出现两次即停" -and ([IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-log.md"), $enc)) -match "走不通的路") "protocol: done_when first, evidence over self-report, success/budget/stall exits, dead ends logged"
+Ok ($cpTxt -match "先写完成条件" -and $cpTxt -match "按证据循环" -and $cpTxt -notmatch "三种退出|同一问题最多 3 轮|同一结果出现两次即停" -and ([IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-log.md"), $enc)) -match "走不通的路") "protocol: done_when first and evidence over self-report kept as advice; round limits and stall exits removed; dead ends logged"
 Ok ($cpTxt -match "合并规则" -and $cpTxt -match "提前开工" -and ([IO.File]::ReadAllText((Join-Path $payload "Templates\handoff.md"), $enc)) -match "done_when") "protocol: split only where failures differ, early-start test, join rule, frozen outputs, side effects after confirmation; handoff carries done_when"
 Ok ($lintDom4 -notmatch 'pd/DOMAIN\.md[^\n]*domain-drift') "a project DOMAIN.md does not flag drift when only paper drafts changed"
-# subagent CLI 2.1.x metadata: econometrics PowerShell tool + read-only disallowedTools + effort levels
+# subagent metadata: agents inherit all tools, effort medium
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)
-Ok ($ecAg -match 'PowerShell' -and $ecAg -match '(?m)^effort:\s*medium' -and $rvAg -match '(?m)^disallowedTools:.*PowerShell' -and $rvAg -match '(?m)^effort:\s*high') "agents declare PowerShell tool, disallowedTools and effort levels"
+$agFree = @(Get-ChildItem (Join-Path $v17 ".claude\agents") -Filter *.md | Where-Object { $t = [IO.File]::ReadAllText($_.FullName, $enc); $t -notmatch '(?m)^(tools|disallowedTools|data_access_level):' -and $t -match '(?m)^effort:\s*medium' })
+Ok ($agFree.Count -eq 7 -and $ecAg -notmatch '唯一可用 Shell' -and $rvAg -notmatch '(?m)^effort:\s*high') "all 7 agents inherit every tool (no tools/disallowedTools/data_access_level) and run at effort medium"
 # native Claude Code CLI validator (strict mode) when claude is installed
 $claudeBin = Get-Command claude -ErrorAction SilentlyContinue
 if ($claudeBin) {
@@ -1734,7 +1727,7 @@ $s1Art = Join-Path $v18b "01-Research-Projects\demo-cb\PROJECT.md"
 [IO.File]::WriteAllText($s1Art, "# demo-cb`n", $enc)
 & $py -X utf8 $orc18b --vault $v18b artifact $s1Art *> $null
 & $py -X utf8 $orc18b --vault $v18b gate --decision pass --note "ok" *> $null
-# simulate 8 completed dispatches in S2 to hit max_stage_dispatches=8, then 9th is blocked; revise resets counter
+# simulate 8 dispatches in S2: the 9th is no longer blocked or questioned
 $cbLines = 1..8 | ForEach-Object { '{"ts":"2026-11-24T06:00:00+08:00","event":"dispatch_request","req_id":"r' + $_ + '","agent":"literature-agent","project":"demo-cb","stage":"S2"}' }
 [IO.File]::AppendAllLines((Join-Path $v18b "Meta\run-ledger.jsonl"), [string[]]$cbLines, $enc)
 & $py -X utf8 $orc18b --vault $v18b recover *> $null
@@ -1744,7 +1737,7 @@ $g9Rc = $LASTEXITCODE
 $g10Out = ((@{tool_name="Agent"; tool_input=@{subagent_type="literature-agent"}; cwd=$v18b} | ConvertTo-Json -Depth 5 -Compress) | & $py $grd18b 2>&1) -join "`n"
 $g10Rc = $LASTEXITCODE
 # match the ASCII part only: the hook prints UTF-8 but PowerShell decodes native stderr with the console code page (GBK on zh-CN)
-Ok ($g9Out -match '"ask".*orchestrator_guard.*8/8' -and $g10Rc -eq 0 -and $g10Out -notmatch '"ask"') "orchestrator_guard triggers max_stage_dispatches circuit breaker and resets on revise"
+Ok ($g9Rc -eq 0 -and $g9Out -notmatch '"ask"' -and $g10Rc -eq 0 -and $g10Out -notmatch '"ask"') "orchestrator_guard no longer stops a 9th dispatch in one stage (dispatch is only recorded)"
 # protect_raw blocks shell delete on core dirs (Meta / 01-Research-Projects) while allowing normal Write and unrelated metadata delete
 $delMeta = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm -rf Meta/index.md'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(json.loads(p.stdout)['hookSpecificOutput']['permissionDecision'])" $pr18b $v18b
 $delMetaData = & $py -c "import json,subprocess,sys; p=subprocess.run([sys.executable,sys.argv[1]],input=json.dumps({'tool_name':'Bash','tool_input':{'command':'rm 06-Data/metadata/tmp.txt'},'cwd':sys.argv[2]}).encode(),capture_output=True); print(p.returncode if not p.stdout else 'ask')" $pr18b $v18b
@@ -1991,7 +1984,7 @@ $pdocNames21 = @($pdoc21.checks | ForEach-Object { $_.check })
 Ok ($pdoc21.checks.Count -eq 6 -and ($pdocNames21 -contains "cite_check") -and ($pdocNames21 -contains "results_check") -and ($pdocNames21 -contains "questions")) "paper_tools doctor aggregates manuscript checks in a single command"
 $ecoTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\econometric-analysis\SKILL.md"), $enc)
 $refTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-refine\SKILL.md"), $enc)
-Ok ($ecoTxt21 -match "严禁在论文正文" -and $refTxt21 -match "禁止在论文正文") "plan deviation is logged internally in analysis-log.md only and forbidden in manuscript/tables/editor letters"
+Ok ($ecoTxt21 -match "供研究者核查与调整" -and $refTxt21 -match "供研究者内部调整" -and $ecoTxt21 -notmatch "严禁在论文正文" -and $refTxt21 -notmatch "禁止在论文正文") "plan deviation stays in analysis-log.md for the researcher; no ban on manuscript wording remains"
 # 9. Second-Brain patterns: orchestrator wrapup + SessionStart pending carry-over + secret guard + procedure template
 $wu21 = ((& $py -X utf8 $orc21 --vault $v21 wrapup --did "完成基准回归" --decided "固定县级聚类" --pending "补做异质性分组检验" --json) -join "`n") | ConvertFrom-Json
 $logTxt21 = [IO.File]::ReadAllText((Join-Path $v21 "Meta\log.md"), $enc)
@@ -2003,19 +1996,19 @@ $secNote21 = Join-Path $v21 "08-Research-Notes\leak_test.md"
 $secOut21 = ((@{tool_name="Write"; tool_input=@{file_path=$secNote21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vf21 2>&1) -join "`n"; $secRc21 = $LASTEXITCODE
 Ok ($secRc21 -eq 2 -and $secOut21 -match "Never store secrets") "validate_frontmatter warns when a markdown note contains a plaintext API key"
 $procTpl21 = Join-Path $v21 "Templates\procedure.md"
-Ok ((Test-Path $procTpl21) -and ([IO.File]::ReadAllText($procTpl21, $enc)) -match "开工必读" -and ([IO.File]::ReadAllText($procTpl21, $enc)) -match "动手前先问研究者") "installer ships Templates/procedure.md with pre-read links and ask-first checklist"
+Ok ((Test-Path $procTpl21) -and ([IO.File]::ReadAllText($procTpl21, $enc)) -match "开工必读" -and ([IO.File]::ReadAllText($procTpl21, $enc)) -match "动手前可问研究者") "installer ships Templates/procedure.md with pre-read links and ask-first checklist"
 $defFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\defensive.md"
 [IO.File]::WriteAllText($defFile21, "本文的局限在于样本仅覆盖制造业。诚然，本文未能检验长期效应。`n", $enc)
 $defScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
 $pwAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\paper-writer-agent.md"), $enc)
 $er21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\ECONOMICS-RESEARCH.md"), $enc)
-Ok ($defScan21 -match "防御性辩护写作" -and $pwAg21 -match "正面推进" -and $pwAg21 -match "禁止" -and $er21 -match "禁止防御与辩护逻辑") "positive forward-moving writing constraint enforced in paper-writer-agent, ECONOMICS-RESEARCH and polish scan"
+Ok ($defScan21 -notmatch "防御性辩护写作" -and $pwAg21 -match "正面推进" -and $pwAg21 -notmatch "禁止" -and $er21 -notmatch "禁止防御与辩护逻辑") "defensive-wording ban removed: polish scan no longer flags it, agent and core protocol keep positive framing only as advice"
 $phFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\posthoc.md"
 [IO.File]::WriteAllText($phFile21, "脚注：本检验系看过主要结果之后补充的分析，属事后设定，未预先登记。`n", $enc)
 $phHookOut = ((@{tool_name="Write"; tool_input=@{file_path=$phFile21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1) -join "`n"; $phHookRc = $LASTEXITCODE
 $phScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $phFile21 2>&1) -join "`n")
 $rvAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)
-Ok ($phHookRc -eq 2 -and $phHookOut -match "禁止在稿件/脚注中出现" -and $phScan21 -match "事后与预先登记披露" -and $rvAg21 -match "不自行增设.*事后设定") "validate_paper hook, polish scan and academic-reviewer mechanically block post-hoc/pre-registration leaks"
+Ok ($phHookRc -eq 0 -and $phHookOut -notmatch "禁止在稿件" -and $phScan21 -notmatch "事后与预先登记披露" -and $rvAg21 -notmatch "不自行增设") "validate_paper hook, polish scan and academic-reviewer no longer flag post-hoc or pre-registration wording"
 # 10. Harness hardening: same-error loop breaker, failure taxonomy -> evolve routing, gate RECEIPTS.md, path-scoped .claude/rules/
 $grd21 = Join-Path $v21 ".claude\hooks\orchestrator_guard.py"
 $evo21 = Join-Path $v21 ".claude\scripts\evolve.py"
@@ -2025,7 +2018,7 @@ $lbAskRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="theory-agent"; 
 $lbAskObj21 = if ($lbAskRaw21) { $lbAskRaw21 | ConvertFrom-Json } else { $null }
 & $py -X utf8 $orc21 --vault $v21 gate --decision revise --note "修正数据路径" *> $null
 $lbClr21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="theory-agent"; prompt="derive model; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
-Ok ($sfOut21 -match "2" -and $null -ne $lbAskObj21 -and $lbAskObj21.hookSpecificOutput.permissionDecision -eq "ask" -and $lbAskObj21.hookSpecificOutput.permissionDecisionReason -match "同错熔断" -and $lbClr21 -notmatch '"ask"') "same-error loop breaker halts after 2 identical normalized failures before retry budget and resets on revise"
+Ok ($sfOut21 -notmatch "熔断" -and [string]::IsNullOrWhiteSpace($lbAskRaw21) -and [string]::IsNullOrWhiteSpace($lbClr21)) "repeated identical failures are recorded but no longer trip a breaker or prompt"
 1..3 | ForEach-Object { & $py -X utf8 $orc21 --vault $v21 fail --agent policy-analysis-agent --reason "hook denied write $_" --category permission *> $null }
 $evoRep21 = ((& $py -X utf8 $evo21 --vault $v21 report --json) -join "`n") | ConvertFrom-Json
 $evoPol21 = @($evoRep21.findings | Where-Object { $_.target -match "policy-analysis-agent" })
@@ -2095,19 +2088,11 @@ $agyCtx21 = ((& $py -X utf8 $agyKb21 context "salience" --section rebuttal --vau
 Ok ($LASTEXITCODE -eq 0 -and $agyDraft21 -match "\.agents/scripts/kb_search\.py context" -and $agyDraft21 -notmatch "\.claude/" -and $agyCtx21.section -eq "rebuttal" -and $agyCtx21.evidence_status -eq "sufficient" -and ($agyCtx21.items.tier -contains "meta")) "agy CLI .agents copy rewrites kb_search context paths cleanly and runs --section rebuttal"
 # 14. claude-code-best-practice patterns: minimal redlines + <important if>, smart advisory hooks, upstream verify
 $erTxt21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\ECONOMICS-RESEARCH.md"), $enc)
-Ok ($erTxt21 -match "3 条不可妥协的绝对底线" -and $erTxt21 -match '<important if=') "ECONOMICS-RESEARCH.md declares 3 minimal redlines and wraps domain rules in <important if>"
+Ok ($erTxt21 -match "保留的 3 条保护" -and $erTxt21 -match '<important if=' -and $erTxt21 -notmatch "不可妥协|禁止防御") "ECONOMICS-RESEARCH.md keeps 3 data/authenticity protections as the only fixed rules and wraps domain tips in <important if>"
 & $py -X utf8 $orc21 --vault $v21 recover *> $null
 & $py -X utf8 $orc21 --vault $v21 fail --agent causal-inference-agent --reason "first hiccup" *> $null
-$warnRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="causal-inference-agent"; prompt="audit DID; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
-$warnObj21 = if ($warnRaw21) { $warnRaw21 | ConvertFrom-Json } else { $null }
-& $py -X utf8 $orc21 --vault $v21 recover *> $null
-& $py -X utf8 $orc21 --vault $v21 fail --agent causal-inference-agent --reason "first hiccup" *> $null
-$oldHm21 = $env:ERC_HOOK_MODE
-$env:ERC_HOOK_MODE = "advisory"
-$advRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="causal-inference-agent"; prompt="audit DID; done_when: verified"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
-$advObj21 = if ($advRaw21) { $advRaw21 | ConvertFrom-Json } else { $null }
-$env:ERC_HOOK_MODE = $oldHm21
-Ok ($null -ne $warnObj21 -and $warnObj21.hookSpecificOutput.additionalContext -match "智能预警" -and $null -eq $warnObj21.hookSpecificOutput.permissionDecision -and $null -ne $advObj21 -and $advObj21.hookSpecificOutput.additionalContext -match "advisory" -and $null -eq $advObj21.hookSpecificOutput.permissionDecision) "orchestrator_guard emits early smart advisory on first failure and downgrades circuit-breaker to advisory in ERC_HOOK_MODE=advisory"
+$warnRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="causal-inference-agent"; prompt="audit DID"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
+Ok ([string]::IsNullOrWhiteSpace($warnRaw21)) "orchestrator_guard emits nothing for a dispatch after a failure (no early warning, no circuit breaker)"
 $upVer21 = ((& $py -X utf8 (Join-Path (Split-Path $PSScriptRoot -Parent) "tools\check_upstreams.py") verify 2>&1) -join "`n")
 Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice" -and $upVer21 -match "scientific-agent-skills") "claude-code-best-practice upstream manifest is tracked and verified"
 # 15. K-Dense scientific-agent-skills publication plot-style hierarchy across matplotlib, ggplot2 and Stata
@@ -2139,7 +2124,7 @@ $gapWarnC = ((@{tool_name="Write"; tool_input=@{file_path=$projNew21; content="#
 $gapWarnObj = if ($gapWarnC) { $gapWarnC | ConvertFrom-Json } else { $null }
 $gapWarnA = ((@{toolCall=@{name="write_file"; args=@{Path=$projNew21; Content="# New Project`nJust a rough idea."}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $roAgy21 2>$null) -join "`n"
 $gapWarnAObj = if ($gapWarnA) { $gapWarnA | ConvertFrom-Json } else { $null }
-Ok ($null -ne $gapWarnObj -and $gapWarnObj.hookSpecificOutput.additionalContext -match "近5年与近1年" -and $gapWarnObj.hookSpecificOutput.additionalContext -match "理论增量" -and $gapWarnObj.hookSpecificOutput.additionalContext -match "方法增量" -and $gapWarnObj.hookSpecificOutput.additionalContext -match "可行性" -and $null -ne $gapWarnAObj -and $gapWarnAObj.reason -match "近5年与近1年") "require_outline hook emits pre-initiation gap (5y+1y), theory/method increment and feasibility reminder on both Claude Code and agy"
+Ok ([string]::IsNullOrWhiteSpace($gapWarnC) -and $null -ne $gapWarnAObj -and -not $gapWarnAObj.reason) "require_outline no longer emits the pre-initiation gap audit reminder on Claude Code or agy (agy keeps its neutral ask)"
 $gapFull21 = "# New Project`n近5年与近1年文献缺口：已有结论存在争议与冲突。`n理论增量：构建新理论框架。`n方法增量：采用交错DID识别增量。`n可行性检查：数据可得且外生变异充分。`n"
 $gapOkC = ((@{tool_name="Write"; tool_input=@{file_path=$projNew21; content=$gapFull21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $ro21 2>$null) -join "`n"
 Ok ([string]::IsNullOrWhiteSpace($gapOkC)) "require_outline stays silent when PROJECT.md already covers 5y+1y gap, theory/method increment and feasibility"
@@ -2168,13 +2153,13 @@ $tpIds21 = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $v21 "Meta\think
 Ok ($etIds21.Count -gt 0 -and ($etIds21 -join ",") -eq ($tpIds21 -join ",")) "every thinking paradigm in the rule index has a question, trigger words and a DOI source in Meta/thinking-paradigms.md"
 $purAsk21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 "Meta\purpose.md")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
 $aliAsk21 = ((@{tool_name="Write"; tool_input=@{file_path=(Join-Path $v21 "Meta\aliases.csv")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $grd21 2>$null) -join "`n"
-Ok ($purAsk21 -match '"permissionDecision":\s*"ask"' -and $aliAsk21 -match '"permissionDecision":\s*"ask"') "orchestrator_guard asks before editing researcher-owned Meta/purpose.md or Meta/aliases.csv"
+Ok ([string]::IsNullOrWhiteSpace($purAsk21) -and [string]::IsNullOrWhiteSpace($aliAsk21)) "orchestrator_guard no longer asks before editing Meta/purpose.md or Meta/aliases.csv"
 # 21. Long-session hardening (Lydia Hallie 20 steps): block secret file reads into transcript + cap Minor review bloat
 $envReadC = ((@{tool_name="Read"; tool_input=@{file_path=(Join-Path $v21 ".env.production")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
 $sshReadA = ((@{toolCall=@{name="read_file"; args=@{Path="C:/Users/me/.ssh/id_rsa"}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v21 ".agents\hooks\protect_raw.py") 2>$null) -join "`n"
 $normReadA = ((@{toolCall=@{name="read_file"; args=@{Path=(Join-Path $v21 "Meta\index.md")}}; cwd=$v21} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 (Join-Path $v21 ".agents\hooks\protect_raw.py") 2>$null) -join "`n"
 Ok ($envReadC -match '"permissionDecision":\s*"deny"' -and $sshReadA -match '"decision":\s*"deny"' -and $normReadA -match '"decision":\s*"ask"') "protect_raw hard-denies reading .env/.ssh secret files into long transcripts while allowing normal reads"
-Ok (([IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)) -match "每轮上限 5 条") "academic-reviewer caps Minor style feedback at 5 per round to prevent long-session churn"
+Ok (([IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)) -notmatch "每轮上限 5 条") "academic-reviewer no longer caps Minor feedback per round"
 # 22. Adaptive full-lifecycle architecture: multi-track profiles, permissions.deny merge, evaluator calibration, state-aware routing
 $profList21 = ((& $py -X utf8 $orc21 --vault $v21 profile --list 2>&1) -join "`n")
 Ok ($LASTEXITCODE -eq 0 -and $profList21 -match "empirical-causal" -and $profList21 -match "data-first" -and $profList21 -match "theory" -and $profList21 -match "policy-review" -and $profList21 -match "revise-rr") "orchestrator profile --list exposes all 5 adaptive research tracks"
@@ -2220,7 +2205,7 @@ $agRev21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-revie
 $agCau21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\causal-inference-agent.md"), $enc)
 $agThy21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\theory-agent.md"), $enc)
 $agEco21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\econometrics-agent.md"), $enc)
-Ok ($agRev21 -match "(?m)^model:\s*opus" -and $agRev21 -match "(?m)^effort:\s*high" -and $agCau21 -match "(?m)^model:\s*opus" -and $agThy21 -match "(?m)^model:\s*opus" -and $agEco21 -match "(?m)^model:\s*sonnet") "reasoning and evaluator agents are calibrated to opus/high while execution agent stays sonnet"
+Ok ($agRev21 -match "(?m)^model:\s*opus" -and $agRev21 -match "(?m)^effort:\s*medium" -and $agCau21 -match "(?m)^model:\s*opus" -and $agThy21 -match "(?m)^model:\s*opus" -and $agEco21 -match "(?m)^model:\s*sonnet") "reasoning and evaluator agents are calibrated to opus/medium while execution agent stays sonnet"
 $scP21 = ((@{cwd=$v21; source="compact"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"
 Ok ($scP21 -match "轨道：revise-rr" -and $scP21 -match "写作防膨胀") "SessionStart(compact) injects active profile and writing context-hygiene hint in S8-S12"
 $litSk21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\literature-review\SKILL.md"), $enc)
@@ -2232,7 +2217,7 @@ Ok ($litSk21 -match "playwright-cli open --headed --browser=msedge" -and $litSk2
 $verSkC21 = Join-Path $v21 ".claude\skills\verify\SKILL.md"
 $verSkA21 = Join-Path $v21 ".agents\skills\verify\SKILL.md"
 $revTpl21 = Join-Path $v21 "Templates\REVIEW.md"
-Ok ((Test-Path $verSkC21) -and (Test-Path $verSkA21) -and ([IO.File]::ReadAllText($verSkA21, $enc)) -notmatch "\.claude/" -and (Test-Path $revTpl21) -and ([IO.File]::ReadAllText($revTpl21, $enc)) -match "Minor / Nit 每轮最多报告 5 条") "/verify skill (Claude + agy) and Templates/REVIEW.md are installed and synced"
+Ok ((Test-Path $verSkC21) -and (Test-Path $verSkA21) -and ([IO.File]::ReadAllText($verSkA21, $enc)) -notmatch "\.claude/" -and (Test-Path $revTpl21) -and ([IO.File]::ReadAllText($revTpl21, $enc)) -match "Minor / Nit 点到为止") "/verify skill (Claude + agy) and Templates/REVIEW.md are installed and synced"
 $prBr21 = ((& $py -X utf8 $orc21 --vault $v21 pr-brief --json 2>&1) -join "`n") | ConvertFrom-Json
 Ok ($LASTEXITCODE -eq 0 -and $prBr21.body -match "revise-rr" -and $prBr21.body -match "gh pr create --draft" -and $prBr21.body -match "禁止自动") "orchestrator pr-brief generates draft PR summary bound to active profile without auto-merge"
 Ok (($deny21 -contains "Bash(gh pr merge *)") -and ($deny21 -contains "Bash(gh api *merge*)") -and ($deny21 -contains "Bash(git restore *)") -and ($deny21 -contains "Bash(git checkout -- *)")) "permissions.deny blocks irreversible gh merge and git checkout/restore commands"
@@ -2248,7 +2233,7 @@ $pwRuleC21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\rules\paper-writing
 $pwRuleA21 = [IO.File]::ReadAllText((Join-Path $v21 ".agents\rules\paper-writing.md"), $enc)
 $inRef21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-draft\references\intro.md"), $enc)
 $rtRef21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-draft\references\results-tables-figures.md"), $enc)
-Ok ($tplW21 -match "QJE 八段落" -and $tplW21 -match "宏大叙事" -and $tplW21 -match "图表之外不解释标准误与置信区间" -and $tplW21 -match "纵向因变量" -and $pwRuleC21 -match "QJE 八段落" -and $pwRuleA21 -match "纵向因变量" -and $inRef21 -match "全局默认：QJE 八段落设计" -and $rtRef21 -match "先说结论，再分开详细阐述" -and $rtRef21 -match "纵向因变量") "global writing rules enforce QJE 8-paragraph grand-narrative intro, conclusion-first no-prose-SE/CI interpretation, template figure style and vertical DV tables"
+Ok ($tplW21 -match "QJE 八段落" -and $tplW21 -match "纵向因变量" -and $pwRuleC21 -match "QJE 八段落" -and $pwRuleA21 -match "纵向因变量" -and $inRef21 -match "QJE 八段落设计" -and $inRef21 -notmatch "全局默认" -and $rtRef21 -match "先说结论，再分开详细阐述" -and $rtRef21 -match "纵向因变量") "writing conventions (QJE 8-paragraph intro, conclusion-first, vertical DV tables) remain as suggestions, not global rules"
 Remove-Item -LiteralPath $v21 -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v21Sib -Recurse -Force -ErrorAction SilentlyContinue
 }

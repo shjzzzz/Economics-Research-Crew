@@ -5,7 +5,7 @@ updated: 2026-12-19
 
 # 思维范式库（1976 年以来）
 
-> **怎么加载**：提问时 `routing_hint` hook 用“触发词”匹配，自动注入最多 3 个相关范式；没注入或不合适时，Agent 按 `.claude/rules/economic-thinking.md` 的索引选编号，只检索对应行（如 `Grep "^\| P5 "`），不整份读。触发词用“、”分隔，研究者可增删行与触发词，改后立即生效。
+> **怎么加载**：提问时 `routing_hint` hook 用“触发词”匹配，自动注入若干（通常不超过 3 个）相关范式；没注入或不合适时，Agent 按 `.claude/rules/economic-thinking.md` 的索引选编号，只检索对应行（如 `Grep "^\| P5 "`），不整份读。触发词用“、”分隔，研究者可增删行与触发词，改后立即生效。
 > **文献**：作者、年份、题名与 DOI 已于 2026-12-19 用 Crossref 核对（Kleven 等 2011 的作者用 OpenAlex 核对；Moynihan 等按 2015 年正式刊出年份）；**只核对了文献信息，没有核对全文**。写进论文前仍须读原文，并用 `paper_tools.py cite add` 登记。
 > **入选标准**：“换掉它，研究者会问出不同的问题”，属于编选判断，不是排名。更早的基础（Becker、Akerlof、Mirrlees、Allingham 与 Sandmo 等）不在五十年范围内。
 

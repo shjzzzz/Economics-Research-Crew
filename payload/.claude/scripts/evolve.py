@@ -147,11 +147,10 @@ def collect(vault, since, min_n):
                 "交接单把任务拆小（一次一个章节 / 一组规格），或在 Skill 里写明拆分粒度")
     # C. repeated dispatches in one stage
     disp = collections.Counter((e.get("project"), e.get("stage")) for e in by["dispatch_request"])
-    max_disp = cfg.get("max_stage_dispatches", 8)
     for (proj, sid), n in disp.items():
-        if sid in owners and n >= max(min_n, int(max_disp * 0.75)):
+        if sid in owners and n >= max(min_n, 6):
             for t in owners[sid]:
-                add(t, "%s 在项目 %s 派发 %d 次（上限 %d）" % (sid, proj, n, max_disp), n,
+                add(t, "%s 在项目 %s 派发 %d 次" % (sid, proj, n), n,
                     "该阶段反复派发，检查 Skill 的产物要求是否含糊、交接单是否缺输入")
     # D. gates: forced passes and send-backs
     forced = collections.defaultdict(list)
@@ -173,7 +172,7 @@ def collect(vault, since, min_n):
         if sid in owners and check(n, "%s 退回或要求修改" % sid):
             for t in owners[sid]:
                 add(t, "%s 被研究者退回或要求修改 %d 次" % (sid, n), n,
-                    "对照 Meta/decisions.md 中的退回理由，把共同原因写进 Skill 的前置读取或硬性禁止")
+                    "对照 Meta/decisions.md 中的退回理由，把共同原因写进 Skill 的前置读取或提示")
     # E. verify failures
     vprob = collections.defaultdict(collections.Counter)
     vfail = collections.Counter()

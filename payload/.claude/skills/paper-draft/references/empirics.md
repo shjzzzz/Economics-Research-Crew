@@ -1,6 +1,6 @@
 # 研究设计与实证分析写法
 
-> 据研究者提供的《研究设计和实证分析的写法》（2026-12-08）改写。计量模型见 `Meta/style-guide.md` §IV.10B，结果解释见 `results-tables-figures.md`；识别审查与措辞上限见 `/causal-inference-audit`；样本与估计流程见 `/econometric-analysis`。本文件只补充其中没有的部分。
+> 据研究者提供的《研究设计和实证分析的写法》（2026-12-08）改写。计量模型见 `Meta/style-guide.md` §IV.10B，结果解释见 `results-tables-figures.md`；识别审查与措辞强度见 `/causal-inference-audit`；样本与估计流程见 `/econometric-analysis`。本文件只补充其中没有的部分。
 
 目标是提高设计可信度、证据完整性和解释深度，不是增加回归数量或强化显著性。
 

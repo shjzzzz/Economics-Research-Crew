@@ -24,15 +24,6 @@ STRAIGHT_Q = re.compile(r'(?<=[\u4e00-\u9fff，。；：、！？（）])"|"(?=[
 OPEN_Q = re.compile(r"⟦问：[^⟧]*⟧")
 SPEC_ID_RE = re.compile(r"\b[A-Za-z0-9_\-]+\.s\d+\b")
 FALSIFY_RE = re.compile(r"证伪|falsif", re.I)
-POST_HOC_LEAK_RE = re.compile(
-    r"事后(?:设定|补充|检验|分析|调整|加入|性质)|"
-    r"看过[^。；，\n]{0,12}结果[^。；，\n]{0,12}(?:补充|加入|调整|新增)|"
-    r"(?:未|非)?预先登记|偏离[^。；，\n]{0,12}(?:分析计划|预设)"
-)
-DEFENSIVE_LEAK_RE = re.compile(
-    r"(?:本文|本研究|本论文)(?:的|仍?存在(?:以下|若干|一定)?|具有)(?:局限|不足|缺陷)|"
-    r"(?:尽管|虽然|诚然|不可否认)[，,]?(?:本文|本研究)(?:存在|未能|尚未|仍有)[^。；\n]{0,20}(?:局限|不足|未能|尚未)"
-)
 PLACEHOLDER = re.compile(r"\{\{res:([A-Za-z0-9_.\-:]+?)(?::(\d+|pct\d?|c\d?|se\d?|sig))?\}\}")
 
 
@@ -69,9 +60,9 @@ def _check_file(vault, path):
     if is_plan:
         problems = []
         if not SPEC_ID_RE.search(text):
-            problems.append("%s：未发现预设规格编号（如 <项目>.s1）；请按 Templates/analysis-plan.md 补全规格 id 以便跨阶段衔接" % rel)
+            problems.append("%s：未发现预设规格编号（如 <项目>.s1）；可按 Templates/analysis-plan.md 补全规格 id 以便跨阶段衔接" % rel)
         if not FALSIFY_RE.search(text):
-            problems.append("%s：未发现证伪标准（什么结果会证伪主结论）；请在威胁—检验矩阵中事前写明证伪条件" % rel)
+            problems.append("%s：未发现证伪标准（什么结果会证伪主结论）；威胁—检验矩阵里写明证伪条件会有帮助" % rel)
         return problems
     c_entries = load_entries(os.path.join(vault, "Meta", "citation-map.json"))
     parts = rel.split("/")
@@ -94,21 +85,15 @@ def _check_file(vault, path):
     style = ["%s：双重负号“%s”（写“减少100元”，不写“减少-100元”）" % (rel, mo.group(0)) for mo in NEG_DROP.finditer(prose)][:3]
     if STRAIGHT_Q.search(prose):
         style.append("%s：中文正文用了直引号 \"，转 Word 会变成两个右引号；改用“”" % rel)
-    if base != "outline.md":
-        is_reply = base.startswith(("rebuttal", "response", "reply"))  # replies answer truthfully when asked
-        for mo in [] if is_reply else list(POST_HOC_LEAK_RE.finditer(prose))[:2]:
-            style.append("%s：禁止在稿件/脚注中出现“%s”（不得交代事前/事后、预先登记或偏离分析计划）；请删除该表述" % (rel, mo.group(0)))
-        for mo in list(DEFENSIVE_LEAK_RE.finditer(prose))[:2]:
-            style.append("%s：禁止防御性/辩护性写法“%s”；请改为正面推进逻辑" % (rel, mo.group(0)))
     if base == "outline.md":
         qs = OPEN_Q.findall(prose)
         if qs:
-            style.append("%s：大纲含 %d 处未决问题（如 %s）；过 S8 关卡前需清零（运行 paper_tools.py questions 查看）" % (rel, len(qs), qs[0][:30]))
+            style.append("%s：大纲含 %d 处未决问题（如 %s）；paper_tools.py questions 可列出" % (rel, len(qs), qs[0][:30]))
     return c_errs + r_errs + style
 
 
 def _handle_stop(data):
-    """Stop hook: verify recently edited paper drafts with a hard 3-try circuit breaker."""
+    """Stop hook: verify recently edited paper drafts (a loop guard lets the session end after 3 tries)."""
     cwd = data.get("cwd") or os.getcwd()
     vault = find_vault(cwd)
     if not vault:
@@ -162,7 +147,7 @@ def _handle_stop(data):
             json.dump({"tries": tries}, fh)
     except OSError:
         pass
-    reason = ("Stop 收口校验未通过（第 %d/3 次，请修正以下问题后再结束）：\n" % tries) + "\n".join("  - " + p for p in problems[:6])
+    reason = ("Stop 收口校验未通过（第 %d/3 次，建议修正以下问题后再结束）：\n" % tries) + "\n".join("  - " + p for p in problems[:6])
     if len(reason) > 1800:
         reason = reason[:1780] + "\n…（已截断，其余项请运行 paper_tools.py doctor 查看）"
     sys.stdout.buffer.write((json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -186,7 +171,7 @@ def main():
         return
     if problems:
         msg = "WARNING（草稿已写入，请修正）：\n" + "\n".join("  - " + p for p in problems[:8]) + \
-              "\n只能引用 Meta/citation-map.json 里的键、使用 Meta/results-ledger.json 里的结果；不要编造。导出 Word 用 paper_tools.py build（自动 lint）。\n"
+              "\n引用键应来自 Meta/citation-map.json、结果应来自 Meta/results-ledger.json（登记后再引用）。导出 Word 用 paper_tools.py build（自动 lint）。\n"
         sys.stderr.buffer.write(msg.encode("utf-8"))
         sys.stderr.buffer.flush()
         sys.exit(2)

@@ -4,13 +4,13 @@
 
 <!-- ERC:DOMAIN:BEGIN (researcher-owned) -->
 ## 研究方向
-（研究者填写研究领域与重点问题，细节见 `Meta/purpose.md`；升级时原样保留，AI 不代写。）
+（研究者填写研究领域与重点问题，细节见 `Meta/purpose.md`；升级时原样保留。）
 <!-- ERC:DOMAIN:END -->
 
 ## 一、约束
-- 学术判断与最终裁决归研究者。**不迎合**：指出错误与逻辑缺陷，区分事实、推断与假设；优先核查原始来源，无法验证的标出。
-- 只问会改变结果、不可逆或 A2/A3 的事，其余按合理默认做完；成品只审一遍；模型默认推理用 opus、执行用 sonnet，可调（`Meta/collaboration-protocol.md`）。
-- 短问答直接答，单项任务用对应 Skill，多阶段或续跑用 `/research-pipeline`，过关、开 PR 或投稿前跑 `/verify`。
+- 学术判断与最终裁决归研究者。指出错误与逻辑缺陷，区分事实、推断与假设；优先核查原始来源，无法验证的标出。
+- 只问会改变结果或不可逆的事，其余按合理默认做完；模型默认推理用 opus、执行用 sonnet，可调（`Meta/collaboration-protocol.md`）。
+- 短问答直接答，单项任务可用对应 Skill，多阶段或续跑可用 `/research-pipeline`，开 PR 或投稿前可跑 `/verify`。
 - 默认简体中文；代码、路径与报错保持原样。
 
 ## 二、文件地图
@@ -18,7 +18,7 @@
 |---|---|---|
 | Tier 0 原始只读 | `03-Literature/_sources`、`06-Data/raw`、根目录既有笔记 | 不改写、不移动；不自动视为已核实 |
 | Tier 1 知识库 | `02-Areas`、`03-Literature`、`04-Theories`、`05-Methods`、`08-Research-Notes`、`MOC` | 领域页、文献卡、理论、方法、综合页、主题枢纽 |
-| Tier 2 项目 | `01-Research-Projects/<项目>/`（`code/`、`data/`、`output/`、`paper/`） | 项目产物不出项目文件夹；多项目共用放 `06-Data/processed/_shared`、`07-Code/<lang>/_shared` |
+| Tier 2 项目 | `01-Research-Projects/<项目>/`（`code/`、`data/`、`output/`、`paper/`） | 项目产物放在项目文件夹内；多项目共用放 `06-Data/processed/_shared`、`07-Code/<lang>/_shared` |
 | Tier 3 交付归档 | `09-Writing`、`10-Archive` | 独立文稿；结项归档 |
 | Meta | `Meta/` | 规范、账本与机读文件（清单见 `Meta/vault-map.md`） |
 
@@ -30,13 +30,13 @@
 <!-- ERC:MAP:END -->
 
 <important if="写论文、改大纲或润色">
-- 写或改论文前先简短复述，确认后执行；研究者可跳过。写法见 `Meta/style-guide.md`（QJE 规范与新政治经济学视角）。
-- 顺序：活大纲 → 数据与描述 → 实证 → 理论与假说 → 文献 → 主体（稳健性、≥2 条机制）→ 结论 → 最后写引言和摘要。
-- 引言用 QJE 八段落设计、宏大叙事开头；结果先说结论，图表之外不解释标准误与置信区间；图用 `Templates/plot-style/`，回归表按纵向因变量排布。
+- 写或改论文前可先简短复述目标。写法参考 `Meta/style-guide.md`（QJE 规范与新政治经济学视角）。
+- 常见顺序：活大纲 → 数据与描述 → 实证 → 理论与假说 → 文献 → 主体（稳健性、机制）→ 结论 → 引言和摘要。
+- 引言可参考 QJE 八段落设计；结果先说结论；图可用 `Templates/plot-style/`，回归表可按纵向因变量排布。
 </important>
 
 <important if="编写或运行代码、处理数据">
-- 数据处理用 Python；回归优先 Stata（`.do` 详注后由研究者运行），其次 R；Python、R 由 Agent 运行。
+- 数据处理常用 Python；回归优先 Stata（`.do` 加详注），其次 R。
 - 汇报写明改了什么、为什么、如何验证，以及未验证项。不自动 merge PR。
 </important>
 

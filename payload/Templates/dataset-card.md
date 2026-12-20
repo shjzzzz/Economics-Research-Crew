@@ -47,4 +47,4 @@ privacy_level: "public | restricted | confidential"
 - 对应脚本路径（项目 `code/...`，共用底库为 `07-Code/<lang>/_shared/...`）：
 
 ## 8. 隐私与外发限制
-- 是否含个人信息或受限数据（严禁外发至外部服务）：
+- 是否含个人信息或受限数据（受限数据不外发至外部服务）：

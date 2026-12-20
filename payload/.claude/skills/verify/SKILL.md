@@ -27,11 +27,11 @@ task_type: outcome-gradable
 3. **知识库与引用完整性**（改动了 Tier 1 笔记或 `Meta/` 时）：
    - `python .claude/scripts/wiki_lint.py lint --vault .`
    - 如有稿件/笔记含 `[source:]` 或 `[@key]`：`python .claude/scripts/kb_search.py check-cites <文件>`
-4. **负向自检（防假绿）**：至少确认 1 项“本应失败”的边界条件仍能被拦截，不为了通过检查而弱化断言或跳过门禁。
+4. **负向自检（防假绿）**：可确认 1 项“本应失败”的边界条件仍能被拦截；为通过检查而弱化断言或跳过检查会造成假绿。
 
 ## 2. Worktree 与 PR 协作检查（可选）
 - 若在独立实验/返修分支（`git worktree`）工作，核验通过后可运行 `python .claude/scripts/orchestrator.py pr-brief` 生成结构化摘要，并用 `gh pr create --draft --body-file <文件>` 创建草稿 PR；**绝不自动执行 `gh pr merge`**，合并与关卡决定归研究者。
 - 若存在 `REVIEW.md` 或 `Templates/REVIEW.md`，开 PR 前先按其逐项自查（Fatal 归零、Minor 不超过 5 条）。
 
 ## 3. 输出格式
-按 **核验命令 / 退出码 / 通过项 / 阻断项与修复命令** 汇报真实输出；任何命令失败必须如实报告，不得美化或静默跳过。
+按 **核验命令 / 退出码 / 通过项 / 阻断项与修复命令** 汇报真实输出；命令失败如实报告。

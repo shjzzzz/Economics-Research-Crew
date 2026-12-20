@@ -59,13 +59,13 @@ def chain():
         body = read(os.path.join(CLAUDE, "agents", a + ".md"))
         m = re.search(r"^## 交接契约\n(.*?)(?=^## |\Z)", body, re.M | re.S)
         sec = m.group(1) if m else ""
-        fields = dict(re.findall(r"^- (阶段|实现 Skill|输入|输出|写入边界)：(.+)$", sec, re.M))
+        fields = dict(re.findall(r"^- (阶段|实现 Skill|输入|输出|写入)：(.+)$", sec, re.M))
         own = re.findall(r"\bS\d+\b", fields.get("阶段", ""))[:1]
         named = set(re.findall(r"\x60/([a-z][a-z-]+)\x60", fields.get("实现 Skill", "")))
         if len(fields) < 5 or not own or own[0] not in staged[a] or not named or not named <= skills:
             bad_contracts.append(a)
     chk(not bad_contracts and all(staged.values()),
-        "every pipeline agent has a 交接契约 (stage it is dispatched in, existing skill, inputs, outputs, write bounds): bad %s"
+        "every pipeline agent has a 交接契约 (stage it is dispatched in, existing skill, inputs, outputs, write scope): bad %s"
         % (bad_contracts or [a for a, v in staged.items() if not v]))
     cited = set()
     for root in (os.path.join(CLAUDE, "skills"), os.path.join(CLAUDE, "agents")):

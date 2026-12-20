@@ -56,7 +56,7 @@ def thinking(prompt):
         return ""
     return ("[thinking] 可用的思维范式（按触发词选出，不切题就按规则 economic-thinking 的索引另选）：\n- "
             + "\n- ".join(list(picked.values())[:3])
-            + "\n选 1 个主范式和 1 个竞争范式，找出两者预测不同的地方；只用于思考，不在稿件里罗列。")
+            + "\n可选 1 个主范式和 1 个竞争范式，找出两者预测不同的地方。")
 
 
 DOC_FILE = re.compile(r"""([^\s"'“”‘’<>|*?()（）\[\]【】，。,;；：]+\.(?:pdf|docx|pptx|hwpx|hwp|odt|ods|odp|rtf|epub|doc|ppt|xls|mhtml|mht|mbox))(?![A-Za-z0-9])""", re.I)
@@ -147,18 +147,16 @@ def hint(prompt, cwd=None):
         proj, prof, sid = active
         if primary == "paper-draft" and sid == "S11":
             primary = "paper-refine"
-            adapt_note = "（已按当前阶段 S11 自适应优先衔接 /paper-refine；局部改稿先用 paper_tools.py envelope）"
+            adapt_note = "（已按当前阶段 S11 自适应优先衔接 /paper-refine；局部改稿可用 paper_tools.py envelope）"
         elif primary in ("causal-inference-audit", "econometric-analysis") and prof in ("theory", "policy-review"):
             adapt_note = "（注：当前轨道为 %s，默认跳过实证阶段；若转为实证可运行 orchestrator.py profile 切轨）" % prof
         adapt_note += "当前活跃项目：%s（轨道 %s · 阶段 %s）。" % (proj, prof, sid)
-    msg = ("[routing] 本请求可能适合项目 Skill `/%s`（触发词：%s）。%s合适就先调用它；小改动或短问题直接做。" % (primary, trigger, adapt_note))
+    msg = ("[routing] 本请求可能适合项目 Skill `/%s`（触发词：%s）。%s可先调用它；小改动或短问题可直接做。" % (primary, trigger, adapt_note))
     if others:
-        msg += "该 Skill 执行中可能还涉及：%s（按需在流程内调用，不要同时启动）。" % "、".join("/" + o for o in others)
+        msg += "该 Skill 执行中可能还涉及：%s（可在流程内按需调用）。" % "、".join("/" + o for o in others)
     if grill:
-        msg += ("动笔前简短复述目标，只问会改变结果的问题（可用 `grill-me` 或 `.claude/skills/paper-outline/SKILL.md` 第 0 节「写作前拷问」）；研究者要求直接做就直接做。")
-        if primary == "research-question":
-            msg += "S1 探索型模式下只追问，不替研究者给出研究问题或假说的答案。"
-    msg += "若请求其实只是概念性短问题，可直接回答。"
+        msg += ("动笔前可简短复述目标，只问会改变结果的问题（可用 `grill-me` 或 `.claude/skills/paper-outline/SKILL.md` 第 0 节「写作前拷问」）。")
+    msg += "概念性短问题可直接回答。"
     return msg
 
 

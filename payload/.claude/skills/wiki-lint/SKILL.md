@@ -17,12 +17,12 @@ task_type: open-ended
 ## 3. 核心体检流程
 1. **确定性结构检查**：运行 `python .claude/scripts/wiki_lint.py lint --vault .`（若库在 git 管控下且需审计既有事实是否被静默删改，可加 `--against <git-ref>`）。
    - 扫描范围：Tier 1 知识目录（`03-Literature`、`04-Theories`、`05-Methods`、`08-Research-Notes`）、`01-Research-Projects/<项目>/PROJECT.md` 入口页与 `09-Writing` 独立文稿；**不扫描**库内旧税法笔记、`paper/versions/` 快照，且不把项目内部草稿误报为全库孤立页或重名页。
-   - 各项含义看脚本输出；`freshness` 与 `source-drift` 只提示复核，不自动改；历史事实行只允许追加 `valid_to:` 或 `retracted:`，不得静默删改。
+   - 各项含义看脚本输出；`freshness` 与 `source-drift` 只提示复核，不自动改；历史事实行以追加 `valid_to:` 或 `retracted:` 的方式修订，保留原行。
 2. **刷新两张地图**：运行 `python .claude/scripts/wiki_lint.py map --vault .`，同步更新 `Meta/folder-map.md`、`Meta/link-map.md` 以及 `CLAUDE.md`/`AGENTS.md` 中的 `ERC:MAP` 精简区块。
 3. **项目与论文健康联动检查**（若库内存在活跃或近期结项项目）：
    - 运行 `python .claude/scripts/paper_tools.py report` 查看引文核验率、结果链接率、主张覆盖度与未答 `⟦问⟧` 数；
    - 检查已进入 S12 或结项的项目是否已把核心机制/综合结论回流至 `08-Research-Notes/`（`type: synthesis`）、`04-Theories/` 或 `05-Methods/`。
-4. **语义级深度审计**（模型完成，每条必须附具体页面与段落位置）：
+4. **语义级深度审计**（模型完成，每条附具体页面与段落位置）：
    - **页面间矛盾**：同一研究问题不同结论、同一指标/样本不同口径；
    - **决定记录**：`Meta/decisions.md` 中互相矛盾的现行决定、已触发重审条件的决定；
    - **过时与失效**：新摄入文献是否推翻旧笔记判断；引用的法律与政策文件是否已修订或废止；
@@ -33,8 +33,8 @@ task_type: open-ended
 ## 3b. 周期复盘模式（证据锚定整理；研究者要求“复盘”时）
 读最近 7 天的 `Meta/run-ledger.jsonl`、`Meta/log.md`、`Meta/review-queue.md` 与近期 `08-Research-Notes/`（`type: query` 问答笔记）。**原则：问答记录与日志只是线索，不是真相。**
 1. **五类失效归因**：将检索或作答暴露的问题归入五类——`WRONG`（回答与原文/卡片矛盾）、`MISS`（误答“证据不足”而原文实有）、`DOCS-ONLY`（仅原始来源有而 Tier 1 文献卡未收录）、`UNPLACED`（实体/术语未入 `Meta/aliases.csv` 导致漏召回）、`CONFLICT`（两来源冲突未并列登记）；同时统计重复失败阶段与别名冲突。
-2. **回原文逐条核实**：每条拟议修订必须先回 Tier 0 原文或 Tier 1 文献卡核对具体段落与锚点；无法核实者只记入 `Meta/review-queue.md`，绝不凭问答记录直接入库。
-3. **非破坏性修订建议（仅出 diff，绝不自动写入）**：对已核实项输出 diff 建议——纠错或政策废止优先在原事实行追加 `retracted:` / `valid_to:` 并在新行补充正确事实（不删除原行），`UNPLACED` 提议补入 `Meta/aliases.csv`，`CONFLICT` 提议并列写明双方来源，以及对 Skill / `Meta/constraints.md` 的精简修改建议；**全部由研究者逐条批准后再执行**。
+2. **回原文逐条核实**：每条拟议修订先回 Tier 0 原文或 Tier 1 文献卡核对具体段落与锚点；无法核实者记入 `Meta/review-queue.md`，不凭问答记录直接入库。
+3. **非破坏性修订建议（先出 diff）**：对已核实项输出 diff 建议——纠错或政策废止优先在原事实行追加 `retracted:` / `valid_to:` 并在新行补充正确事实（不删除原行），`UNPLACED` 提议补入 `Meta/aliases.csv`，`CONFLICT` 提议并列写明双方来源，以及对 Skill / `Meta/constraints.md` 的精简修改建议；建议由研究者逐条批准后再执行。
 
 ## 4. 产出与知识回流
 - 输出结构化体检报告：**确定性错误 / 警告 / 项目与论文指标 / 语义问题 / 建议下一步**（含值得追问的新研究问题与待补来源）。

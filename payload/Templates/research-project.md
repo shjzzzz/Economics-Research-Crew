@@ -34,7 +34,7 @@ updated: YYYY-MM-DD
 ## 4. 数据、变量与识别策略（S4）
 - 原始数据卡（`[[…]]`）：
 - 分析计划路径（`analysis-plan.md`）：
-- 允许的因果措辞上限（来自 `/causal-inference-audit`）：
+- 因果措辞强度（来自 `/causal-inference-audit`）：
 
 ## 5. 实证执行与核心结果（S5）
 - 代码目录（`code/<lang>/`；数据 `data/`，结果 `output/`）：

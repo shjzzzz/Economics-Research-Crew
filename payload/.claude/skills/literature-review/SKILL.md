@@ -8,33 +8,33 @@ task_type: open-ended
 
 # Literature Review（S2 / S9：证据驱动文献梳理与引文锚点登记）
 
-## 1. 目标与边界
-产出**按争论/机制/识别演进组织**的文献矩阵与精确缺口，而非逐篇罗列摘要；在 S9 阶段协同 `paper_tools.py cite` 完成带三层定位锚点（`locator`）的引文表建设。**绝不编造文献，绝不用摘要替代全文证据。**
+## 1. 目标
+产出**按争论/机制/识别演进组织**的文献矩阵与精确缺口，而非逐篇罗列摘要；在 S9 阶段协同 `paper_tools.py cite` 完成带三层定位锚点（`locator`）的引文表建设。不编造文献，摘要不能替代全文证据。
 
 ## 2. 前置读取
 - 先读本地知识库：`Meta/purpose.md`、`Meta/index.md`、`Meta/link-map.md`（沿枢纽页与 `03-Literature/` 检索已有文献卡；Obsidian 在运行时优先用 `obsidian-cli` 的 search 与反向链接），再决定外部检索范围。新写或补写文献卡按 `/ingest-source` 第二步，卡片语法用 `obsidian-markdown`。
 - 若处于论文 S9 阶段，先读 `paper/outline.md` 的第 4 节 `citation_hints` 与 `Meta/citation-map.json`（`python .claude/scripts/paper_tools.py cite list`）。
 
-## 3. 核心流程与委派规则
-- **委派授权**：长篇文献检索、逐篇抽取与矩阵比对可派出 `literature-agent`（按 `Templates/handoff.md` 交接，一次一个）。
+## 3. 流程与委派
+- **委派**：长篇文献检索、逐篇抽取与矩阵比对可派出 `literature-agent`（按 `Templates/handoff.md` 交接）。
 1. **界定检索协议**：明确主题、时间跨度、语种、纳入/排除标准，记录检索日期、数据库与检索词。
-2. **多源检索与分级筛选**：优先一手官方源、国内外顶刊与权威工作论文（NBER/CEPR/IZA/SSRN），明确区分已发表、工作论文、政策报告与预印本。**ReAct 止损**：若某条检索路线连续 2 轮无新增核心文献，停止空转并调整检索词/换库（项目内运行 `orchestrator.py replan` 留痕）。
-   - **检索失败回退**：遇 403、JS 动态页或数据库受限时，主会话改用有头浏览器 `playwright-cli open --headed --browser=msedge <URL>`（或 `--browser=chrome`；未安装先 `npm install -g @playwright/cli@latest`）。遇登录墙或验证码停下交研究者处理，绝不绕过；下载的 PDF 同一轮用 `orchestrator.py intake` 归位。
-3. **逐篇方法论抽取**（禁止只看摘要下结论）：研究问题、理论机制、数据与样本、变量定义、识别策略与估计量、核心定量结果（含量级）、稳健性与局限；读不到全文时显式标注“仅摘要/未获全文”。
+2. **多源检索与分级筛选**：优先一手官方源、国内外顶刊与权威工作论文（NBER/CEPR/IZA/SSRN），明确区分已发表、工作论文、政策报告与预印本。某条检索路线长时间没有新增核心文献时，可调整检索词或换库（项目内可运行 `orchestrator.py replan` 留痕）。
+   - **检索失败回退**：遇 403、JS 动态页或数据库受限时，可改用有头浏览器 `playwright-cli open --headed --browser=msedge <URL>`（或 `--browser=chrome`；未安装先 `npm install -g @playwright/cli@latest`）。遇登录墙或验证码交研究者处理，不绕过；下载的 PDF 同一轮用 `orchestrator.py intake` 归位。
+3. **逐篇方法论抽取**（只看摘要难以下结论）：研究问题、理论机制、数据与样本、变量定义、识别策略与估计量、核心定量结果（含量级）、稳健性与局限；读不到全文时显式标注“仅摘要/未获全文”。
 4. **按争论簇构建矩阵**（直接服务 S8 `/paper-outline`）：
-   - 划分为 2–4 个微观文献簇（按机制、识别演进、制度背景或争议分组）。
+   - 划分为若干微观文献簇（按机制、识别演进、制度背景或争议分组）。
    - 每簇明确：① 代表文献与共识/分歧；② 该簇的**局限假设**（在何种数据/制度下失效）；③ **与本文的桥接**（本文如何修补该局限）。
-5. **识别真实缺口与竞争解释**：区分“没人写过”与“值得写且现有识别未解决”，并列出竞争性解释。缺口须按 §3a 的“研究缺口分类表”逐类登记，不得只写一句笼统的“现有研究不足”。
+5. **识别真实缺口与竞争解释**：区分“没人写过”与“值得写且现有识别未解决”，并列出竞争性解释。缺口可按 §3a 的“研究缺口分类表”逐类登记，比一句笼统的“现有研究不足”更有用。
 6. **三层定位锚点与引文登记**：每条重要主张记录页码/表号/公式/条款（`--locator`）与主张适用边界（`--claim-scope`）。
    - 已有 `03-Literature/*.md` 文献卡：优先运行 `python .claude/scripts/paper_tools.py cite from-note <卡片路径>` 桥接入库。
-   - 已在 **Zotero / EndNote** 中管理的文献：先导出 RIS / BibTeX / CSL-JSON（本机 Zotero 也可用 `cite zotero` 直接拉取），先 `paper_tools.py cite import <文件> --dry-run` 预览，再正式导入（`--attach [--pdf-dir DIR]` 复制 PDF 到 `03-Literature/_sources/`）。条目一律 `unverified`（中文为 `manual`），自动建文献笔记并登记 `Meta/index.md`；**参考文献软件只是进出口，引文表才是写稿依据**，须对照原文核实或由研究者 `cite confirm` 后才能引用。Zotero 还可 `cite zotero --query 词 --list` 先搜、`--item KEY` 拉单条、`--notes` 带入其笔记；`cite open KEY` 打开 PDF；`cite zotero-note KEY --user ID` 预览后加 `--yes` 把文献笔记作为新子笔记写回 Zotero（需研究者同意）。定稿后用 `cite ris|csl|bib -o` 导回 EndNote / Zotero / Word。
-   - 新增引文：运行 `python .claude/scripts/paper_tools.py cite add --key <k> --title "…" --year Y [--doi D] --locator "…" --claim-scope "…"`；中文文献加 `--type chinese`，法规加 `--type legal --doc-no "…" --effective YYYY-MM-DD`，均须由研究者核对原文后执行 `cite confirm`。核验规则：标题须在去掉标点、大小写与排版差异后**完全一致**（只是相似的标题当作不同文献），并核对第一作者姓氏与年份（±1）；Crossref 不可用时状态保持 `unverified` 并注明“暂不可用”，不代表文献不存在；带 DOI 的条目同时记录撤稿/恢复/关注声明。
-   - **引文相关性预警（可选）**：对批量导入或多人汇总的文献，运行 `python .claude/scripts/paper_tools.py cite relevance <稿件> --thesis <论点或摘要> [--core-key <种子键>]` 检查词面主题重合与核心文献共引；`LOW_RELEVANCE` 仅作人工复核提醒，**绝不自动删除**。
+   - 已在 **Zotero / EndNote** 中管理的文献：先导出 RIS / BibTeX / CSL-JSON（本机 Zotero 也可用 `cite zotero` 直接拉取），先 `paper_tools.py cite import <文件> --dry-run` 预览，再正式导入（`--attach [--pdf-dir DIR]` 复制 PDF 到 `03-Literature/_sources/`）。条目一律 `unverified`（中文为 `manual`），自动建文献笔记并登记 `Meta/index.md`；**参考文献软件只是进出口，引文表才是写稿依据**，引用前对照原文核实或由研究者 `cite confirm`。Zotero 还可 `cite zotero --query 词 --list` 先搜、`--item KEY` 拉单条、`--notes` 带入其笔记；`cite open KEY` 打开 PDF；`cite zotero-note KEY --user ID` 预览后加 `--yes` 把文献笔记作为新子笔记写回 Zotero（写入云端，会先询问研究者）。定稿后用 `cite ris|csl|bib -o` 导回 EndNote / Zotero / Word。
+   - 新增引文：运行 `python .claude/scripts/paper_tools.py cite add --key <k> --title "…" --year Y [--doi D] --locator "…" --claim-scope "…"`；中文文献加 `--type chinese`，法规加 `--type legal --doc-no "…" --effective YYYY-MM-DD`，均由研究者核对原文后执行 `cite confirm`。核验规则：标题在去掉标点、大小写与排版差异后**完全一致**（只是相似的标题当作不同文献），并核对第一作者姓氏与年份（±1）；Crossref 不可用时状态保持 `unverified` 并注明“暂不可用”，不代表文献不存在；带 DOI 的条目同时记录撤稿/恢复/关注声明。
+   - **引文相关性预警（可选）**：对批量导入或多人汇总的文献，运行 `python .claude/scripts/paper_tools.py cite relevance <稿件> --thesis <论点或摘要> [--core-key <种子键>]` 检查词面主题重合与核心文献共引；`LOW_RELEVANCE` 仅作人工复核提醒，不会自动删除。
 
 ## 3a. 研究缺口分类表（据 Kumar 2020, *Journey through research gaps* 的缺口图谱）
 研究缺口 = **已知（过往知识，来自文献综述）** 与 **未知（研究所需的预期知识）** 之间、由**过往发现的弱点**暴露出的差距。
 
-**表 A：缺口分类表**（八类各占一行；无证据的类别写“未发现”，不要硬凑）
+**表 A：缺口分类表**（八类各占一行；无证据的类别写“未发现”）
 
 | 缺口类型 | 判定问题 | 已知（过往知识 + 引文 + locator） | 未知 / 所需知识 | 过往发现的弱点 | 张力类型（见表 B，无则填“—”） | 现有识别是否已解决 | 本文如何填补（交 S3） | 证据状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ task_type: open-ended
 **表 C：缺口到框架的收口**：概念框架（现有文献共用的框架）→ 新理论框架（本文拟提出或修正的框架），一句话说明由表 A 哪几行缺口推出。
 
 规则：
-- “已知”列必须来自已登记的文献与三层定位锚点；读不到全文的条目标“仅摘要”，不得据此判定缺口。
+- “已知”列应来自已登记的文献与三层定位锚点；读不到全文的条目标“仅摘要”，不据此判定缺口。
 - 张力表两侧各附出处，**不替研究者裁决**；已核实的张力同步记入 `Meta/review-queue.md`（状态 `open`）。
 - “现有识别是否已解决”填 是 / 部分 / 否，并写依据；填“否”的才有资格成为主缺口。
 - 表 A 与 §3 步骤 4 的文献簇可互相对应，但不替代文献矩阵。

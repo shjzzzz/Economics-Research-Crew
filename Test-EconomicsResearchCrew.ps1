@@ -24,7 +24,7 @@ function Test-Defs([string]$Root) {
         if (-not (Test-Path $p)) { $script:errors += "缺少 agent: $Root\agents\$a.md"; continue }
         $f = Get-Front $p
         if (-not $f -or $f.name -ne $a -or -not $f.description) { $script:errors += "agent frontmatter 无效: $Root\agents\$a.md" }
-        if ($f -and ($validAccess -notcontains $f.data_access_level -or $validTask -notcontains $f.task_type)) { $script:errors += "agent 缺少或无效的 data_access_level/task_type: $Root\agents\$a.md" }
+        if ($f -and ($validTask -notcontains $f.task_type)) { $script:errors += "agent 缺少或无效的 task_type: $Root\agents\$a.md" }
     }
     foreach ($s in $skills) {
         $p = Join-Path $VaultPath "$Root\skills\$s\SKILL.md"
