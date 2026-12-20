@@ -11,6 +11,9 @@ context ("this request maps to /skill; invoke it first"). It never blocks.
   the grill-me skill when installed, else the checklist in paper-outline section 0.
 - Research-thinking requests (also typed as "/skill ...") get a second [thinking] line: up to three paradigms from
   Meta/thinking-paradigms.md whose trigger words occur in the prompt, each from a different field.
+- A prompt that names a document file the optional OpenDocKit engine reads (.pdf .docx .pptx .hwp .hwpx .odt .ods
+  .odp .rtf .epub .doc .ppt .xls .mht .mhtml .mbox; also typed as "/skill ...") gets a [document] line: read its text
+  through `wiki_lint.py inspect --extract --out`, then in segments. A bare word such as "PDF" does not trigger it.
 - Fails open (exit 0, no output) on any error.
 
 Also runs as an Antigravity (agy) PreInvocation hook: input has
@@ -54,6 +57,25 @@ def thinking(prompt):
     return ("[thinking] 可用的思维范式（按触发词选出，不切题就按规则 economic-thinking 的索引另选）：\n- "
             + "\n- ".join(list(picked.values())[:3])
             + "\n选 1 个主范式和 1 个竞争范式，找出两者预测不同的地方；只用于思考，不在稿件里罗列。")
+
+
+DOC_FILE = re.compile(r"""([^\s"'“”‘’<>|*?()（）\[\]【】，。,;；：]+\.(?:pdf|docx|pptx|hwpx|hwp|odt|ods|odp|rtf|epub|doc|ppt|xls|mhtml|mht|mbox))(?![A-Za-z0-9])""", re.I)
+
+
+def documents(prompt):
+    """[document] line for document files named in the prompt (at most three), or ''."""
+    files = []
+    for f in DOC_FILE.findall(prompt):
+        f = f.lstrip("@")
+        if f not in files:
+            files.append(f)
+    if not files:
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    cmds = ["python %s/scripts/wiki_lint.py inspect \"%s\" --extract --out \"_erc-tmp/%s.md\""
+            % (base, f, re.split(r"[\\/]", f)[-1]) for f in files[:3]]
+    return ("[document] 要读取文档正文，先运行 " + "；".join(cmds)
+            + "，再按需分段读 _erc-tmp 下的文本（装了 OpenDocKit 时自动用它转换）；要在原件上编辑或导出时不适用。")
 
 
 def _active_state(cwd):
@@ -146,6 +168,10 @@ def full_hint(prompt, cwd=None):
         parts.append(thinking(prompt))
     except Exception:
         pass  # a missing or edited paradigm table must not cost the routing hint
+    try:
+        parts.append(documents(prompt))
+    except Exception:
+        pass
     return "\n".join(p for p in parts if p)
 
 

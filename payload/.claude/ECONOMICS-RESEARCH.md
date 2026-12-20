@@ -43,4 +43,4 @@
 阶段可跳过或倒退；`STATE.json` 与 `Meta/run-ledger.jsonl` 只经 `orchestrator.py` 修改，账本只经 `paper_tools.py` 修改。
 
 ## 3. 上下文纪律
-查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`，不整份读大台账、PDF 或大表；子代理只传路径、只回摘要。
+查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`，读文档正文统一先 `wiki_lint.py inspect <文件> --extract --out _erc-tmp/<名>.md` 再分段读，不整份读大台账、PDF 或大表；子代理只传路径、只回摘要。

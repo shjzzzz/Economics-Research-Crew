@@ -5,7 +5,7 @@ Usage:
     python wiki_lint.py lint [--vault PATH] [--json] [--strict] [--against REF]
     python wiki_lint.py map [--vault PATH] [--check] [--no-embed]
     python wiki_lint.py hash FILE [--vault PATH]
-    python wiki_lint.py inspect FILE [--extract] [--max-chars N] [--json]
+    python wiki_lint.py inspect FILE [--extract] [--out FILE] [--max-chars N] [--json]
 
 lint    : frontmatter, sources[] resolvability, broken wikilinks, orphan pages,
           index coverage, duplicate concept pages declared in Meta/aliases.csv,
@@ -19,8 +19,14 @@ map     : generate Meta/folder-map.md (real folders) and Meta/link-map.md (wikil
           --check reports drift without writing (exit 1).
 hash    : print SHA256 of FILE and report whether Meta/source-registry.md
           already contains it (exit 10 if already registered).
-inspect : read-only, stdlib-first pre-check for raw sources (.txt/.md/.csv/.html/.eml/
-          .docx/.xlsx/.pptx, plus optional pypdf text-layer check to catch scanned PDFs).
+inspect : read-only pre-check for raw sources. Stdlib parsers: .txt/.md/.csv/.html/.eml/.xlsx
+          (xlsx keeps raw cell values) and, as fallback, .docx/.pptx/.pdf (pypdf optional).
+          If the optional external engine OpenDocKit is installed (env ERC_OPENDOCKIT = path or "off";
+          else ~/.erc/opendockit-venv; else PATH) it is run as a separate offline process for .pdf .docx
+          .pptx .hwp .hwpx .odt .ods .odp .rtf .epub .doc .ppt .xls .mht .mhtml .mbox, and warnings
+          are passed through. A failed engine is reported in `fallback`/`error`, never silent.
+          --out FILE writes the full text to FILE (implies --extract; refuses the source itself and
+          06-Data/raw, 03-Literature/_sources) so long text stays out of the conversation.
 
 Exit codes: 0 ok, 1 errors found (or warnings with --strict), 2 scanned/unreadable PDF, 10 hash already registered.
 """
@@ -32,6 +38,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -54,8 +61,10 @@ LEFTOVER_SCOPE = SCOPE + ["06-Data/processed", "07-Code", "Meta", "Templates"]
 NEEDS_SOURCES = {"literature", "theory", "method", "synthesis", "query"}
 OVERRIDE_WINDOW, OVERRIDE_MIN, OVERRIDE_LIMIT = 10, 3, 0.30  # SOFT-GATE audit: >30% forced gate passes in the last 10
 STALE_DAYS = 365  # freshness policy: evidence pages not updated for a year get a review warning (never auto-edited)
-PATH_EXT = (".pdf", ".md", ".txt", ".csv", ".dta", ".xlsx", ".html", ".epub", ".docx")
-NON_PAGE_EXT = (".base", ".canvas", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf", ".csv", ".dta", ".xlsx", ".docx")
+PATH_EXT = (".pdf", ".md", ".txt", ".csv", ".dta", ".xlsx", ".html", ".epub", ".docx",
+            ".pptx", ".doc", ".ppt", ".xls", ".hwp", ".hwpx", ".odt", ".ods", ".odp", ".rtf")
+NON_PAGE_EXT = (".base", ".canvas", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf", ".csv", ".dta", ".xlsx", ".docx",
+                ".pptx", ".doc", ".ppt", ".xls", ".hwp", ".hwpx", ".odt", ".ods", ".odp", ".rtf")
 WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 CODE_FENCE = re.compile(r"```.*?```", re.S)
 INLINE_CODE = re.compile(r"`[^`\n]+`")
@@ -1254,6 +1263,43 @@ def _load_multimodal_sidecar(kind, sidecar):
     return "\n\n".join(parts), counts, (max_page or None)
 
 
+ODK_EXT = (".pdf", ".docx", ".pptx", ".hwp", ".hwpx", ".odt", ".ods", ".odp", ".rtf", ".epub",
+           ".doc", ".ppt", ".xls", ".mht", ".mhtml", ".mbox")
+ODK_FALLBACK = (".pdf", ".docx", ".pptx")  # formats the stdlib/pypdf parsers can still read if the engine fails
+ODK_INSTALL = ("uv venv ~/.erc/opendockit-venv --python 3.14 && "
+               "uv pip install --python ~/.erc/opendockit-venv opendockit==0.4.4")
+
+
+def _odk_engine():
+    """Path of the optional OpenDocKit CLI: $ERC_OPENDOCKIT (off = disabled), ~/.erc/opendockit-venv, PATH."""
+    env = os.environ.get("ERC_OPENDOCKIT", "").strip()
+    if env:
+        return None if env.lower() == "off" or not os.path.isfile(env) else env
+    venv = Path.home() / ".erc" / "opendockit-venv"
+    for rel in ("Scripts/opendockit.exe", "bin/opendockit"):
+        if (venv / rel).is_file():
+            return str(venv / rel)
+    return shutil.which("opendockit")
+
+
+def _odk_run(engine, p):
+    """Run the engine as an offline subprocess; returns (data, None) or (None, reason). Never passes paid flags."""
+    try:
+        r = subprocess.run([engine, str(p.resolve()), "--json", "--max-chars", "none"], stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=300)
+        if r.returncode != 0:
+            msg = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            return None, "opendockit failed (exit %d): %s" % (r.returncode, (msg[-1] if msg else "no message")[:300])
+        data = json.loads(r.stdout.decode("utf-8-sig"))
+        if not isinstance(data, dict):
+            raise ValueError("JSON object expected")
+        return data, None
+    except subprocess.TimeoutExpired:
+        return None, "opendockit timed out after 300 s"
+    except Exception as exc:
+        return None, "opendockit unusable: %s: %s" % (type(exc).__name__, exc)
+
+
 def inspect_file(path):
     """Read-only document inspection (stdlib-first; optional MinerU/Docling sidecar or pypdf)."""
     p = Path(path)
@@ -1265,6 +1311,15 @@ def inspect_file(path):
             "pages": None, "chars": 0, "status": "ok", "suggested_chunks": 1}
     try:
         sc_kind, sc_path = _find_multimodal_sidecar(p) if ext in (".pdf", ".docx", ".pptx") else (None, None)
+        odk = None
+        engine = _odk_engine() if ext in ODK_EXT and not sc_kind else None
+        if engine:
+            odk, why = _odk_run(engine, p)
+            if odk is None and ext in ODK_FALLBACK:
+                info["fallback"] = why + "; used the built-in parser instead"
+            elif odk is None:
+                info["status"], info["error"] = "error", why
+                return info, "", 1
         if sc_kind:
             text, mods, sc_pages = _load_multimodal_sidecar(sc_kind, sc_path)
             info["encoding"] = "multimodal-" + sc_kind
@@ -1272,6 +1327,22 @@ def inspect_file(path):
             info["modalities"] = mods
             if sc_pages:
                 info["pages"] = sc_pages
+        elif odk is not None:
+            text = str(odk.get("text") or "")
+            info["encoding"] = "opendockit"
+            if odk.get("warnings"):
+                info["warnings"] = [str(w) for w in odk["warnings"]]
+            if ext in (".xls", ".ods"):
+                info["note"] = "numbers are display values (e.g. $120k, 46.4%) and hidden sheets are omitted; read the original file for calculations"
+            if ext == ".pdf":
+                secs = [str(s.get("text") or "").strip() for s in (odk.get("sections") or []) if isinstance(s, dict)]
+                npg = len(secs) or int(str((odk.get("metadata") or {}).get("page_count") or 0) or 0)
+                chars = sum(len(t) for t in secs)
+                info["pages"], info["chars"] = npg, chars
+                if not npg or chars < MIN_PDF_CHARS_PER_PAGE * npg:
+                    info["status"] = "scanned_pdf"
+                    info["note"] = "looks like a scanned PDF (~%d chars/page); run OCR or MinerU/Docling into _parsed/<stem>/ before ingesting" % (chars // max(1, npg))
+                    return info, "", 2
         elif ext in (".txt", ".md", ".csv"):
             text, enc = _decode_bytes(p.read_bytes())
             info["encoding"] = enc
@@ -1293,7 +1364,7 @@ def inspect_file(path):
                 import pypdf  # optional; zero mandatory deps
             except ImportError:
                 info["status"] = "pdf_no_extractor"
-                info["note"] = "pypdf not installed; read PDF natively in Claude Code or place MinerU/Docling output under _parsed/<stem>/"
+                info["note"] = "pypdf not installed; install OpenDocKit (%s), read PDF natively in Claude Code, or place MinerU/Docling output under _parsed/<stem>/" % ODK_INSTALL
                 return info, "", 0
             reader = pypdf.PdfReader(str(p))
             pages = [(pg.extract_text() or "").strip() for pg in reader.pages]
@@ -1309,6 +1380,8 @@ def inspect_file(path):
         else:
             info["status"] = "unsupported"
             info["note"] = "unsupported extension %s" % (ext or "(none)")
+            if ext in ODK_EXT:
+                info["note"] += "; the optional OpenDocKit engine reads it: " + ODK_INSTALL
             return info, "", 1
     except Exception as exc:
         info["status"] = "error"
@@ -1317,23 +1390,47 @@ def inspect_file(path):
     info["chars"] = len(text)
     if len(text) > LONG_DOC_CHUNK_CHARS:
         info["suggested_chunks"] = (len(text) + LONG_DOC_CHUNK_CHARS - 1) // LONG_DOC_CHUNK_CHARS
-        info["note"] = "long document (%d chars); read in ~%d chunks" % (len(text), info["suggested_chunks"])
+        info["note"] = "; ".join(x for x in (info.get("note"), "long document (%d chars); read in ~%d chunks" % (len(text), info["suggested_chunks"])) if x)
     header = "[SOURCE: %s | inspected: %s]\n\n" % (p.name, datetime.date.today().isoformat())
     return info, header + text.strip("\n") + "\n", 0
 
 
-def cmd_inspect(file, extract=False, max_chars=0, as_json=False):
+def _out_refused(dest, src):
+    """--out must never overwrite the source or write into the immutable raw/source folders."""
+    d = dest.resolve()
+    parts = [x.lower() for x in d.parts]
+    return d == src.resolve() or any(parts[i:i + 2] in (["06-data", "raw"], ["03-literature", "_sources"])
+                                     for i in range(len(parts) - 1))
+
+
+def cmd_inspect(file, extract=False, max_chars=0, as_json=False, out=None):
+    dest = Path(out) if out else None
+    if dest is not None:
+        extract = True
+        if _out_refused(dest, Path(file)):
+            print("refused: --out may not be the source file or inside 06-Data/raw or 03-Literature/_sources", file=sys.stderr)
+            return 1
     info, text, rc = inspect_file(file)
+    if dest is not None:
+        if text:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with open(dest, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text[:max_chars] if max_chars > 0 else text)
+            info["out"] = str(dest.resolve())
+        else:
+            info["out"] = "(not written: no text extracted)"
     if as_json:
-        out = dict(info)
-        if extract and text:
-            out["text"] = text[:max_chars] if max_chars > 0 else text
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        out_d = dict(info)
+        if extract and text and dest is None:
+            out_d["text"] = text[:max_chars] if max_chars > 0 else text
+        print(json.dumps(out_d, ensure_ascii=False, indent=2))
     else:
-        for k in ("file", "ext", "bytes", "encoding", "sidecar", "modalities", "pages", "chars", "suggested_chunks", "status", "note", "error"):
+        for k in ("file", "ext", "bytes", "encoding", "sidecar", "modalities", "pages", "chars", "suggested_chunks", "status", "note", "fallback", "error", "out"):
             if info.get(k) is not None:
                 print("%s: %s" % (k, info[k]))
-        if extract and text:
+        for w in info.get("warnings") or []:
+            print("warning: %s" % w)
+        if extract and text and dest is None:
             print("\n--- EXTRACTED TEXT ---")
             print(text[:max_chars] if max_chars > 0 else text)
     return rc
@@ -1357,11 +1454,12 @@ def main(argv=None):
     pi = sub.add_parser("inspect")
     pi.add_argument("file")
     pi.add_argument("--extract", action="store_true", help="print extracted text with [SOURCE: ...] header")
+    pi.add_argument("--out", help="write the extracted text to FILE (implies --extract; prints only the path)")
     pi.add_argument("--max-chars", dest="max_chars", type=int, default=0, help="truncate extracted text to N chars")
     pi.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "inspect":
-        return cmd_inspect(a.file, a.extract, a.max_chars, a.json)
+        return cmd_inspect(a.file, a.extract, a.max_chars, a.json, a.out)
     vault = Path(a.vault).resolve()
     if a.cmd == "hash":
         return cmd_hash(vault, a.file)

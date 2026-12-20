@@ -48,6 +48,7 @@ $enc = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = $enc
 $shell = (Get-Process -Id $PID).Path
 $script:pass = 0; $script:fail = 0
+$script:prevOdk = $env:ERC_OPENDOCKIT; $env:ERC_OPENDOCKIT = "off"  # stdlib-only tests must not depend on a local OpenDocKit install
 
 function Get-Sha([string]$Path) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -2416,6 +2417,86 @@ Ok ($flOut22 -match "直译腔" -and $flOut22 -match "语域撕裂" -and $flOut2
 Remove-Item -LiteralPath $v22 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# --- 23. OpenDocKit optional engine (fake engine; no real install needed) ------
+if (Begin-Sec "23" "OpenDocKit optional conversion engine") {
+$d23 = Join-Path ([IO.Path]::GetTempPath()) ("erc-odk-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $d23 | Out-Null
+$wl23 = Join-Path $payload ".claude\scripts\wiki_lint.py"
+$fakePy23 = Join-Path $d23 "fake_odk.py"
+$fakeCmd23 = Join-Path $d23 "fake_odk.cmd"
+$log23 = Join-Path $d23 "calls.log"
+[IO.File]::WriteAllText($fakePy23, @'
+import sys, json, os
+p = sys.argv[1]; n = os.path.basename(p).lower()
+open(os.environ["FAKE_ODK_LOG"], "a", encoding="utf-8").write(" ".join(sys.argv[1:]) + "\n")
+if "fail" in n:
+    sys.stderr.write("[boom] fake failure\n"); sys.exit(1)
+if "blank" in n:
+    secs = [{"kind": "page", "index": i, "text": "", "title": None} for i in (1, 2, 3)]
+    out = {"text": "<!-- Page 1 -->\n\n<!-- Page 2 -->\n\n<!-- Page 3 -->", "sections": secs, "metadata": {"page_count": "3"}, "warnings": []}
+elif n.endswith(".pdf"):
+    secs = [{"kind": "page", "index": i, "text": "Page %d body text " % i + "x" * 80, "title": None} for i in (1, 2)]
+    out = {"text": "\n\n".join("<!-- Page %d -->\n%s" % (s["index"], s["text"]) for s in secs), "sections": secs, "metadata": {"page_count": "2"}, "warnings": ["page 2 read as plain text"]}
+else:
+    t = "FAKE ENGINE TEXT " + n
+    out = {"text": t, "sections": [{"kind": "document", "index": 1, "text": t, "title": None}], "metadata": {}, "warnings": []}
+sys.stdout.buffer.write(json.dumps(out, ensure_ascii=False).encode("utf-8"))
+'@, $enc)
+[IO.File]::WriteAllText($fakeCmd23, "@`"$py`" `"$fakePy23`" %*`r`n", $enc)
+$mk23 = Join-Path $d23 "mk23.py"
+[IO.File]::WriteAllText($mk23, @'
+import zipfile, sys, os
+d = sys.argv[1]
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+for n in ("good.docx", "fail.docx"):
+    with zipfile.ZipFile(os.path.join(d, n), "w") as z:
+        z.writestr("word/document.xml", "<w:document %s><w:body><w:p><w:r><w:t>BUILTIN DOCX TEXT</w:t></w:r></w:p></w:body></w:document>" % W)
+with zipfile.ZipFile(os.path.join(d, "sales.xlsx"), "w") as z:
+    z.writestr("xl/worksheets/sheet1.xml", '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c><v>0.123456789</v></c></row></sheetData></worksheet>')
+for n in ("good.pdf", "blank.pdf", "fail.hwp", "legacy.xls"):
+    open(os.path.join(d, n), "wb").write(b"x")
+'@, $enc)
+& $py $mk23 $d23
+$env:FAKE_ODK_LOG = $log23
+$env:ERC_OPENDOCKIT = $fakeCmd23
+$prevOE23 = [Console]::OutputEncoding; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+function Inspect23([string]$Name, [string[]]$More = @()) {
+    $j = ((& $py -X utf8 $wl23 inspect (Join-Path $d23 $Name) --extract --json @More 2>$null) -join "`n")
+    $rc = $LASTEXITCODE
+    return @{ rc = $rc; j = ($j | ConvertFrom-Json) }
+}
+$r23d = Inspect23 "good.docx"; $r23p = Inspect23 "good.pdf"; $r23x = Inspect23 "sales.xlsx"; $r23s = Inspect23 "legacy.xls"
+$calls23 = [IO.File]::ReadAllText($log23, $enc)
+Ok ($r23d.rc -eq 0 -and $r23d.j.encoding -eq "opendockit" -and $r23d.j.text -match "FAKE ENGINE TEXT good.docx" -and $r23p.j.pages -eq 2 -and (@($r23p.j.warnings) -contains "page 2 read as plain text") -and $r23s.j.note -match "display values" -and $r23x.j.encoding -eq "ooxml" -and $r23x.j.text -match "0\.123456789" -and $calls23 -match "good\.docx" -and $calls23 -match "--json --max-chars none" -and $calls23 -notmatch "sales\.xlsx" -and $calls23 -notmatch "--describe|--transcribe|--refine") "wiki_lint inspect auto-calls the OpenDocKit engine for documents, passes warnings through and keeps .xlsx on the stdlib parser"
+$r23b = Inspect23 "blank.pdf"
+Ok ($r23b.rc -eq 2 -and $r23b.j.status -eq "scanned_pdf" -and $r23b.j.pages -eq 3) "wiki_lint inspect judges an engine PDF with blank pages as scanned_pdf (exit 2)"
+$r23f = Inspect23 "fail.docx"; $r23h = Inspect23 "fail.hwp"
+Ok ($r23f.rc -eq 0 -and $r23f.j.fallback -match "boom" -and $r23f.j.encoding -eq "ooxml" -and $r23f.j.text -match "BUILTIN DOCX TEXT" -and $r23h.rc -eq 1 -and $r23h.j.status -eq "error" -and $r23h.j.error -match "boom") "wiki_lint inspect reports a failed OpenDocKit engine visibly and falls back to the built-in parser"
+$eap23 = $ErrorActionPreference; $ErrorActionPreference = "Continue"  # refusals print to stderr
+$out23 = Join-Path $d23 "tmp-out\sub\good.md"
+$txt23 = ((& $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out $out23 2>$null) -join "`n"); $rcOut23 = $LASTEXITCODE
+$srcBefore23 = (Get-Sha (Join-Path $d23 "good.docx"))
+& $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out (Join-Path $d23 "good.docx") 2>$null | Out-Null; $rcSelf23 = $LASTEXITCODE
+$srcDir23 = Join-Path $d23 "03-Literature\_sources"; $rawDir23 = Join-Path $d23 "06-Data\raw"
+& $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out (Join-Path $srcDir23 "g.md") 2>$null | Out-Null; $rcSrc23 = $LASTEXITCODE
+& $py -X utf8 $wl23 inspect (Join-Path $d23 "good.docx") --out (Join-Path $rawDir23 "g.md") 2>$null | Out-Null; $rcRaw23 = $LASTEXITCODE
+$blankOut23 = Join-Path $d23 "tmp-out\blank.md"
+& $py -X utf8 $wl23 inspect (Join-Path $d23 "blank.pdf") --out $blankOut23 2>$null | Out-Null
+$ErrorActionPreference = $eap23
+Ok ($rcOut23 -eq 0 -and (Test-Path $out23) -and ([IO.File]::ReadAllText($out23, $enc) -match "FAKE ENGINE TEXT good.docx") -and $txt23 -match [regex]::Escape($out23) -and $txt23 -notmatch "EXTRACTED TEXT" -and $rcSelf23 -eq 1 -and (Get-Sha (Join-Path $d23 "good.docx")) -eq $srcBefore23 -and $rcSrc23 -eq 1 -and -not (Test-Path (Join-Path $srcDir23 "g.md")) -and $rcRaw23 -eq 1 -and -not (Test-Path (Join-Path $rawDir23 "g.md")) -and -not (Test-Path $blankOut23)) "wiki_lint inspect --out writes the full text to a file and refuses the source file and _sources"
+$rh23 = Join-Path $payload ".claude\hooks\routing_hint.py"
+$rhPos23 = ((@{prompt="请读一下 报告.docx 的内容，还有 x.hwp"; cwd=$d23} | ConvertTo-Json -Compress) | & $py -X utf8 $rh23 2>$null) -join "`n"
+$rhCmd23 = ((@{prompt="/paper-draft 参考 a.pdf"; cwd=$d23} | ConvertTo-Json -Compress) | & $py -X utf8 $rh23 2>$null) -join "`n"
+$rhNeg23 = ((@{prompt="把 PDF 转成 Word，另有 data.xlsx"; cwd=$d23} | ConvertTo-Json -Compress) | & $py -X utf8 $rh23 2>$null) -join "`n"
+Ok ($rhPos23 -match "\[document\]" -and $rhPos23 -match "\.claude/scripts/wiki_lint\.py inspect" -and $rhPos23 -match "--out" -and $rhPos23 -match "x\.hwp" -and $rhCmd23 -match "\[document\].*a\.pdf" -and $rhNeg23 -notmatch "\[document\]") "routing_hint adds a [document] line for document file names and stays silent for a bare PDF word"
+$env:ERC_OPENDOCKIT = "off"
+$r23n = Inspect23 "fail.hwp"
+Ok ($r23n.rc -eq 1 -and $r23n.j.status -eq "unsupported" -and $r23n.j.note -match "opendockit==0\.4\.4") "wiki_lint inspect without the engine returns unsupported with the install command for new formats"
+[Console]::OutputEncoding = $prevOE23
+Remove-Item Env:FAKE_ODK_LOG -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $d23 -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($script:CurSec -and $script:SecSw) {
     $script:SecSw.Stop()
     Write-Host ("  [{0}] done in {1:N2}s" -f $script:CurSec, $script:SecSw.Elapsed.TotalSeconds) -ForegroundColor DarkGray
@@ -2426,6 +2507,7 @@ if ($secFilter.Count -eq 0) {
     Ok (($script:pass + $script:fail + 1) -eq $expTotal) "full run count $($script:pass + $script:fail + 1) equals manifest.expected_tests $($man0.expected_tests) + optional $($script:optional)"
 }
 
+if ($null -eq $script:prevOdk) { Remove-Item Env:ERC_OPENDOCKIT -ErrorAction SilentlyContinue } else { $env:ERC_OPENDOCKIT = $script:prevOdk }
 # --- cleanup + summary ----------------------------------------------------------
 foreach ($d in $v,$vx,$v3,$v4,$v5,$v6,$v6b,$v6c,$v10,$v10b,$v10c,$v11,$v11b,$v11c,$v12,$v13,$v14,$v15,$v16,$v17,$v18,$v19,$v20) { if ($d -and (Test-Path $d) -and $d.StartsWith([IO.Path]::GetTempPath())) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
 Write-Host ""

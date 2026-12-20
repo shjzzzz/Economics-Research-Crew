@@ -1,0 +1,77 @@
+{
+  "_comment": "Upstream tracker for hyeonsang010716/OpenDocKit (MIT, PyPI opendockit). Optional external CLI: ERC runs it as a separate offline process from wiki_lint.py inspect and never imports, copies or distributes its code; without it behaviour is unchanged. Paid/uploading options (--describe, --transcribe, --refine-*) are never passed.",
+  "name": "opendockit",
+  "label": "OpenDocKit",
+  "repo": "hyeonsang010716/OpenDocKit",
+  "url": "https://github.com/hyeonsang010716/OpenDocKit",
+  "license": "MIT",
+  "policy": "optional external CLI, invoked as an independent process; ERC does not distribute its code; design patterns re-implemented natively; paid or uploading options are never passed",
+  "last_audited_tag": "v0.4.4",
+  "last_audited_sha": "3fe79c629ff272b391e2cc502ca83f28f3300fb6",
+  "last_audited_date": "2026-12-20",
+  "last_audit_note": "2026-12-20: initial audit per reviews/opendockit-2026-12-20.md (README, part of docs/limitations.md, part of cli.py, pyproject.toml; not all source)",
+  "adopted_patterns": [
+    {
+      "id": "optional-conversion-engine",
+      "adopted": "2026-12-20",
+      "note": "wiki_lint.py inspect finds opendockit (ERC_OPENDOCKIT, ~/.erc/opendockit-venv, PATH) and runs it as an offline subprocess for PDF/Office/HWP/ODF/RTF/EPUB; failures are shown in fallback/error; .xlsx stays on the stdlib parser.",
+      "tests": [
+        "wiki_lint inspect auto-calls the OpenDocKit engine for documents, passes warnings through and keeps .xlsx on the stdlib parser",
+        "wiki_lint inspect reports a failed OpenDocKit engine visibly and falls back to the built-in parser",
+        "wiki_lint inspect without the engine returns unsupported with the install command for new formats"
+      ]
+    },
+    {
+      "id": "warnings-passthrough",
+      "adopted": "2026-12-20",
+      "note": "Engine warnings (e.g. pages read as plain text) are copied into inspect output instead of being dropped.",
+      "tests": [
+        "wiki_lint inspect auto-calls the OpenDocKit engine for documents, passes warnings through and keeps .xlsx on the stdlib parser"
+      ]
+    },
+    {
+      "id": "page-anchors-scanned-check",
+      "adopted": "2026-12-20",
+      "note": "Per-page sections give the page count and characters per page, so blank-page PDFs are stopped as scanned_pdf; --out keeps the full text with page anchors out of the conversation.",
+      "tests": [
+        "wiki_lint inspect judges an engine PDF with blank pages as scanned_pdf (exit 2)",
+        "wiki_lint inspect --out writes the full text to a file and refuses the source file and _sources"
+      ]
+    },
+    {
+      "id": "document-routing-hint",
+      "adopted": "2026-12-20",
+      "note": "routing_hint.py adds a [document] line pointing to inspect --extract --out when a prompt names a document file.",
+      "tests": [
+        "routing_hint adds a [document] line for document file names and stays silent for a bare PDF word"
+      ]
+    }
+  ],
+  "candidate_patterns": [],
+  "explicitly_excluded": [
+    "Vision-model description and --refine-* (paid and uploads files)",
+    "MCP server and Claude plugin (duplicate entry points, cost context)",
+    "heic extra (copyleft)",
+    "LangChain and other framework integrations"
+  ],
+  "capability_map": [
+    {
+      "id": "document_conversion",
+      "label": "Multi-format document to text conversion",
+      "keywords": [
+        "pdf",
+        "docx",
+        "pptx",
+        "hwp",
+        "convert",
+        "ocr",
+        "layout"
+      ],
+      "erc_files": [
+        "payload/.claude/scripts/wiki_lint.py",
+        "payload/.claude/hooks/routing_hint.py",
+        "payload/.claude/skills/ingest-source/SKILL.md"
+      ]
+    }
+  ]
+}

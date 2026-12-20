@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Economics Research Crew installer source (not a research vault), built with zero-dependency stdlib Python and PowerShell 5.1/7.
+Economics Research Crew installer source (not a research vault), built with zero-dependency stdlib Python and PowerShell 5.1/7. Purpose: make evidence, numbers and citations traceable in economics and social-science research, as a Claude Code workflow installable into a research vault.
 
 ## Project map
 
@@ -8,6 +8,7 @@ Economics Research Crew installer source (not a research vault), built with zero
 - `payload/Meta/` — static research standards, philosophy, style guide, and vault templates
 - `payload/Templates/` — Markdown, plot-style (`erc.mplstyle`/`erc_theme.R`/`erc_graph.do`), and venue templates
 - `tools/` — `manifest.json`, `build_platform.py` (Claude → agy/Codex/Gemini adapter), `erc_cli.py`, `check_upstreams.py`, `upstreams/`
+- `docs/` — `USAGE.md` (operations manual) and `anthropic-engineering-harness.md` (design rationale); read on demand, not preloaded
 - `tests/` — `run.ps1` (PS regression suite), `repo_lint.py`, `evals/run_evals.py`
 - `Install-EconomicsResearchCrew.ps1` / `Test-EconomicsResearchCrew.ps1` / `install.sh` — cross-platform installers and checkers
 

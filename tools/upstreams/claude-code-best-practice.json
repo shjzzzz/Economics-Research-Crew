@@ -42,6 +42,16 @@
         "git and gh deny rules cover both the Bash and the PowerShell tool, force flag first or last",
         "protect_raw denies a force push behind git -C / -c options in PowerShell, not a plain push"
       ]
+    },
+    {
+      "id": "root-claude-md-purpose-and-docs-pointer",
+      "adopted": "2026-12-20",
+      "note": "Root CLAUDE.md states the purpose and points to docs/ as on-demand reading (Why / Map), per reviews/claude-code-best-practice-2026-12-20.md.",
+      "erc_files": [
+        "CLAUDE.md"
+      ],
+      "tests": [],
+      "untested": "plain-text purpose line and docs pointer in the root CLAUDE.md"
     }
   ],
   "explicitly_excluded": [
