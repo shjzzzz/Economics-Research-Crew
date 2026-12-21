@@ -27,8 +27,9 @@ Economics Research Crew installer source (not a research vault), built with zero
 
 <important if="you are adding or modifying skills, agents, hooks, scripts, or rules">
 - Edit `payload/.claude/` as the single canonical source; never hand-edit generated `.agents/` copies (see `tools/build_platform.py`).
-- Sync additions/removals in `tools/manifest.json`, `payload/.claude/routing-triggers.json`, `payload/.claude/ECONOMICS-RESEARCH.md`, and doc counts in `README.md` / `docs/USAGE.md`.
-- Keep stdlib-only Python (zero external dependencies) and keep `CLAUDE.template.md + ECONOMICS-RESEARCH.md <= 14000 B` and `AGENTS.erc.md <= 14000 B` (checked by `run_evals.py --chain` and `tests/run.ps1`).
+- Skill and Agent counts are not capped—add vertical Skills or cross-stage/on-demand Agents (`阶段：跨阶段/按需`) freely by function; `routing_hint.py` auto-discovers installed Skills/Agents for zero-explicit-declaration adaptive dispatch in Claude Code.
+- Sync core additions/removals in `tools/manifest.json`, `payload/.claude/routing-triggers.json`, and `payload/.claude/ECONOMICS-RESEARCH.md` (avoid hardcoded counts in `README.md` / `docs/USAGE.md`).
+- Keep stdlib-only Python (zero external dependencies), keep `CLAUDE.template.md + ECONOMICS-RESEARCH.md <= 14000 B` and `AGENTS.erc.md <= 14000 B`, and keep per-skill Level-1 descriptions concise (`<= max(8000, len(skills)*450) B`, checked by `run_evals.py --chain` and `tests/run.ps1`).
 </important>
 
 <important if="you are adopting patterns from an external upstream repository">
