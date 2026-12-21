@@ -5,10 +5,12 @@
   "agents": [
     "literature-agent",
     "theory-agent",
+    "theory-verifier-agent",
     "policy-analysis-agent",
     "econometrics-agent",
     "causal-inference-agent",
     "academic-reviewer",
+    "citation-auditor",
     "paper-writer-agent"
   ],
   "skills": [
@@ -17,7 +19,9 @@
     "theory-modeling",
     "policy-analysis",
     "causal-inference-audit",
+    "codebook-audit",
     "econometric-analysis",
+    "robustness-audit",
     "academic-review",
     "ingest-source",
     "query-wiki",

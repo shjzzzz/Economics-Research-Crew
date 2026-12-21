@@ -226,7 +226,10 @@ if ($WithExtras) {
         Copy-NoOverwrite (Join-Path $extras "skills") (Join-Path $claudeDir "skills")
         Copy-NoOverwrite (Join-Path $extras "agents") (Join-Path $claudeDir "agents")
     }
-    if ($doAgents) { Copy-NoOverwrite (Join-Path $extras "skills") (Join-Path $VaultPath ".agents\skills") }
+    if ($doAgents) {
+        Copy-NoOverwrite (Join-Path $extras "skills") (Join-Path $VaultPath ".agents\skills")
+        Copy-NoOverwrite (Join-Path $extras "agents") (Join-Path $VaultPath ".agents\agents")
+    }
     Copy-NoOverwrite (Join-Path $extras "extras") (Join-Path $VaultPath "Meta\extras")
     Write-Host "已安装扩展 Skills（见 Meta\extras\INDEX.md；CNKI 需自行开启 Chrome DevTools MCP，安装器不会代你配置）。" -ForegroundColor Cyan
 }

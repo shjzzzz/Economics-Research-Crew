@@ -28,7 +28,7 @@ task_type: open-ended
 0. **双视角分离反思（可选，长稿大改前有用）**：将反思拆为两个独立视角——**Researcher Pass**（只查主张与证据对齐、识别风险、引文锚点与相关性、规格覆盖）与 **Writer Pass**（只查叙事主线、摘要/引言契约、段落起承转合、表图可读性与行文摩擦），分别记录后再合并为一份修订清单，避免文字润色掩盖技术漏洞。
 1. `PT refine start paper/draft.md` 建基线；按 `/academic-review` 审稿并 `review verify`。
 2. `PT refine record --version v0 --fatal F --major M --minor m --scores ident=5,contrib=6,inst=6,consist=7,write=6 [--metrics hedge=11,translationese=0,list_patterns=0,errors=0]`（写作指标可由 `PT polish scan <稿件>` 直接统计）。
-3. 改成 `paper/versions/vN.md`（长改派 `paper-writer-agent`，局部改稿先跑 `PT envelope <稿件> --section <节>` 生成全局脊柱锚点），在 `paper/worklog-vN.md` 记下回应了什么。化解不了的问题写入内部 `worklog-vN.md` 与 `Meta/review-queue.md` 交研究者裁决；要新分析的写入 `Meta/review-queue.md`（分析结果不凭空补造）。新增引文先 `cite add` / `cite verify`。
+3. 改成 `paper/versions/vN.md`（长改派 `paper-writer-agent`，局部改稿先跑 `PT envelope <稿件> --section <节>` 生成全局脊柱锚点），在 `paper/worklog-vN.md` 记下回应了什么。**按缺陷类型自适应派驻专业子智能体**：理论推导缺陷派 `theory-agent`，边界反例与假设消融独立核查派 `theory-verifier-agent`（更新并重跑 `theory/verify_model.py`）；法源与政策时点问题派 `policy-analysis-agent`；补查文献派 `literature-agent`，核对引文归因忠实度派 `citation-auditor`；识别威胁与因果措辞超界派 `causal-inference-agent`；需补跑规格、数据体检或稳健性边界派 `econometrics-agent`。化解不了的问题写入内部 `worklog-vN.md` 与 `Meta/review-queue.md` 交研究者裁决；要新分析的写入 `Meta/review-queue.md`（分析结果不凭空补造）。新增引文先 `cite add` / `cite verify`。
 4. 对照原清单复评（尽量同一审稿人），`PT refine record --version vN --carried-fatal a --carried-major b --new-fatal c --new-major d --minor m --scores … [--metrics …]`。脚本按 **KEEP / REVERT / TIE** 给出回归判定：客观指标退步时通常宜 `revert`，“读起来更顺”不是理由；回退就从采用版重改。
 5. Fatal 与 Major 归零，或几轮下来没有增益时，可以停步。`PT refine status` 看轨迹；可复用的改稿教训用 `python .claude/scripts/evolve.py lesson append --skill paper-refine --scope recurring --issue "…" --rec "…"` 沉淀至 `Meta/memory/lessons.md`。
 

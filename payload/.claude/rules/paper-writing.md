@@ -9,4 +9,5 @@ paths:
 - **排版**：中文正文用弯引号“”（直引号转 Word 会变成两个右引号）；“减少-100元”式双重负号与星号显著性通常也要避开。
 - **引言与表图参考**：引言可参考 QJE 八段落设计；结果先说结论再展开；图可用模板风格（`Templates/plot-style/`）；回归表常按纵向因变量排布（因变量/模型按列，解释变量与控制项按行）。
 - **逐段修改**：按段落明确论点与起承转合；改前会自动备份到 `paper/versions/`。
+- **分节自适应调用子智能体（免显式声明）**：写或改各节时，已有充分已核验产物直接执笔；遇到专业缺口时由 AI 主动自适应调用最匹配的已安装子智能体（不限数量，含按功能新增的扩展 Agent；无需用户显式指定 `/skill` 或 Agent 名；如文献 → `literature-agent`，引文归因核对 → `citation-auditor`，法源/政策 → `policy-analysis-agent`，理论推导 → `theory-agent`，理论边界反例与假设消融 → `theory-verifier-agent`，识别/措辞强度 → `causal-inference-agent`，实证口径/补跑规格/稳健性 → `econometrics-agent`，核心节独立对抗审稿 → `academic-reviewer`），按 `Templates/handoff.md` 传路径、回摘要。
 - **防上下文膨胀**：长稿不必整篇灌入主会话；局部改稿可用 `paper_tools.py envelope --section <节>`，长节可派 `paper-writer-agent` 隔离写作；写完一节可运行 `paper_tools.py handoff <稿件> --section <本节> --next <下节> --write` 并带焦点执行 `/compact`（或新开会话只读 `paper/HANDOFF.md`）。

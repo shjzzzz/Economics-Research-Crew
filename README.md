@@ -28,7 +28,7 @@
 |---|---|---|
 | **入口** | 研究者一句自然语言 → `routing_hint` 匹配 18 组触发词 → 单项任务激活 `/skill`，多阶段任务走 `/research-pipeline` | `CLAUDE.local.md`、`.claude/routing-triggers.json`、`hooks/routing_hint.py` |
 | **主线 A · RAG-wiki 证据面** | 两步摄入写入 wiki → `kb_search` 本地全文召回 → `/query-wiki` 带锚点问答、`/literature-review` 引文核验 → 把 `cite_key` 与 `locator` 送进设计与写作 | `/ingest-source`、`/query-wiki`、`/wiki-lint`、`kb_search.py` |
-| **主线 B · AERS 实证面** | 冻结分析计划 → 按计划估计，每个规格登记入账 → 独立审稿查“试了多少、报告多少” → 只用已登记的数与引文写作 → 复现包与投稿前审计 | S1–S12 的 Skill 与 7 个隔离 Agent |
+| **主线 B · AERS 实证面** | 冻结分析计划 → 按计划估计，每个规格登记入账 → 独立审稿查“试了多少、报告多少” → 只用已登记的数与引文写作 → 复现包与投稿前审计 | S1–S12 的 Skill 与专业隔离 Agent |
 | **共享账本** | 两条主线之间只通过账本交接：`results-ledger.json`（`{{res:id}}`）、`spec-ledger.json`（每个规格）、`citation-map.json`（`[@key]` + 定位锚点）；账本也进入 `kb_search` 索引 | `Meta/` |
 | **阶段关卡** | 上一阶段的产物变成下一阶段的机械检查；未满足的退出条件会列出并记录，由研究者 `gate` 拍板 | `orchestrator.py`、`paper_tools.py stage_check`、`orchestrator_guard` hook |
 | **验证层** | 逐环检查这张网是否连通，并用正反例证明评分细则能区分对错；全部离线、不耗额度 | `tests/evals/run_evals.py`、`kb_search.py eval`、`tests/run.ps1` |
@@ -163,7 +163,7 @@ chmod +x install.sh
 ### 回归与连通性验证
 | 验证项 | 命令 | 说明 |
 |---|---|---|
-| 结构检查 | `.\Test-EconomicsResearchCrew.ps1 -VaultPath <库>` / `./install.sh test --vault <库>` | 校验 7 Agents、20 Skills、frontmatter、全部 `Meta/` 与 Hooks |
+| 结构检查 | `.\Test-EconomicsResearchCrew.ps1 -VaultPath <库>` / `./install.sh test --vault <库>` | 校验全部已登记 Agents、Skills、frontmatter、`Meta/` 与 Hooks |
 | 全量离线回归（Win11） | `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1` | `[1]`…`[20]` 全量运行时，总数须等于 `manifest.expected_tests` 加上条件项（本机有 `claude` CLI、本地有 `payload-extras/skills` 时自动计入），不符即失败；`-Section 11,17,18` 按节调试并自动带上前置节；全在临时目录运行，不触碰真实知识库 |
 | 网络连通性与评分细则 | `python tests/evals/run_evals.py --chain --selftest` | 清单与 payload 一致、路由覆盖全部 Skill、S1–S12 的负责人/Agent/检查名都存在、Skill 里引用的 CLI 子命令确实存在；7 个评分场景各有正反例 |
 | 离线评分已保存回答 | `python tests/evals/run_evals.py --grade <目录>` | 只按评分细则判分，不调用模型 |

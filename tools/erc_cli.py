@@ -222,6 +222,7 @@ def cmd_install(a):
             copy_payload(os.path.join(extras, "agents"), os.path.join(claude_dir, "agents"), ctx)
         if do_agents:
             copy_payload(os.path.join(extras, "skills"), os.path.join(vault, ".agents", "skills"), ctx)
+            copy_payload(os.path.join(extras, "agents"), os.path.join(vault, ".agents", "agents"), ctx)
         copy_payload(os.path.join(extras, "extras"), os.path.join(vault, "Meta", "extras"), ctx)
 
     # 5. Claude hooks

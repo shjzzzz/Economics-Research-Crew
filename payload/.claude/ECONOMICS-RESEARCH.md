@@ -20,15 +20,17 @@
 - 法规政策通常注明发文机关、文号、发布与生效日期、修订或废止状态。
 </important>
 
-## 2. 路由（20 Skill，7 Agent）
+## 2. 路由与自适应调用
+Skill 与 Agent 数量不写死，可按功能自由增配（`.claude/skills/`、`.claude/agents/` 及本地扩展）；**尽量无需用户显式声明斜杠命令或 Agent 名**，由系统按意图、活跃阶段与当前写作章节自动发现并自适应调用（核心路由见下表，新增项由 `routing_hint.py` 自动扫描 `SKILL.md` / `agents/*.md` 发现）：
+
 | 阶段 | Skill | Agent |
 |---|---|---|
 | S1 选题 | `/research-question` | — |
-| S2/S9 文献与引文 | `/literature-review` | `literature-agent` |
-| S3 理论 | `/theory-modeling` | `theory-agent` |
+| S2/S9 文献与引文 | `/literature-review` | `literature-agent`、`citation-auditor`（跨阶段核验） |
+| S3 理论 | `/theory-modeling` | `theory-agent`、`theory-verifier-agent`（对抗反例） |
 | S3 政策与制度 | `/policy-analysis` | `policy-analysis-agent` |
 | S4 识别 | `/causal-inference-audit` | `causal-inference-agent` |
-| S5 计量 | `/econometric-analysis` | `econometrics-agent` |
+| S5 数据与计量 | `/codebook-audit`、`/econometric-analysis`、`/robustness-audit` | `econometrics-agent` |
 | S6 审稿 | `/academic-review` | `academic-reviewer`（隔离） |
 | S8 大纲 | `/paper-outline` | — |
 | S10 起草 | `/paper-draft` | `paper-writer-agent` |

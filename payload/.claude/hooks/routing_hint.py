@@ -174,11 +174,136 @@ def _active_state(cwd):
         return None
 
 
+def _base_dir():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .claude or .agents
+
+
+def _parse_frontmatter(path):
+    """Lightweight frontmatter parser for name/description (no PyYAML)."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            text = fh.read(4096)
+    except OSError:
+        return "", ""
+    m = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
+    if not m:
+        return "", ""
+    fm = m.group(1)
+    nm = re.search(r"^name:\s*(.+)$", fm, re.M)
+    dm = re.search(r"^description:\s*(.+)$", fm, re.M)
+    name = nm.group(1).strip().strip("\"'") if nm else ""
+    desc = dm.group(1).strip().strip("\"'") if dm else ""
+    return name, desc
+
+
+_EN_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in",
+    "into", "is", "it", "of", "on", "or", "that", "the", "this", "to", "with",
+}
+
+
+def _phrase_pattern(phrase):
+    """Build a safe regex for a dynamic trigger phrase (word-bounded for ASCII tokens)."""
+    esc = re.escape(phrase)
+    if re.match(r"^[A-Za-z0-9]", phrase):
+        esc = r"(?<![A-Za-z0-9])" + esc
+    if re.search(r"[A-Za-z0-9]$", phrase):
+        esc = esc + r"(?![A-Za-z0-9])"
+    return esc
+
+
+def _extract_phrases(desc):
+    """Extract trigger phrases from 'Use for ...' / '用于...' in a skill or agent description."""
+    m = re.search(r"(?:Use\s+(?:for|when)|适用于|用于)\s*[:：]?\s*([^\n。]+)", desc, re.I)
+    if not m:
+        return []
+    raw = re.split(r"[、,，;；/]|(?:\s+or\s+)", m.group(1))
+    out = []
+    for tok in raw:
+        t = tok.strip().strip(".。")
+        if not t:
+            continue
+        is_ascii = all(ord(c) < 128 for c in t)
+        if is_ascii:
+            if len(t) < 3 or t.lower() in _EN_STOPWORDS:
+                continue
+        elif len(t) < 2:
+            continue
+        if t not in out:
+            out.append(t)
+    return out
+
+
 def load_routes():
-    here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(os.path.dirname(here), "routing-triggers.json")
-    with open(path, encoding="utf-8-sig") as fh:
-        return json.load(fh).get("routes", [])
+    base = _base_dir()
+    path = os.path.join(base, "routing-triggers.json")
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            routes = list(json.load(fh).get("routes", []))
+    except (OSError, ValueError):
+        routes = []
+    known = {r.get("skill") for r in routes}
+    skills_dir = os.path.join(base, "skills")
+    if os.path.isdir(skills_dir):
+        for entry in sorted(os.listdir(skills_dir)):
+            if entry in known:
+                continue
+            sp = os.path.join(skills_dir, entry, "SKILL.md")
+            if not os.path.isfile(sp):
+                continue
+            name, desc = _parse_frontmatter(sp)
+            phrases = _extract_phrases(desc)
+            if phrases:
+                routes.append({
+                    "skill": name or entry,
+                    "patterns": [_phrase_pattern(p) for p in phrases],
+                    "dynamic": True,
+                })
+    return routes
+
+
+def _discover_agents():
+    """Dynamically discover all installed agents under .claude/agents or .agents/agents (no hardcoded count)."""
+    agents_dir = os.path.join(_base_dir(), "agents")
+    found = []
+    if not os.path.isdir(agents_dir):
+        return found
+    for fn in sorted(os.listdir(agents_dir)):
+        if not fn.endswith(".md"):
+            continue
+        p = os.path.join(agents_dir, fn)
+        name, desc = _parse_frontmatter(p)
+        found.append((name or fn[:-3], desc, p))
+    return found
+
+
+def _suggest_agents(prompt, skills_hit):
+    """Suggest installed agents relevant to the matched skills or prompt (adaptive, zero-config)."""
+    agents = _discover_agents()
+    if not agents:
+        return []
+    skill_set = set(skills_hit)
+    picked = []
+    for name, desc, path in agents:
+        score = 0
+        try:
+            with open(path, encoding="utf-8-sig") as fh:
+                body = fh.read(2048)
+        except OSError:
+            body = ""
+        cited = set(re.findall(r"`/([a-z][a-z0-9-]+)`", body))
+        if cited & skill_set:
+            score += 3
+        for phrase in _extract_phrases(desc):
+            if re.search(_phrase_pattern(phrase), prompt, re.I):
+                score += 2
+                break
+        if re.search(_phrase_pattern(name), prompt, re.I):
+            score += 2
+        if score > 0:
+            picked.append((score, name))
+    picked.sort(key=lambda x: (-x[0], x[1]))
+    return [n for _, n in picked[:4]]
 
 
 def match(prompt, routes):
@@ -213,6 +338,9 @@ def hint(prompt, cwd=None):
     msg = ("[routing] 本请求可能适合项目 Skill `/%s`（触发词：%s）。%s可先调用它；小改动或短问题可直接做。" % (primary, trigger, adapt_note))
     if others:
         msg += "该 Skill 执行中可能还涉及：%s（可在流程内按需调用）。" % "、".join("/" + o for o in others)
+    agents = _suggest_agents(prompt, [primary] + others)
+    if agents:
+        msg += "可自适应协作的子 Agent（无需用户显式指定，按需调用）：%s。" % "、".join(agents)
     if grill:
         msg += ("动笔前可简短复述目标，只问会改变结果的问题（可用 `grill-me` 或 `.claude/skills/paper-outline/SKILL.md` 第 0 节「写作前拷问」）。")
     msg += "概念性短问题可直接回答。"

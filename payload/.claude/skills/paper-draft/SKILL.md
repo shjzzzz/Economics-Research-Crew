@@ -29,7 +29,17 @@ task_type: open-ended
   - **文献述评**：比起“A（年）考察了……；B（年）考察了……”的报菜名，**“主题句概括共同点/局限 + 括号合并引用 + 然而……”**更好用。
   - **引言贡献**：可用“相较于 [某支文献]，本文将 [具体维度] 从 [旧边界] 推进至 [新边界]”。
 - **顶刊标杆校准（Few-Shot）**：若库内已维护 `Templates/exemplars.md`（或目标刊范文），按当前章节只加载对应槽位的 1–2 段真顶刊原文，对齐句长节奏、动词密度与引用嵌套方式。
-- 长节可派 `paper-writer-agent`（按 `Templates/handoff.md`）。写入项目的 `paper/draft.md`；改已有稿时 hook 自动备份。每写完一节按 `.claude/rules/paper-writing.md` 的“换节瘦身”生成 `paper/HANDOFF.md`。
+- **分节智能自适应调用子智能体（Adaptive Subagent Dispatch）**：写每一节前与写作中，按当前章节任务与实际缺口**自适应按需调度**所有已安装的专业子智能体（不限于下表，含按功能新增的自定义/扩展 Agent；**尽量无需用户显式声明 `/skill` 或 Agent 名**，均按 `Templates/handoff.md` 传路径、回摘要；已有充分已核验产物时直接执笔，不机械每节必派）：
+  | 正在写的章节 / 触发信号 | 自适应调用子智能体 | 何时触发 |
+  |---|---|---|
+  | 引言与文献综述 | `literature-agent`、`citation-auditor` | 需核查文献争论簇、补查漏引，或核对原文引文忠实度与归因准确性 |
+  | 制度背景与政策梳理 | `policy-analysis-agent` | 涉及发文机关、文号、试点批次、生效/修订时点或法源效力未核实 |
+  | 理论模型与机制假说 | `theory-agent`、`theory-verifier-agent` | 需补齐推导/比较静态，或独立对抗执行 L1 假设消融与 L2 `theory/verify_model.py` 边界反例搜索 |
+  | 实证策略与识别设计 | `causal-inference-agent` | 需核查 estimand、识别假设、威胁—检验矩阵或校准因果措辞强度 |
+  | 实证结果、稳健性与异质性 | `econometrics-agent` | 发现结果账本缺项、需补跑规格/稳健性或核查口径/交互项/分母 |
+  | 任意长节隔离执笔 | `paper-writer-agent` | 单节篇幅较长或需隔离上下文保节奏；执笔中遇专业缺口回传升级清单由主控派驻上述代理 |
+  | 核心节写完 / 成稿收口前 | `academic-reviewer` | 对高风险核心节（理论命题、主识别、主结果）或全稿做独立对抗审查（含理论边界与反例攻击） |
+- 写入项目的 `paper/draft.md`；改已有稿时 hook 自动备份。每写完一节按 `.claude/rules/paper-writing.md` 的“换节瘦身”生成 `paper/HANDOFF.md`。
 - 常见顺序：先写主体，再写稳健性与机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版参考见 `references/top-journal-writing.md` §7。写某一节前可读 `references/` 下对应的文件：`intro.md`、`abstract.md`、`theory.md`、`empirics.md`、`robustness.md`（稳健性、机制、异质性）、`results-tables-figures.md`（结果、表、图的解释，按经济学、管理学、社会学口径）、`conclusion.md`；目标是社会学刊时另读 `theory-sociology.md`。
 
 ## 3. 要留意的事

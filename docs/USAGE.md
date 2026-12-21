@@ -4,8 +4,8 @@
 
 ## 1. 它是什么
 一组面向经济学、管理学、财政学、社会学等实证社会科学的通用 AI 研究与写作框架，不绑定具体研究主题：
-- **7 个专业 Subagent**（`.claude/agents/` / `.agents/agents/`）：各有职责，工具继承主会话（frontmatter 不设 `tools` 或 `disallowedTools`），effort 均为 medium。
-- **20 个必装 Skill**（`.claude/skills/` / `.agents/skills/`）：含 18 个 S1–S12 研究写作、端到端核验、答辩演练与知识库核心 Skill + 2 个 MIT 许可的绘图 Skill（`scientific-visualization`、`thu-digitizer`），用 `/名称` 触发。
+- **专业 Subagent**（`.claude/agents/` / `.agents/agents/`，可按功能扩展）：各有职责，工具继承主会话（frontmatter 不设 `tools` 或 `disallowedTools`），effort 均为 medium。
+- **必装 Skill**（`.claude/skills/` / `.agents/skills/`，可按功能扩展）：覆盖 S1–S12 研究写作、数据体检、稳健性边界、端到端核验、答辩演练、知识库与出版级绘图，默认由自然语言意图自动触发，也可用 `/名称` 显式调用。
 - **单源项目规则**（`CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
 - **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料保护、研究者确认类命令的询问、改稿自动备份、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `09-Code/<语言>/<项目>/`。
@@ -22,9 +22,9 @@ claude
 请读取 CLAUDE.local.md、.claude/ECONOMICS-RESEARCH.md、Meta/vault-map.md、Meta/research-standards.md。
 只检查配置与目录，不修改知识库。报告已发现的 Agent、Skills、路径与潜在冲突。
 ```
-再用 `/agents` 确认 **7 个 Agent**，`/skills` 确认 **20 个 Skill**。
+再用 `/agents` 确认已安装 Agent，`/skills` 确认已安装 Skill。
 
-## 3. 20 个必装 Skill 速查
+## 3. 必装 Skill 速查
 | 命令 | 阶段 / 何时用 | 核心产出 |
 |---|---|---|
 | `/research-question <主题>` | S1：主题收敛为可检验研究问题与 estimand | 候选问题、理想 vs 准实验对比、可行性评估、`PROJECT.md` |
@@ -32,7 +32,9 @@ claude
 | `/theory-modeling <机制>` | S3：形式化建模与竞争性机制推导 | 假设表、逐步推导、比较静态、竞争机制排他推论、简化式映射 |
 | `/policy-analysis <政策>` | S3：法律、法规与国家政策文件的效力与时点、规则冲突、受影响主体与政策冲击抽取 | 来源与效力表（含证据等级）、影响渠道、政策冲击识别要素表 |
 | `/causal-inference-audit <设计>` | S4：DID/IV/RDD/聚束/SCM 识别审查（侧重设计，回归交 S5） | 识别核查、现代诊断清单、威胁—检验—证伪矩阵、`analysis-plan.md` 与因果措辞强度 |
+| `/codebook-audit <数据/项目>` | S5 前置：微观数据字典、跨波次口径漂移、分布/缩尾敏感性与样本筛选瀑布体检 | `data/codebook-audit.md`、审计脚本与样本瀑布表 |
 | `/econometric-analysis <任务>` | S5：数据审计、计量实现、论文复现与代码审计 | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、机读 CSV 并入簿 `results-ledger.json` |
+| `/robustness-audit <项目/设计>` | S5/S6：按识别家族生成系统化稳健性矩阵、HonestDiD/Oster/带宽敏感性边界与规格曲线 | `output/robustness-matrix.md` 并全量入 `spec-ledger.json` |
 | `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 6 类 AI 失效核查 |
 | `/paper-outline <项目>` | S8：把冻结研究产物转为可校验论文架构 | `paper/outline.md`（主张清单、八段引言蓝图、文献布局、图表叙事计划） |
 | `/paper-draft <项目>` | S10：成稿（登记模式或在已有稿上直接改） | `paper/draft.md`（只用 `[@key]`、`{{res:id}}`、`<!-- claim -->`）与主张对照表 |
@@ -152,7 +154,7 @@ claude
 
 ## 11. 自定义、扩展与常见问题
 - **自定义**：修改 `.claude/agents/*.md`、`.claude/skills/<name>/SKILL.md`、`Meta/style-guide.md`、`Meta/ai-tells.json` 后运行 `Test-EconomicsResearchCrew.ps1` 检查结构。升级用 `-Update`：未改过的 ERC 文件就地更新、不留备份；你改过的规范与模板不覆盖，只在控制台列出；账本（`Meta/index.md`、`log`、`decisions`、`memory/` 等）从不改动。
-- **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 20 个 Skill 重叠时必装 Skill 优先。
+- **`-WithExtras`**：可选安装 `payload-extras/` 中的本地自用第三方 Skill（只新增、不装 MCP、未经审计；其中含 4 个上游未附许可证、仅供本机自用的绘图/制表 Skill：`publication-chart-skill`、`econ-visualization`、`copyplot`、`tikz`），使用规则见 `payload-extras/README.md`；与必装 Skill 重叠时必装 Skill 优先。
 - **搭配 Agentero 读文献（可选）**：[Agentero](https://github.com/poco-ai/agentero)（MIT）是本地 PDF 阅读与批注工作台。**不要用它打开研究库**：它会在库里建 `papers/`、`.agentero/`，与四层目录冲突。做法是另建一个阅读库（如 `D:\agentero-vault`），在那里读 PDF、批注、导入 Zotero；读完后 ① PDF 交 `/ingest-source` 两步摄入（进 `02-Literature/_sources/` 并登记 SHA256），② 题录用 `agentero paper export --format bibtex`（或 `--format text --style gbt7714`，均离线）导出，再 `paper_tools.py cite import <文件> --dry-run` 预览后导入，条目照常 `unverified`、核实或 `cite confirm` 后才能引用。若想让 Claude Code 只读查询阅读库里的批注与笔记，可自行添加其 stdio MCP（安装器不配置）：`claude mcp add agentero -- agentero mcp serve --vault D:\agentero-vault`；在 Agentero 的 设置 → 通用 → MCP 中把“读取全文”“修改知识库”“联网”三个开关保持关闭；它的 S3/WebDAV/Git 同步只能用于阅读库，永不指向研究库。上游追踪清单见 `tools/upstreams/agentero.json`。
 - **搭配 OpenDocKit 转换文档（可选）**：[OpenDocKit](https://github.com/hyeonsang010716/OpenDocKit)（MIT）把 PDF、Word、PPT、HWP、ODF、RTF、EPUB、旧版 `.doc/.ppt/.xls` 等转成带页码的文本。ERC 核心仍零依赖，只以独立子进程调用它的命令行，不 import、不分发其代码；没装时行为不变。安装（Windows PowerShell）：`uv venv $HOME\.erc\opendockit-venv --python 3.14`，再 `uv pip install --python $HOME\.erc\opendockit-venv opendockit==0.4.4`（macOS/Linux 把路径换成 `~/.erc/opendockit-venv`）。装好即自动生效：`wiki_lint.py inspect` 先查环境变量 `ERC_OPENDOCKIT`（路径，或 `off` 禁用），再查 `~/.erc/opendockit-venv`，最后查 PATH；`--out` 把全文写到文件，只在终端留元信息；提示词里出现文档文件名时 hook 会提示这条用法。离线与隐私：默认离线、本地运行，ERC 从不传 `--describe`、`--transcribe`、`--refine-*`（这些会上传文件并付费）。引擎失败或超时会在输出的 `fallback`/`error` 里写明原因，`.pdf/.docx/.pptx` 回退内置解析。引擎的 `warnings`（如部分页只按纯文本读）原样列出。例外：`.xlsx` 不走引擎，仍用标准库读取以保留原始数值；`.xls/.ods` 经引擎只得“显示值”（如 `$120k`、`46.4%`）且默认略去隐藏表，用于计算须读原文件。PDF 里的表格数字与公式写入卡片前须回原页核对。上游追踪清单见 `tools/upstreams/opendockit.json`。
 - **`-WithUpstream`**：需同时指定 `-RepoUrl`，在隔离目录构建，不自动导入会冲突的上游 dispatcher。

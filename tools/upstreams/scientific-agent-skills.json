@@ -30,7 +30,7 @@
         "payload/.claude/skills/causal-inference-audit/SKILL.md"
       ],
       "tests": [],
-      "test_note": "prose-only Level-3 reference and S4/S5 audit rules (user requested skip tests in this turn)"
+      "untested": "prose-only Level-3 reference and S4/S5 audit rules"
     },
     {
       "id": "spatial-geodata-crs-and-cardinality-gates",
@@ -41,7 +41,7 @@
         "payload/.claude/routing-triggers.json"
       ],
       "tests": [],
-      "test_note": "Level-3 spatial reference + adaptive routing & PreToolUse CRS guard (user requested skip tests in this turn)"
+      "untested": "Level-3 spatial reference + adaptive routing & PreToolUse CRS guard"
     },
     {
       "id": "public-database-retrieval-and-per-outcome-appraisal",
@@ -50,7 +50,7 @@
         "payload/.claude/agents/academic-reviewer.md"
       ],
       "tests": [],
-      "test_note": "prose-only retrieval contract and reviewer appraisal discipline"
+      "untested": "prose-only retrieval contract and reviewer appraisal discipline"
     }
   ],
   "explicitly_excluded": [

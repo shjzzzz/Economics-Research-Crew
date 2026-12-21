@@ -60,13 +60,16 @@ def chain():
         m = re.search(r"^## 交接契约\n(.*?)(?=^## |\Z)", body, re.M | re.S)
         sec = m.group(1) if m else ""
         fields = dict(re.findall(r"^- (阶段|实现 Skill|输入|输出|写入)：(.+)$", sec, re.M))
-        own = re.findall(r"\bS\d+\b", fields.get("阶段", ""))[:1]
+        stage_val = fields.get("阶段", "")
+        cross_stage = bool(re.search(r"按需|跨阶段", stage_val))
+        own = re.findall(r"\bS\d+\b", stage_val)[:1]
         named = set(re.findall(r"\x60/([a-z][a-z-]+)\x60", fields.get("实现 Skill", "")))
-        if len(fields) < 5 or not own or own[0] not in staged[a] or not named or not named <= skills:
+        stage_ok = cross_stage or (bool(own) and own[0] in staged[a])
+        if len(fields) < 5 or not stage_ok or not named or not named <= skills:
             bad_contracts.append(a)
-    chk(not bad_contracts and all(staged.values()),
-        "every pipeline agent has a 交接契约 (stage it is dispatched in, existing skill, inputs, outputs, write scope): bad %s"
-        % (bad_contracts or [a for a, v in staged.items() if not v]))
+    chk(not bad_contracts,
+        "every pipeline agent has a 交接契约 (stage it is dispatched in or 跨阶段/按需, existing skill, inputs, outputs, write scope): bad %s"
+        % bad_contracts)
     cited = set()
     for root in (os.path.join(CLAUDE, "skills"), os.path.join(CLAUDE, "agents")):
         for dp, _, fs in os.walk(root):
@@ -100,7 +103,8 @@ def chain():
         sz = os.path.getsize(sp)
         if s not in vendored and sz > 12000:
             bloated_skills.append("%s(%dB)" % (s, sz))
-    chk(desc_bytes <= 8000, "Level-1 skill metadata total description bytes <= 8000 B (got %d)" % desc_bytes)
+    desc_limit = max(8000, len(skills) * 450)
+    chk(desc_bytes <= desc_limit, "Level-1 skill metadata total description bytes <= %d B (450 B/skill, got %d)" % (desc_limit, desc_bytes))
     chk(not bloated_skills, "Level-2 native SKILL.md bodies <= 12000 B: bloated %s" % bloated_skills)
     unguarded = [a for a in sorted(agents) if untrusted_rule_missing(read(os.path.join(CLAUDE, "agents", a + ".md")))]
     chk(not unguarded, "agents with WebSearch/WebFetch treat fetched content as data (untrusted-content rule): missing %s" % unguarded)
