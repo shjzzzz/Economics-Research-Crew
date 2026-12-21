@@ -27,7 +27,7 @@ task_type: open-ended
 - R 现代计量配方（`fixest`/`did`/`didimputation`/`ivDiag`/`rdrobust`/`fwildclusterboot`）：`.claude/skills/econometric-analysis/references/r-recipes.md`
 - Python 面板与计量配方（`pyfixest`/`linearmodels`/`statsmodels` 与跨语言提示）：`.claude/skills/econometric-analysis/references/python-recipes.md`
 - 回归表/平衡表代码直出规范（`esttab`/`modelsummary`/`etable` + `results import` 双轨）：`.claude/skills/econometric-analysis/references/tables-export.md`
-- 统计功效（Power/MDE）、多重检验、假设核查与有界安全 EDA（禁事后观测功效、防泄漏）：`.claude/skills/econometric-analysis/references/power-and-eda.md`
+- 计量检验力（MDE）、多重假设检验（Romano-Wolf/FDR）与回归前分布/零值/交叠诊断（禁事后观测功效、防泄漏）：`.claude/skills/econometric-analysis/references/power-and-eda.md`
 - 空间矢量与地理计量（`geopandas` CRS 投影红线、空间连接基数审计、坐标脱敏）：`.claude/skills/econometric-analysis/references/spatial-geodata.md`
 
 **软件分工（研究者偏好）**：清洗与变量构造优先用 Python（pandas、numpy、pyarrow）；回归优先用 Stata，没有对应命令再找 R 包，最后用 Python。Stata 的 `.do` 写详细中文注释，`log using` 留日志，结尾导出 CSV（星号 *** 1%、** 5%、* 10%；esttab 写 `star(* 0.10 ** 0.05 *** 0.01)`；单元格纯文本）；研究者想自己跑时给出运行命令，跑完读日志入簿，否则可直接运行。Python 与 R 直接运行。

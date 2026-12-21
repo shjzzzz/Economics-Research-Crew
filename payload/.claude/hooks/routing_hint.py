@@ -63,7 +63,7 @@ DOC_FILE = re.compile(r"""([^\s"'“”‘’<>|*?()（）\[\]【】，。,;；�
 
 ECON_REF_RULES = [
     ("data-discipline.md", re.compile(r"清洗|合并|拼接|\bmerge\b|主键|去重|样本瀑布|长转宽|宽转长|\bPII\b|去标识化|iecodebook|ieduplicates|ietoolkit|iefieldkit|\b(FRED|World\s*Bank|OECD|IMF|Eurostat|BEA|BLS|SEC\s*EDGAR|USPTO|Fiscal\s*Data)\b|宏观数据(抓取|采集|拉取)", re.I)),
-    ("power-and-eda.md", re.compile(r"功效(分析|计算)?|\bpower\s*analysis\b|\bMDE\b|最小可检测效应|样本量(计算|规划)|多重检验|\bFDR\b|探索性数据分析|\bEDA\b|分布诊断|正态(性)?检验|方差齐性", re.I)),
+    ("power-and-eda.md", re.compile(r"功效(分析|计算)?|检验力|\bpower\s*analysis\b|\bMDE\b|最小可检测效应|样本量(计算|规划)|多重(假设)?检验|\b(FDR|FWER|rwolf|Romano.?Wolf|q.?value)\b|探索性数据分析|\bEDA\b|分布诊断|厚尾|缩尾|零值|PPML", re.I)),
     ("spatial-geodata.md", re.compile(r"空间(分析|连接|权重|距离|缓冲区)|\b(geopandas|shapefile|geojson|gpkg|sjoin|to_crs|CRS|EPSG)\b|地理断点|经纬度|投影坐标系", re.I)),
     ("stata-recipes.md", re.compile(r"\bstata\b|\.do\b|reghdfe|csdid|ivreg2|ivreghdfe|weakivtest|eventstudyinteract|did_imputation|did_multiplegt|jwdid|boottest|iebaltab|esttab", re.I)),
     ("r-recipes.md", re.compile(r"(?<![A-Za-z])R(?:\s*语言|\s*脚本|\s*代码|\s*回归)|\bfixest\b|\bfeols\b|\bsunab\b|\bdidimputation\b|\bivDiag\b|\bfwildclusterboot\b|\bclubSandwich\b|\bmodelsummary\b|\brddensity\b|\brdrobust\b", re.I)),
