@@ -102,6 +102,19 @@ def plot_hint(prompt):
             % (tpl, base))
 
 
+ZOTERO_CUE = re.compile(r"\bzotero\b|23119", re.I)
+
+
+def zotero_hint(prompt):
+    """[zotero] bridge local Zotero read-only API with ERC RAG/Wiki."""
+    if not ZOTERO_CUE.search(prompt):
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    return ("[zotero] 本地 Zotero 只读检索与 ERC RAG/Wiki 桥接见 `%s/skills/literature-review/references/zotero-local-rag.md`："
+            "默认只读（不改 Zotero 原库），长 PDF 先 `wiki_lint.py inspect --out` 再分段读，确认入库走 `paper_tools.py cite zotero --item <KEY> --notes --attach` 并由 `kb_search.py` 纳入本地 RAG。"
+            % base)
+
+
 def econ_refs(prompt):
     """[econ] adaptive reference loader when the request targets econometric-analysis."""
     cmd = re.match(r"/([\w-]+)", prompt)
@@ -355,6 +368,10 @@ def full_hint(prompt, cwd=None):
         pass
     try:
         parts.append(plot_hint(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(zotero_hint(prompt))
     except Exception:
         pass
     try:

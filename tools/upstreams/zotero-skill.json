@@ -1,0 +1,55 @@
+{
+  "_comment": "Upstream design-pattern tracker for AkaLiu/zotero-skill (MIT). ERC bridges its read-only Zotero Local API (localhost:23119) bilingual search, overview/notes/PDF workflow into literature-review/references/zotero-local-rag.md, ingest-source and routing_hint.py for seamless RAG/Wiki integration.",
+  "name": "zotero-skill",
+  "label": "AkaLiu Zotero Skill (Local Read-Only RAG)",
+  "repo": "AkaLiu/zotero-skill",
+  "url": "https://github.com/AkaLiu/zotero-skill",
+  "license": "MIT",
+  "policy": "natively bridge read-only Zotero Local API search/overview/notes/PDF workflow into ERC literature-review Level-3 reference, ingest-source and routing_hint.py; keep ERC citation-map.json and kb_search.py as the single RAG/Wiki source of truth",
+  "last_audited_tag": "",
+  "last_audited_sha": "454c5e66bf6571bb77817256526858a37d7daab5",
+  "last_audited_date": "2026-12-21",
+  "last_audit_note": "Initial audit at 454c5e66: installed MIT zotero skill locally (with localhost proxy bypass and economics bilingual aliases) and natively bridged Zotero read-only API -> wiki_lint inspect -> paper_tools cite zotero -> kb_search RAG/Wiki in literature-review/references/zotero-local-rag.md and routing_hint.py. See reviews/zotero-skill-2026-12-21.md.",
+  "adopted_patterns": [
+    {
+      "id": "zotero-local-rag-wiki-bridge",
+      "erc_files": [
+        "payload/.claude/skills/literature-review/references/zotero-local-rag.md",
+        "payload/.claude/skills/literature-review/SKILL.md",
+        "payload/.claude/skills/ingest-source/SKILL.md",
+        "payload/.claude/hooks/routing_hint.py"
+      ],
+      "tests": [],
+      "test_note": "Level-3 Zotero-to-RAG/Wiki bridge reference and [zotero] routing hint"
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "claude_scholar_duplicate_skills",
+      "keywords": [
+        "research-ideation",
+        "paper-self-review",
+        "review-response",
+        "citation-verification"
+      ],
+      "reason": "ERC already has dedicated research-question, academic-review, paper-refine and paper_tools cite verify workflows"
+    }
+  ],
+  "capabilities": {
+    "zotero_local_rag": {
+      "keywords": [
+        "zotero",
+        "23119",
+        "bilingual_aliases",
+        "abstract-search",
+        "web-similar"
+      ],
+      "files": [
+        "payload/.claude/skills/literature-review/references/zotero-local-rag.md",
+        "payload/.claude/skills/literature-review/SKILL.md",
+        "payload/.claude/skills/ingest-source/SKILL.md",
+        "payload/.claude/hooks/routing_hint.py"
+      ]
+    }
+  }
+}

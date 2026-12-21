@@ -13,7 +13,7 @@ task_type: open-ended
 
 ## 2. 前置
 1. 可读 `Meta/purpose.md`（未填则按“方向未定”处理）、`Meta/link-map.md`、`Meta/source-registry.md`、`Meta/constraints.md`（研究者的纠正）、`Meta/aliases.csv`（建概念页前查别名，已有规范名则并入）；`Meta/index.md` 在 ≤200 行时可通读，更长时用 `kb_search.py orient/search` 查重与找关联页。
-2. 来源通常在 `00-Inbox/`（如 `00-Inbox/文献/`）或已归档的 `02-Literature/_sources/`。原始文件不移动、不改名、不修改、不删除。
+2. 来源通常在 `00-Inbox/`（如 `00-Inbox/文献/`）或已归档的 `02-Literature/_sources/`。原始文件不移动、不改名、不修改、不删除。若来源位于本机 **Zotero** 文献库，先按 `.claude/skills/literature-review/references/zotero-local-rag.md` 只读检索并经 `paper_tools.py cite zotero --item <KEY> --notes --attach` 单向拉入后再走本流程摄入。
 3. 哈希去重：`python .claude/scripts/wiki_lint.py hash <文件> --vault .`。返回 `ALREADY REGISTERED` 说明已入库；研究者要求**换一个 focus 重新摄入**时，走下面“追加 focus 小节”，不新建文献卡。
 4. **读取与转换**：`python .claude/scripts/wiki_lint.py inspect <文件> --extract --out _erc-tmp/<文件名>.md`，全文写入该文件、终端只显示元信息，再分段读（`suggested_chunks > 1` 时）。装了可选引擎 OpenDocKit 时，`.pdf/.docx/.pptx/.hwp/.hwpx/.odt/.ods/.odp/.rtf/.epub/.doc/.ppt/.xls/.mht/.mbox` 自动经它离线转换（见 `docs/USAGE.md`）；没装时标准库读 `.txt/.md/.csv/.html/.eml/.docx/.xlsx/.pptx`（UTF-8 / UTF-16 / GB18030），PDF 靠 pypdf。同目录 `_parsed/<文件名>/` 下有 MinerU / Docling 导出的 `content_list.json` 或 `.parsed.md` 时优先用（按页输出回归表、LaTeX 公式与图注）；关键事件研究图或系数图可用原生 `Read` 看图片，批量审图可委派子代理回传纯文本。
    - 返回 `scanned_pdf`（退出码 `2`）说明是扫描版，需先 OCR 或 MinerU/Docling 解析，凭猜测补全不可靠。
