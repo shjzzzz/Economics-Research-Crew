@@ -21,12 +21,42 @@ Fails open on malformed input or any unexpected error.
 import glob
 import json
 import os
+import re
 import sys
 
 LANG = {".do": "stata", ".ado": "stata", ".r": "R", ".rmd": "R", ".py": "python", ".ipynb": "python"}
+ECON_RECIPE = {"stata": "stata-recipes.md", "R": "r-recipes.md", "python": "python-recipes.md"}
 EXEMPT_TOP = {"thesis", "meta", "templates", "03-data", "11-archive"}
 PROJECTS = "01-Research-Projects"
 CODE = "09-Code"
+STATA_MM_RE = re.compile(r"(?im)^\s*merge\s+m:m\b")
+STATA_CD_RE = re.compile(r"(?im)^\s*cd\s+\S")
+PY_GEO_OP_RE = re.compile(r"\b(?:geopandas|sjoin|sjoin_nearest)\b|\.(?:buffer|distance|area)\b")
+PY_GEO_CRS_RE = re.compile(r"\bto_crs\s*\(")
+
+
+def econ_guard(lang, content):
+    """Return a concise Claude Code additionalContext note for new analysis scripts when guardrails are missing."""
+    if not content or not content.strip():
+        return ""
+    warns = []
+    if "DECISIONS LOG" not in content:
+        warns.append("脚本头缺少 DECISIONS LOG（未获确认的推断须标 [HUMAN: please confirm]）")
+    if lang == "stata":
+        if STATA_MM_RE.search(content):
+            warns.append("检测到 merge m:m（严禁静默多对多合并，先明确观测单位并聚合一侧）")
+        if STATA_CD_RE.search(content):
+            warns.append("检测到 cd 切换目录（改用项目根路径宏以保证可复现）")
+    extra_refs = [".claude/skills/econometric-analysis/references/data-discipline.md"]
+    if lang == "python" and PY_GEO_OP_RE.search(content) and not PY_GEO_CRS_RE.search(content):
+        warns.append("检测到空间几何度量/空间连接但未见 to_crs() 投影变换（严禁在 EPSG:4326 经纬度上直接算距离/面积/缓冲区）")
+        extra_refs.append(".claude/skills/econometric-analysis/references/spatial-geodata.md")
+    if not warns:
+        return ""
+    ref = ".claude/skills/econometric-analysis/references/%s" % ECON_RECIPE.get(lang, "data-discipline.md")
+    return "计量护栏（%s）：%s。按需参考 %s。" % (
+        lang, "；".join(warns), "、".join([ref] + extra_refs)
+    )
 
 
 def out_json(obj):
@@ -123,7 +153,13 @@ def main():
             ask("%s 是 %s 脚本，应放在 %s/<项目>/code/%s/ 下（多项目共用的放 %s/%s/_shared/），但无法判断属于哪个项目（没有唯一的进行中项目）。"
                   "放行则按原路径写入；拒绝后可让 AI 写到 %s/<项目>/code/%s/%s。" % (rel, lang, PROJECTS, lang, CODE, lang, PROJECTS, lang, parts[-1]))
             return
-        if target is None or target == parts:
+        if target is None:
+            return
+        guard = econ_guard(lang, ti.get("content") or "")
+        if target == parts:
+            if guard:
+                out_json({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                 "permissionDecisionReason": guard, "additionalContext": guard}})
             return
     except SystemExit:
         raise
@@ -133,6 +169,8 @@ def main():
     new_ti = dict(ti)
     new_ti["file_path"] = os.path.join(vault, *target)
     note = "route_code：%s 脚本已自动归档到 %s（原路径 %s）。之后运行/引用该脚本请使用新路径。" % (lang, new_rel, rel)
+    if guard:
+        note = note + " " + guard
     out_json({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                      "permissionDecisionReason": note, "updatedInput": new_ti,
                                      "additionalContext": note}})

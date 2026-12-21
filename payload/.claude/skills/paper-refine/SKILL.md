@@ -40,9 +40,9 @@ task_type: open-ended
 - 项目内部 `analysis-log.md` 中对分析计划的偏离记录供研究者内部调整；编辑或审稿人问到、或期刊政策要求说明时，在回复信或期刊指定位置如实说明。
 
 ## 4. 收尾与 Word
-- 向研究者说明：改了什么、还剩什么、需要他决定什么。C4 由研究者决定采用版。
+- 向研究者说明：改了什么、还剩什么、需要他决定什么。Word 深度改稿/定稿须实际落盘修改（**不接受仅提建议不改文档**），默认交付四件套：**修订模式终稿** + **清洁版终稿** + **修改说明** + **待作者确认事项**（仅列现有材料无法可靠解决的问题）；C4 由研究者决定采用版。
 - **Word 优先，用修订模式**：稿子已有 Word 版时，改稿直接改 docx，并默认以修订（Track Changes，`w:ins`/`w:del`）留下每处改动，方便研究者逐条接受或拒绝；优先用 docx Skill 的修订流程，`officecli` 次之；保留原有批注、修订和版式；研究者说不要修订时直接改。作者已在 Word 里改过的原件，文字改动用中文期刊排版 Skill 的 `tracked_edit_docx.py`：`captions` 把表题图题的数据来源移入注并给注分点，`edit` 按 `EDITS` 文件改段（按 Panel 合并分点、括号改直述等，数字有增删即拒绝），`verify` 核对拒绝全部修订后与改前一致、数字/脚注/引文不变；改动写在 markdown 里时，先重新生成 docx，再用 `compare <作者原件> <新生成稿> -o <修订稿>` 把差异写成修订；改前先确认 Word 已关闭并 `cmp` 工作副本与备份，看到作者已接受修订或手改了文字，以当前文件为基础重算，不套用旧版本。改完运行 `paper_tools.py sync <稿.docx> <源稿.md>` 把正文改动同步回 markdown（按全部接受修订后的文字同步，删除的文字不计入；自动备份原稿；占位符按原值复位，Word 中新增的数字会提示核对；表格、公式、脚注、图和列表不自动同步，要回 md 手改）。没有 md 源稿时只改 Word。
-- **导出**：`paper_tools.py build paper/final.md -o paper/final.docx` 一步完成渲染、星号、去注释、拆表格行和排版（本机有中文期刊排版 Skill 时自动用它，否则 pandoc），并自动 `lint`；改稿相对基准稿再跑 `diff 基准稿 新稿`，核对表格、数字与参考文献；稿子已在 Word 里修改（含批注、修订）而只需修排版（脚注号上标、脚注对齐、三线表列宽与分页）时，用该 Skill 的修复脚本处理原件，不从 `.md` 重新导出。之后 `officecli validate`，再对 docx 跑 `format check`（查表注星号被吞）。目标文件被 Word 占用时换文件名并告知。匿名投稿稿首页（标题、摘要页）单倍行距，其余正文行距不变；pandoc 不改行距，导出后在 reference-doc 或用 officecli 只改首页段落，再 `officecli validate`。没有 Word 版时内容修改在 `.md` 里做再导出；参考文献保持作者—年份、不编号，期刊另有要求除外。
+- **导出**：`paper_tools.py build paper/final.md -o paper/final.docx` 一步完成渲染、星号、去注释、拆表格行和排版（本机有中文期刊排版 Skill 时自动用它，否则 pandoc），并自动 `lint`；Word 版式严格按指定排版 Skill（如 `cn-econ-docx-typeset`）的 A4 参数执行，不自行猜测替换（原生单行公式/行内斜线分式、独立公式居中且编号右对齐、三线表、图题置于图下、英文摘要独立成页、脚注一一对应），定稿前按 `references/integration.md` §2a 完成修订模式六轮逐段通读审查。改稿相对基准稿再跑 `diff 基准稿 新稿`，核对表格、数字与参考文献；稿子已在 Word 里修改（含批注、修订）而只需修排版（脚注号上标、脚注对齐、三线表列宽与分页）时，用该 Skill 的修复脚本处理原件，不从 `.md` 重新导出。之后 `officecli validate`，再对 docx 跑 `format check`（查表注星号被吞）。目标文件被 Word 占用时换文件名并告知。匿名投稿稿首页（标题、摘要页）单倍行距，其余正文行距不变；pandoc 不改行距，导出后在 reference-doc 或用 officecli 只改首页段落，再 `officecli validate`。没有 Word 版时内容修改在 `.md` 里做再导出；参考文献保持作者—年份、不编号，期刊另有要求除外。
 - **终检前**：`cite retraction`、`cite check --strict`、`results check`、`claim check --strict`、`questions`；起草 `paper/ai-disclosure.md`。
 
 ## 5. 提醒

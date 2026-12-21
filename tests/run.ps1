@@ -2556,6 +2556,40 @@ Ok ($ins24b -notmatch "rename-dirs" -and (Test-Path (Join-Path $v24 "04-MOC\tax.
 Remove-Item -LiteralPath $v24 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# --- 25. EconAgentSkills native integration (3-tier econ refs, 4-level policy, adaptive routing) -------
+if (Begin-Sec "25" "EconAgentSkills integration: 3-tier refs + 4-level policy + adaptive [econ] routing") {
+$v25 = New-Vault
+& $py -X utf8 (Join-Path $pkg "tools\erc_cli.py") install --vault $v25 --platform all --with-hooks 2>$null | Out-Null
+$econRefs25 = @("data-discipline.md", "stata-recipes.md", "r-recipes.md", "python-recipes.md", "tables-export.md")
+$allRefC25 = (@($econRefs25 | Where-Object { -not (Test-Path (Join-Path $v25 ".claude\skills\econometric-analysis\references\$_")) }).Count -eq 0)
+$allRefA25 = (@($econRefs25 | Where-Object { -not (Test-Path (Join-Path $v25 ".agents\skills\econometric-analysis\references\$_")) }).Count -eq 0)
+Ok ($allRefC25 -and $allRefA25) "econometric-analysis ships all 5 Level-3 references in both .claude and .agents platforms"
+$sk25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\econometric-analysis\SKILL.md"), $enc)
+$ag25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\econometrics-agent.md"), $enc)
+$rl25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\rules\code-and-data.md"), $enc)
+$ci25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\causal-inference-audit\SKILL.md"), $enc)
+Ok ($sk25 -match "DECISIONS LOG" -and $sk25 -match "\[HUMAN: please confirm\]" -and $sk25 -match "DEFAULT \+ flag" -and $ag25 -match "DECISIONS LOG" -and $rl25 -match "DECISIONS LOG" -and $rl25 -match "m:m" -and $ci25 -match "F >= 100" -and $ci25 -match "G < 30") "econometric-analysis, agent, rules and causal-inference-audit enforce 4-level decision policy, DECISIONS LOG and F/G thresholds"
+$prevOE25 = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+$rhC25 = Join-Path $v25 ".claude\hooks\routing_hint.py"
+$rhA25 = Join-Path $v25 ".agents\hooks\routing_hint.py"
+$pPy25 = ((@{prompt="用 pyfixest 跑面板固定效应回归并检查主键"; cwd=$v25} | ConvertTo-Json -Compress) | & $py -X utf8 $rhC25 2>$null) -join "`n"
+$pSt25 = ((@{prompt="用 Stata csdid 跑交错 DID 并用 esttab 导出三线表"; cwd=$v25} | ConvertTo-Json -Compress) | & $py -X utf8 $rhC25 2>$null) -join "`n"
+$pR25  = ((@{prompt="/econometric-analysis 用 R fixest 和 rdrobust 做回归"; cwd=$v25} | ConvertTo-Json -Compress) | & $py -X utf8 $rhC25 2>$null) -join "`n"
+$pNeg25 = ((@{prompt="固定效应和随机效应的核心区别是什么？"; cwd=$v25} | ConvertTo-Json -Compress) | & $py -X utf8 $rhC25 2>$null) -join "`n"
+Ok ($pPy25 -match "\[econ\]" -and $pPy25 -match "python-recipes\.md" -and $pPy25 -match "data-discipline\.md" -and $pSt25 -match "stata-recipes\.md" -and $pSt25 -match "tables-export\.md" -and $pR25 -match "\[econ\].*r-recipes\.md" -and $pNeg25 -notmatch "\[econ\]") "routing_hint adaptively injects language/task-specific [econ] reference paths and stays silent on conceptual questions"
+$agyEv25 = (@{hookEventName="PreInvocation"; invocationNum=0; lastUserInput="帮我合并面板数据并做主键去重"; cwd=$v25} | ConvertTo-Json -Compress) | & $py -X utf8 $rhA25 2>$null
+[Console]::OutputEncoding = $prevOE25
+Ok (($agyEv25 -join "`n") -match "\.agents/skills/econometric-analysis/references/data-discipline\.md" -and ($agyEv25 -join "`n") -match "DECISIONS LOG") "agy PreInvocation routing_hint injects .agents-prefixed [econ] reference path"
+# Claude Code native PreToolUse(Write) econometrics guardrail via route_code.py
+$rc25 = Join-Path $payload ".claude\hooks\route_code.py"
+$prevCpd25 = $env:CLAUDE_PROJECT_DIR; $env:CLAUDE_PROJECT_DIR = $v25
+$rcWarn25 = ((@{tool_name="Write"; cwd=$v25; tool_input=@{file_path=(Join-Path $v25 "01-Research-Projects\p25\code\stata\01_clean.do"); content="cd C:\tmp`nmerge m:m id using b.dta`n"}} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $rc25 2>$null) -join "`n"
+$rcClean25 = ((@{tool_name="Write"; cwd=$v25; tool_input=@{file_path=(Join-Path $v25 "01-Research-Projects\p25\code\stata\02_clean.do"); content="* DECISIONS LOG`nisid id year`n"}} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $rc25 2>$null) -join "`n"
+if ($null -eq $prevCpd25) { Remove-Item Env:CLAUDE_PROJECT_DIR -ErrorAction SilentlyContinue } else { $env:CLAUDE_PROJECT_DIR = $prevCpd25 }
+Ok ($rcWarn25 -match "DECISIONS LOG" -and $rcWarn25 -match "merge m:m" -and $rcWarn25 -match "stata-recipes\.md" -and $rcClean25 -eq "") "Claude PreToolUse route_code injects language-specific econometrics guardrails on non-compliant writes and stays silent when compliant"
+Remove-Item -LiteralPath $v25 -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($script:CurSec -and $script:SecSw) {
     $script:SecSw.Stop()
     Write-Host ("  [{0}] done in {1:N2}s" -f $script:CurSec, $script:SecSw.Elapsed.TotalSeconds) -ForegroundColor DarkGray

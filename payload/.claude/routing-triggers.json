@@ -195,7 +195,13 @@
         "复现(论文|结果|原文|代码)",
         "代码审计",
         "\\bstata\\b",
-        "异质性分析"
+        "异质性分析",
+        "\\b(pyfixest|fixest|reghdfe|linearmodels|PanelOLS|ivreg2|ivreghdfe|rdrobust|csdid|boottest|esttab|modelsummary|iecodebook|ietoolkit)\\b",
+        "(合并|拼接)(数据|多表|面板|数据集)|\\bmerge\\b|主键(唯一|检查|去重)|去标识化|长转宽|宽转长",
+        "平衡性(检验|表)|balance\\s*table|三线表|回归表导出",
+        "\\b(FRED|World\\s*Bank|OECD|IMF|Eurostat|BEA|BLS|SEC\\s*EDGAR|USPTO|Fiscal\\s*Data)\\b.*(数据|抓取|拉取|下载|API)|宏观数据(抓取|采集|拉取)",
+        "功效分析|\\bMDE\\b|最小可检测效应|样本量(计算|规划)|多重检验|探索性数据分析|\\bEDA\\b",
+        "空间(分析|连接|权重|距离|缓冲区)|\\b(geopandas|shapefile|geojson|sjoin|to_crs|CRS)\\b|地理断点"
       ]
     },
     {

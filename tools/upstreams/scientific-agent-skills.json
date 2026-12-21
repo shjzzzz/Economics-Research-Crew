@@ -8,8 +8,8 @@
   "policy": "ship MIT scientific-visualization skill with upstream LICENSE and align ERC Matplotlib/ggplot2/Stata plot templates to K-Dense publication standards; wet-lab/bioinformatics/chemistry skills excluded",
   "last_audited_tag": "v2.72.0",
   "last_audited_sha": "157fc7be",
-  "last_audited_date": "2026-12-19",
-  "last_audit_note": "Initial tracking at 157fc7be: harmonized marker size (~4.5pt), line-width hierarchy (data > frame > CI) and colorblind/B&W-safe geometric shapes across erc.mplstyle, erc_theme.R and erc_graph.do. See reviews/scientific-agent-skills-2026-12-18.md.",
+  "last_audited_date": "2026-12-21",
+  "last_audit_note": "Second-pass audit at 157fc7be (including mirror shjzzzz/scientific-agent-skills): beyond scientific-visualization, natively adapted statistical-power/statistical-analysis/exploratory-data-analysis into power-and-eda.md + S4 audit, geopandas CRS/spatial-join gates into spatial-geodata.md + route_code.py guard, database-lookup/usfiscaldata retrieval contracts into data-discipline.md, and scientific-critical-thinking per-outcome appraisal into academic-reviewer.md. See reviews/scientific-agent-skills-2026-12-21.md.",
   "adopted_patterns": [
     {
       "id": "publication-visual-hierarchy",
@@ -21,6 +21,36 @@
       "tests": [
         "plot styles enforce K-Dense publication visual hierarchy"
       ]
+    },
+    {
+      "id": "power-mde-and-bounded-eda",
+      "erc_files": [
+        "payload/.claude/skills/econometric-analysis/references/power-and-eda.md",
+        "payload/.claude/skills/econometric-analysis/SKILL.md",
+        "payload/.claude/skills/causal-inference-audit/SKILL.md"
+      ],
+      "tests": [],
+      "test_note": "prose-only Level-3 reference and S4/S5 audit rules (user requested skip tests in this turn)"
+    },
+    {
+      "id": "spatial-geodata-crs-and-cardinality-gates",
+      "erc_files": [
+        "payload/.claude/skills/econometric-analysis/references/spatial-geodata.md",
+        "payload/.claude/hooks/routing_hint.py",
+        "payload/.claude/hooks/route_code.py",
+        "payload/.claude/routing-triggers.json"
+      ],
+      "tests": [],
+      "test_note": "Level-3 spatial reference + adaptive routing & PreToolUse CRS guard (user requested skip tests in this turn)"
+    },
+    {
+      "id": "public-database-retrieval-and-per-outcome-appraisal",
+      "erc_files": [
+        "payload/.claude/skills/econometric-analysis/references/data-discipline.md",
+        "payload/.claude/agents/academic-reviewer.md"
+      ],
+      "tests": [],
+      "test_note": "prose-only retrieval contract and reviewer appraisal discipline"
     }
   ],
   "explicitly_excluded": [

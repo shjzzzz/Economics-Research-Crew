@@ -61,6 +61,35 @@ def thinking(prompt):
 
 DOC_FILE = re.compile(r"""([^\s"'“”‘’<>|*?()（）\[\]【】，。,;；：]+\.(?:pdf|docx|pptx|hwpx|hwp|odt|ods|odp|rtf|epub|doc|ppt|xls|mhtml|mht|mbox))(?![A-Za-z0-9])""", re.I)
 
+ECON_REF_RULES = [
+    ("data-discipline.md", re.compile(r"清洗|合并|拼接|\bmerge\b|主键|去重|样本瀑布|长转宽|宽转长|\bPII\b|去标识化|iecodebook|ieduplicates|ietoolkit|iefieldkit|\b(FRED|World\s*Bank|OECD|IMF|Eurostat|BEA|BLS|SEC\s*EDGAR|USPTO|Fiscal\s*Data)\b|宏观数据(抓取|采集|拉取)", re.I)),
+    ("power-and-eda.md", re.compile(r"功效(分析|计算)?|\bpower\s*analysis\b|\bMDE\b|最小可检测效应|样本量(计算|规划)|多重检验|\bFDR\b|探索性数据分析|\bEDA\b|分布诊断|正态(性)?检验|方差齐性", re.I)),
+    ("spatial-geodata.md", re.compile(r"空间(分析|连接|权重|距离|缓冲区)|\b(geopandas|shapefile|geojson|gpkg|sjoin|to_crs|CRS|EPSG)\b|地理断点|经纬度|投影坐标系", re.I)),
+    ("stata-recipes.md", re.compile(r"\bstata\b|\.do\b|reghdfe|csdid|ivreg2|ivreghdfe|weakivtest|eventstudyinteract|did_imputation|did_multiplegt|jwdid|boottest|iebaltab|esttab", re.I)),
+    ("r-recipes.md", re.compile(r"(?<![A-Za-z])R(?:\s*语言|\s*脚本|\s*代码|\s*回归)|\bfixest\b|\bfeols\b|\bsunab\b|\bdidimputation\b|\bivDiag\b|\bfwildclusterboot\b|\bclubSandwich\b|\bmodelsummary\b|\brddensity\b|\brdrobust\b", re.I)),
+    ("python-recipes.md", re.compile(r"\bpython\b|\.py\b|\bpyfixest\b|\blinearmodels\b|\bPanelOLS\b|\bIV2SLS\b|\bstatsmodels\b|\bwildboottest\b", re.I)),
+    ("tables-export.md", re.compile(r"回归表|平衡性?(检验)?表|balance\s*table|三线表|\besttab\b|\betable\b|\bmodelsummary\b|\bstargazer\b|\bbooktabs\b|latex\s*表|导出.*表", re.I)),
+]
+
+
+def econ_refs(prompt):
+    """[econ] adaptive reference loader when the request targets econometric-analysis."""
+    cmd = re.match(r"/([\w-]+)", prompt)
+    if cmd:
+        if cmd.group(1) != "econometric-analysis":
+            return ""
+    else:
+        hits = match(prompt, load_routes())
+        if not hits or "econometric-analysis" not in {h[0] for h in hits}:
+            return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    picked = [fname for fname, pat in ECON_REF_RULES if pat.search(prompt)]
+    if not picked:
+        picked = ["data-discipline.md", "stata-recipes.md"]
+    paths = ["%s/skills/econometric-analysis/references/%s" % (base, f) for f in picked[:3]]
+    return ("[econ] 按需加载计量参考：%s。护栏：实质性口径先 ASK，脚本头写 DECISIONS LOG（未确认项标 [HUMAN: please confirm]），断言主键唯一并声明合并基数（禁 m:m），不静默切换估计量。"
+            % "、".join(paths))
+
 
 def documents(prompt):
     """[document] line for document files named in the prompt (at most three), or ''."""
@@ -162,6 +191,10 @@ def hint(prompt, cwd=None):
 
 def full_hint(prompt, cwd=None):
     parts = [hint(prompt, cwd=cwd)]
+    try:
+        parts.append(econ_refs(prompt))
+    except Exception:
+        pass
     try:
         parts.append(thinking(prompt))
     except Exception:

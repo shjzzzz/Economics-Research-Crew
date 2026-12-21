@@ -1,0 +1,110 @@
+{
+  "_comment": "Upstream design-pattern tracker for JonasWeinert/EconAgentSkills (CC0 1.0). ERC natively absorbs its 4-level human-in-the-loop decision policy, DECISIONS LOG header contract, DIME data discipline, modern Stata/R/Python econometrics recipes, and adaptive [econ] routing into econometric-analysis (Level-3 references), causal-inference-audit, econometrics-agent, rules/code-and-data.md, and hooks/routing_hint.py.",
+  "name": "econ-agent-skills",
+  "label": "EconAgentSkills (Modern Econometrics & DIME Agent Skills)",
+  "repo": "JonasWeinert/EconAgentSkills",
+  "url": "https://github.com/JonasWeinert/EconAgentSkills",
+  "license": "CC0-1.0",
+  "policy": "natively adapt 4-level decision policy, DECISIONS LOG contract, DIME data discipline, modern Stata/R/Python estimator/inference decision trees and code-generated table checklists into ERC econometric-analysis references, rules and adaptive routing; do not duplicate ERC existing writing/visualization/presentation skills as separate top-level skills",
+  "last_audited_tag": "",
+  "last_audited_sha": "c1b8b1ef7ab59e6858fe3599a39d4732e5a76142",
+  "last_audited_date": "2026-12-20",
+  "last_audit_note": "Initial audit at c1b8b1ef: adapted 4-level ASK/DEFAULT/DOCUMENT/PROCEED policy + DECISIONS LOG contract, 5 Level-3 econometrics references (data-discipline, stata-recipes, r-recipes, python-recipes, tables-export), unified Olea-Pflueger F and cluster-G thresholds across S4/S5, and added adaptive [econ] reference routing in routing_hint.py. See reviews/econ-agent-skills-2026-12-20.md.",
+  "adopted_patterns": [
+    {
+      "id": "three-tier-econ-references",
+      "erc_files": [
+        "payload/.claude/skills/econometric-analysis/references/data-discipline.md",
+        "payload/.claude/skills/econometric-analysis/references/stata-recipes.md",
+        "payload/.claude/skills/econometric-analysis/references/r-recipes.md",
+        "payload/.claude/skills/econometric-analysis/references/python-recipes.md",
+        "payload/.claude/skills/econometric-analysis/references/tables-export.md"
+      ],
+      "tests": [
+        "econometric-analysis ships all 5 Level-3 references in both .claude and .agents platforms"
+      ]
+    },
+    {
+      "id": "four-level-decision-policy-and-decisions-log",
+      "erc_files": [
+        "payload/.claude/skills/econometric-analysis/SKILL.md",
+        "payload/.claude/agents/econometrics-agent.md",
+        "payload/.claude/rules/code-and-data.md",
+        "payload/.claude/skills/causal-inference-audit/SKILL.md"
+      ],
+      "tests": [
+        "econometric-analysis, agent, rules and causal-inference-audit enforce 4-level decision policy, DECISIONS LOG and F/G thresholds"
+      ]
+    },
+    {
+      "id": "adaptive-econ-routing",
+      "erc_files": [
+        "payload/.claude/routing-triggers.json",
+        "payload/.claude/hooks/routing_hint.py",
+        "payload/.claude/hooks/route_code.py"
+      ],
+      "tests": [
+        "routing_hint adaptively injects language/task-specific [econ] reference paths and stays silent on conceptual questions",
+        "agy PreInvocation routing_hint injects .agents-prefixed [econ] reference path",
+        "Claude PreToolUse route_code injects language-specific econometrics guardrails on non-compliant writes and stays silent when compliant"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "duplicate_top_level_skills",
+      "keywords": [
+        "academic-paper-writer",
+        "econ-visualization",
+        "beamer-presentation"
+      ],
+      "reason": "ERC already has dedicated paper-outline/paper-draft/paper-refine/paper-polish, scientific-visualization, and rehearse-qa skills; adding overlapping top-level skills would bloat Level-1 metadata and cause routing ambiguity"
+    },
+    {
+      "id": "git_ai_external_companion",
+      "keywords": [
+        "git-ai",
+        "usegitai"
+      ],
+      "reason": "Optional third-party git binary outside ERC zero-dependency stdlib scope"
+    },
+    {
+      "id": "dime_datawork_directory_layout",
+      "keywords": [
+        "DataWork",
+        "iefolder"
+      ],
+      "reason": "ERC uses its own vault layout (03-Data/raw + 01-Research-Projects/<project>/{code,data,output}); DIME folder conventions are adapted to ERC paths rather than duplicated"
+    }
+  ],
+  "capabilities": {
+    "econometrics_and_data_discipline": {
+      "keywords": [
+        "r-econometrics",
+        "stata-regression",
+        "python-panel-data",
+        "working-with-data",
+        "stata-data-cleaning",
+        "api-data-fetcher",
+        "latex-tables",
+        "AGENT_POLICY",
+        "DECISIONS LOG",
+        "pyfixest",
+        "fixest",
+        "reghdfe",
+        "csdid",
+        "rdrobust",
+        "boottest"
+      ],
+      "files": [
+        "payload/.claude/skills/econometric-analysis/SKILL.md",
+        "payload/.claude/skills/econometric-analysis/references/",
+        "payload/.claude/skills/causal-inference-audit/SKILL.md",
+        "payload/.claude/agents/econometrics-agent.md",
+        "payload/.claude/rules/code-and-data.md",
+        "payload/.claude/hooks/routing_hint.py",
+        "payload/.claude/routing-triggers.json"
+      ]
+    }
+  }
+}

@@ -18,11 +18,12 @@ effort: medium
 - 写入：`01-Research-Projects/<项目>/` 下的 `code/`、`data/`、`output/`、`analysis-log.md`；共用底库 `03-Data/processed/_shared/`、`03-Data/metadata/`、`09-Code/<lang>/_shared/`
 
 ## 要点
-- 不改 `03-Data/raw` 与 `02-Literature/_sources`；受限数据只输出汇总，不打印个体记录（保密数据不外传）。
-- **样本先过关再回归**：列样本瀑布，核对处理组与对照组的入样条件一致，缺失值没有被当成 0 或“未处理”，合并没有增减不该有的行。
-- 结果不显著时照实写。
-- 分组或交互结果同时给净效应和组间差异检验；给出经济量级。
-- 写代码前查本机帮助核实命令与默认值。数据处理常用 Python，回归优先 Stata，没有再用 R；研究者要自己跑 .do 时，写好注释交给他即可。
+- **先厘清再动手**：写代码或跑回归前先核对并简要复述分析目标、数据与样本口径、估计设定与预期产物；实质性口径不明先 ASK。
+- 不改 `03-Data/raw` 与 `02-Literature/_sources`；受限数据与 PII 不进 git/复现包，不打印个体记录。
+- **四级决策与 `DECISIONS LOG`**：观测单位、处理定义、聚类层级、合并基数与不可逆样本删减须先确认（ASK）；脚本顶部写 `DECISIONS LOG`，未获确认的推断标 `[HUMAN: please confirm]`；**不静默切换估计量**。
+- **样本与合并先过关再回归**：断言主键唯一（`isid` / `duplicated().sum()==0` / `!anyDuplicated`），声明合并基数（严禁 `m:m`）并核对未匹配计数，列样本瀑布，核对处理组与对照组入样条件一致且缺失不被当成 0。
+- 结果不显著时照实写；分组或交互结果同时给净效应和组间差异检验，并给出经济量级。
+- 写代码前查本机帮助核实命令与默认值，并按语言/任务按需查阅 `.claude/skills/econometric-analysis/references/`（`data-discipline`/`stata-recipes`/`r-recipes`/`python-recipes`/`tables-export`）。数据处理常用 Python，回归优先 Stata，没有再用 R；表格由代码直出，不手抄数字。
 - 代码跑通不等于识别成立；因果判断见 `/causal-inference-audit`。
 
 ## 返回（建议 ≤300 字，长内容落盘）
