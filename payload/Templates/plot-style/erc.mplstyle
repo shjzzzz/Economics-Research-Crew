@@ -4,17 +4,17 @@
 # Nature-inspired | MATLAB Box Style
 # ============================================================
 
-# Fonts
+# Fonts (aligned with 10.5pt 五号 Chinese body prose: Times New Roman + SimSun)
 font.family: Times New Roman, SimSun
 font.serif: Times New Roman, SimSun, DejaVu Serif
-font.size: 10
+font.size: 10.5
 mathtext.fontset: stix
 axes.unicode_minus: False
 
-# Axes (visual hierarchy: data line 1.4pt > frame/ticks 0.7pt > CI/ref 0.7pt)
+# Axes (visual hierarchy: data line 1.4pt > frame/ticks 0.75pt > CI/ref 0.7pt; 4-sided box, no grid)
 axes.titlesize: 0
-axes.labelsize: 10
-axes.linewidth: 0.7
+axes.labelsize: 10.5
+axes.linewidth: 0.75
 axes.edgecolor: black
 axes.labelcolor: black
 axes.spines.top: True
@@ -22,34 +22,35 @@ axes.spines.right: True
 axes.axisbelow: True
 axes.grid: False
 
-# Nature / K-Dense colorblind-safe palette + redundant linestyle & balanced geometric markers
-axes.prop_cycle: cycler("color", ["1F4E79", "C8452D", "2A9D8F", "E69F00", "6A4C93", "6B6B6B"]) + cycler("linestyle", ["-", "--", "-.", ":", "-", "--"]) + cycler("marker", ["o", "s", "^", "D", "v", "p"])
+# Chinese top-journal & K-Dense colorblind-safe palette (Blue, Brick Red, Teal, Purple, Amber, Gray)
+# Paired 2-panel convention: Panel A (Blue circle / Brick Red square), Panel B (Teal circle / Purple triangle)
+axes.prop_cycle: cycler("color", ["1F4E79", "C8452D", "2A9D8F", "6A4C93", "E69F00", "6B6B6B"]) + cycler("linestyle", ["-", "-", "--", "-.", ":", "--"]) + cycler("marker", ["o", "s", "^", "D", "v", "p"])
 
-# Lines and markers (publication proportions for 6x4 in figure; avoids clutter in event studies)
+# Lines and markers (publication proportions for 6x4 in figure; errorbar plots may bump lw=1.6, ms=5.0 + dodge)
 lines.linewidth: 1.4
 lines.markersize: 4.5
 lines.markeredgewidth: 0.6
 
-# Ticks - MATLAB Box style
-xtick.labelsize: 9
-ytick.labelsize: 9
+# Ticks - 4-sided MATLAB Box style (inward ticks on all 4 sides)
+xtick.labelsize: 9.5
+ytick.labelsize: 9.5
 xtick.direction: in
 ytick.direction: in
 xtick.top: True
 ytick.right: True
-xtick.major.size: 3.0
-ytick.major.size: 3.0
-xtick.major.width: 0.7
-ytick.major.width: 0.7
+xtick.major.size: 3.5
+ytick.major.size: 3.5
+xtick.major.width: 0.75
+ytick.major.width: 0.75
 
-# Legend
-legend.fontsize: 9
+# Legend (frameless, inside plot whitespace)
+legend.fontsize: 9.5
 legend.frameon: False
 legend.handlelength: 2.2
 legend.handletextpad: 0.6
 
 # Error bars & continuous colormap (colorblind-safe viridis per K-Dense guidelines)
-errorbar.capsize: 2.5
+errorbar.capsize: 3.0
 image.cmap: viridis
 
 # Figure
@@ -73,13 +74,16 @@ figure.constrained_layout.h_pad: 0.02
 figure.constrained_layout.w_pad: 0.02
 figure.constrained_layout.hspace: 0.02
 figure.constrained_layout.wspace: 0.02
-axes.labelpad: 2.5
-xtick.major.pad: 2.5
-ytick.major.pad: 2.5
+axes.labelpad: 3.5
+xtick.major.pad: 3.5
+ytick.major.pad: 3.5
 legend.loc: best
 legend.borderaxespad: 0.4
 legend.borderpad: 0.2
 legend.labelspacing: 0.3
 legend.columnspacing: 1.0
-# Merge related figures: fig, axs = plt.subplots(1, 2, figsize=(6.4, 2.8), sharey=True), then one shared legend:
-#   fig.legend(*axs[0].get_legend_handles_labels(), loc="outside upper center", ncols=3)
+# Dual-panel Chinese journal style (Panel A / Panel B below each panel, slight horizontal dodge for errorbars):
+#   fig, axs = plt.subplots(1, 2, figsize=(6.8, 3.0))
+#   axs[0].set_xlabel("Panel A：按首次结婚年代", labelpad=6); axs[1].set_xlabel("Panel B：按子女出生年代", labelpad=6)
+#   axs[0].errorbar(x - 0.06, y1, yerr=se1*1.96, fmt="-o", lw=1.6, ms=5.0, elinewidth=1.1, capsize=3.0)
+#   axs[0].errorbar(x + 0.06, y2, yerr=se2*1.96, fmt="-s", lw=1.6, ms=5.0, elinewidth=1.1, capsize=3.0)

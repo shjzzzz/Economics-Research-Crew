@@ -71,6 +71,36 @@ ECON_REF_RULES = [
     ("tables-export.md", re.compile(r"回归表|平衡性?(检验)?表|balance\s*table|三线表|\besttab\b|\betable\b|\bmodelsummary\b|\bstargazer\b|\bbooktabs\b|latex\s*表|导出.*表", re.I)),
 ]
 
+PLOT_CUE = re.compile(
+    r"(画|绘制|做|生成|出)(一张|个|幅)?[^，。；\s]{0,10}图|"
+    r"(事件研究|平行趋势|系数|折线|趋势|柱状|条形|散点|分箱|核密度|分布|异质性|调节效应|误差棒|平衡性|双\s*Panel|多子)图|"
+    r"出版级(图|图表)|期刊(级)?(图|配图)|论文(配图|插图|图表)|可视化|绘图|作图|"
+    r"\b(matplotlib|seaborn|ggplot2?|coefplot|iplot|errorbar|binscatter)\b",
+    re.I,
+)
+PLOT_R_CUE = re.compile(r"(?<![A-Za-z])R(?:\s*语言|\s*脚本|\s*代码|\s*画图)|\bggplot2?\b|\bpatchwork\b|\bggsave\b", re.I)
+PLOT_PY_CUE = re.compile(r"\bpython\b|\.py\b|\bmatplotlib\b|\bseaborn\b|\bplt\.", re.I)
+
+
+def plot_hint(prompt):
+    """[plot] adaptive figure template & skill loader whenever plotting is requested."""
+    cmd = re.match(r"/([\w-]+)", prompt)
+    is_plot = (cmd and cmd.group(1) == "scientific-visualization") or bool(PLOT_CUE.search(prompt))
+    if not is_plot:
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    use_r = bool(PLOT_R_CUE.search(prompt))
+    use_py = bool(PLOT_PY_CUE.search(prompt))
+    if use_r and not use_py:
+        tpl = "`Templates/plot-style/erc_theme.R`（`source(\"Templates/plot-style/erc_theme.R\")`）"
+    elif use_py and not use_r:
+        tpl = "`Templates/plot-style/erc.mplstyle`（`plt.style.use(\"Templates/plot-style/erc.mplstyle\")`）"
+    else:
+        tpl = "Python 用 `Templates/plot-style/erc.mplstyle`，R 用 `Templates/plot-style/erc_theme.R`"
+    return ("[plot] 自动调用默认绘图模板与 Skill：%s，并遵循 `%s/skills/scientific-visualization/SKILL.md`"
+            "（四面黑框+朝内刻度、无网格、Times New Roman+宋体、10.5pt/9.5pt 五号对齐、蓝/红/绿/紫实线+几何形、误差棒横向微错位 dodge、无边框图内图例、图题置图下）。"
+            % (tpl, base))
+
 
 def econ_refs(prompt):
     """[econ] adaptive reference loader when the request targets econometric-analysis."""
@@ -193,6 +223,10 @@ def full_hint(prompt, cwd=None):
     parts = [hint(prompt, cwd=cwd)]
     try:
         parts.append(econ_refs(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(plot_hint(prompt))
     except Exception:
         pass
     try:

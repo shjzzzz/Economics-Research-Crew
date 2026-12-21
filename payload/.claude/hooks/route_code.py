@@ -33,6 +33,8 @@ STATA_MM_RE = re.compile(r"(?im)^\s*merge\s+m:m\b")
 STATA_CD_RE = re.compile(r"(?im)^\s*cd\s+\S")
 PY_GEO_OP_RE = re.compile(r"\b(?:geopandas|sjoin|sjoin_nearest)\b|\.(?:buffer|distance|area)\b")
 PY_GEO_CRS_RE = re.compile(r"\bto_crs\s*\(")
+PY_PLOT_RE = re.compile(r"\b(?:matplotlib|seaborn)\b|\b(?:plt|sns)\.")
+R_PLOT_RE = re.compile(r"\b(?:ggplot|ggsave)\s*\(")
 
 
 def econ_guard(lang, content):
@@ -51,6 +53,12 @@ def econ_guard(lang, content):
     if lang == "python" and PY_GEO_OP_RE.search(content) and not PY_GEO_CRS_RE.search(content):
         warns.append("检测到空间几何度量/空间连接但未见 to_crs() 投影变换（严禁在 EPSG:4326 经纬度上直接算距离/面积/缓冲区）")
         extra_refs.append(".claude/skills/econometric-analysis/references/spatial-geodata.md")
+    if lang == "python" and PY_PLOT_RE.search(content) and "erc.mplstyle" not in content and "nature.mplstyle" not in content:
+        warns.append("Python 绘图脚本未加载默认样式 Templates/plot-style/erc.mplstyle（请先 plt.style.use('Templates/plot-style/erc.mplstyle')）")
+        extra_refs.append(".claude/skills/scientific-visualization/SKILL.md")
+    if lang == "R" and R_PLOT_RE.search(content) and "erc_theme.R" not in content:
+        warns.append("R 绘图脚本未加载默认主题 Templates/plot-style/erc_theme.R（请先 source('Templates/plot-style/erc_theme.R') 并使用 theme_erc()）")
+        extra_refs.append(".claude/skills/scientific-visualization/SKILL.md")
     if not warns:
         return ""
     ref = ".claude/skills/econometric-analysis/references/%s" % ECON_RECIPE.get(lang, "data-discipline.md")
