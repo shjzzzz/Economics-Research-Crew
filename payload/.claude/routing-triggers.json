@@ -259,7 +259,8 @@
         "EndNote",
         "参考文献软件",
         "导入(参考)?文献库",
-        "(导入|导出).{0,6}(RIS|BibTeX|bib)"
+        "(导入|导出).{0,6}(RIS|BibTeX|bib)",
+        "\\barXiv\\b|Google\\s*Scholar|谷歌学术|ScienceDirect|\\bCNKI\\b|中国知网"
       ]
     },
     {

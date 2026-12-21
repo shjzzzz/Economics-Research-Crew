@@ -103,6 +103,7 @@ def plot_hint(prompt):
 
 
 ZOTERO_CUE = re.compile(r"\bzotero\b|23119", re.I)
+LIT_SOURCE_CUE = re.compile(r"\barXiv\b|Google\s*Scholar|谷歌学术|ScienceDirect|\bCNKI\b|中国知网|找文献|文献检索|文献综述|梳理.{0,12}文献", re.I)
 
 
 def zotero_hint(prompt):
@@ -112,6 +113,17 @@ def zotero_hint(prompt):
     base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
     return ("[zotero] 本地 Zotero 只读检索与 ERC RAG/Wiki 桥接见 `%s/skills/literature-review/references/zotero-local-rag.md`："
             "默认只读（不改 Zotero 原库），长 PDF 先 `wiki_lint.py inspect --out` 再分段读，确认入库走 `paper_tools.py cite zotero --item <KEY> --notes --attach` 并由 `kb_search.py` 纳入本地 RAG。"
+            % base)
+
+
+def lit_sources_hint(prompt):
+    """[lit-sources] preferred literature retrieval stack (Local/Zotero -> arXiv -> Google Scholar -> ScienceDirect -> CNKI)."""
+    cmd = re.match(r"/([\w-]+)", prompt)
+    is_lit = (cmd and cmd.group(1) == "literature-review") or bool(LIT_SOURCE_CUE.search(prompt))
+    if not is_lit:
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    return ("[lit-sources] 文献优先检索顺序：本地库/Zotero → arXiv（官方 Atom API 前沿预印本，须标明未同行评审）→ Google Scholar → ScienceDirect → CNKI；详见 `%s/skills/literature-review/references/preferred-sources.md`。"
             % base)
 
 
@@ -372,6 +384,10 @@ def full_hint(prompt, cwd=None):
         pass
     try:
         parts.append(zotero_hint(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(lit_sources_hint(prompt))
     except Exception:
         pass
     try:

@@ -25,5 +25,5 @@ effort: medium
 - 不编造引文、作者、年份、DOI 或页码；区分已发表、工作论文与报告。
 - 标明 `fulltext` / `abstract_only` / `fulltext_unavailable`；只看过摘要就不写细节，不用摘要支撑全文论断。
 - 区分原文事实与你的综合；“空白”若已被填补，直接给出文献。
-- 先查本地库，再查外部权威来源，记下检索词与日期。
+- 先查本地库与本机 Zotero，再按优先来源检索：**arXiv（前沿预印本，可走官方 Atom API，须标明未同行评审并核查正式发表版）→ Google Scholar → ScienceDirect → CNKI**（详见 `.claude/skills/literature-review/references/preferred-sources.md`），记下检索词与日期。
 - 检索失败回退：若 `WebSearch`/`WebFetch` 遇 403、JS 动态页或数据库受限，在回传清单中标明失败 URL/检索词，可改用 `playwright-cli open --headed --browser=msedge`（或 `--browser=chrome`）有头浏览器检索。
