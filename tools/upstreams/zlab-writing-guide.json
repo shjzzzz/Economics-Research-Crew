@@ -1,0 +1,72 @@
+{
+  "_comment": "Upstream design-pattern tracker for zlab-princeton-internal/writing-guide (CC-BY-4.0). Design-only: no text, image or code copied.",
+  "name": "zlab-writing-guide",
+  "label": "Zhuang Liu Lab writing-guide",
+  "repo": "zlab-princeton-internal/writing-guide",
+  "url": "https://github.com/zlab-princeton-internal/writing-guide",
+  "license": "CC-BY-4.0",
+  "policy": "design-pattern-only; adapt reader-first writing and figure advice to economics, management and sociology; venue conventions and researcher rules take precedence",
+  "last_audited_tag": "",
+  "last_audited_sha": "a5977531beadef318079e446663279f99b07744d",
+  "last_audited_date": "2026-12-23",
+  "last_audit_note": "2026-12-23: first audit, per reviews/zlab-writing-guide-2026-12-23.md",
+  "adopted_patterns": [
+    {
+      "id": "few-new-terms",
+      "adopted": "2026-12-23",
+      "note": "Coin at most one or two concepts; spell out an abbreviation at first use.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md"
+      ],
+      "tests": [
+        "paper-draft references carry the pre-submission consistency check and figure readability and placement guidance"
+      ]
+    },
+    {
+      "id": "pre-submission-consistency",
+      "adopted": "2026-12-23",
+      "note": "Appendix references exist and match, the submission-form abstract matches the final text, comments and tracked changes are cleared.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md"
+      ],
+      "tests": [
+        "paper-draft references carry the pre-submission consistency check and figure readability and placement guidance"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "ml-conference-conventions",
+      "keywords": [
+        "cvpr",
+        "openreview",
+        "widow",
+        "overleaf",
+        "minitoc"
+      ],
+      "reason": "Page limits, LaTeX layout and bib rules are specific to ML conferences"
+    },
+    {
+      "id": "suggest-only-editing",
+      "keywords": [
+        "llm",
+        "grammarly"
+      ],
+      "reason": "The researcher asks for direct edits; paper-polish already offers a diagnose-only mode and never overwrites the original"
+    }
+  ],
+  "capabilities": {
+    "writing": {
+      "keywords": [
+        "abstract",
+        "introduction",
+        "conclusion",
+        "appendix",
+        "contribution"
+      ],
+      "files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md"
+      ]
+    }
+  }
+}

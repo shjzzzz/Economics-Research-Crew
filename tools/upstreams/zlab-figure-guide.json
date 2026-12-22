@@ -1,0 +1,64 @@
+{
+  "_comment": "Upstream design-pattern tracker for zlab-princeton-internal/figure-guide (CC-BY-4.0). Design-only: no text, image or code copied.",
+  "name": "zlab-figure-guide",
+  "label": "Zhuang Liu Lab figure-guide",
+  "repo": "zlab-princeton-internal/figure-guide",
+  "url": "https://github.com/zlab-princeton-internal/figure-guide",
+  "license": "CC-BY-4.0",
+  "policy": "design-pattern-only; adapt reader-first writing and figure advice to economics, management and sociology; venue conventions and researcher rules take precedence",
+  "last_audited_tag": "",
+  "last_audited_sha": "fe165c7f57435746b57cd152ecc771f93e936ebd",
+  "last_audited_date": "2026-12-23",
+  "last_audit_note": "2026-12-23: first audit, per reviews/zlab-figure-guide-2026-12-23.md",
+  "adopted_patterns": [
+    {
+      "id": "figure-readability",
+      "adopted": "2026-12-23",
+      "note": "Check text size at final size, tidy ticks, slightly wide panels, no red-green contrast, vector export.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/results-tables-figures.md"
+      ],
+      "tests": [
+        "paper-draft references carry the pre-submission consistency check and figure readability and placement guidance"
+      ]
+    },
+    {
+      "id": "figure-placement",
+      "adopted": "2026-12-23",
+      "note": "Key figure takes the full row, one idea per row, figures near their first mention, schematics show only the core idea.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/results-tables-figures.md"
+      ],
+      "tests": [
+        "paper-draft references carry the pre-submission consistency check and figure readability and placement guidance"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "ml-figure-conventions",
+      "keywords": [
+        "arial",
+        "shline",
+        "caption below",
+        "wrapfigure",
+        "best result"
+      ],
+      "reason": "Arial-only text, captions below tables and bolding the best result conflict with economics table conventions and Chinese journal styles"
+    }
+  ],
+  "capabilities": {
+    "figures": {
+      "keywords": [
+        "plot",
+        "figure",
+        "table",
+        "caption",
+        "diagram"
+      ],
+      "files": [
+        "payload/.claude/skills/paper-draft/references/results-tables-figures.md"
+      ]
+    }
+  }
+}

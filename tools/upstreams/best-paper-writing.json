@@ -1,0 +1,158 @@
+{
+  "_comment": "Upstream design-pattern tracker for gulucaptain/Best-Paper-Writing-Skill (CC-BY-4.0; parts adapted from the MIT Master-cai/Research-Paper-Writing-Skills; quoted exemplar sentences belong to their authors). Design-only: no text, exemplar or code copied.",
+  "name": "best-paper-writing",
+  "label": "Best-Paper Writing Skill",
+  "repo": "gulucaptain/Best-Paper-Writing-Skill",
+  "url": "https://github.com/gulucaptain/Best-Paper-Writing-Skill",
+  "license": "CC-BY-4.0",
+  "policy": "design-pattern-only; adapt argument-structure ideas to economics, management and sociology; researcher style rules, venue conventions and honest reporting of unfavourable results take precedence",
+  "last_audited_tag": "",
+  "last_audited_sha": "f10ba78efb1f9b6c79799acd884e73ef4d4e1145",
+  "last_audited_date": "2026-12-23",
+  "last_audit_note": "2026-12-23: first audit, per reviews/best-paper-writing-2026-12-23.md",
+  "adopted_patterns": [
+    {
+      "id": "one-tension-per-introduction",
+      "adopted": "2026-12-23",
+      "note": "Pick one main tension before drafting; the six types are rewritten for economics and social science.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/intro.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    },
+    {
+      "id": "answer-the-obvious-approach",
+      "adopted": "2026-12-23",
+      "note": "Say why the simplest comparison is not enough and which way it is biased, with sourced numbers.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/intro.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    },
+    {
+      "id": "gap-contribution-pairing-and-claim-index",
+      "adopted": "2026-12-23",
+      "note": "Every gap has one contribution; every claim is developed in one paragraph.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/intro.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    },
+    {
+      "id": "idea-versus-empirical-strength",
+      "adopted": "2026-12-23",
+      "note": "State the paper's own idea plainly, scale empirical claims to evidence, fix under- as well as over-claiming.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/intro.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    },
+    {
+      "id": "abstract-intake-and-change-table",
+      "adopted": "2026-12-23",
+      "note": "Break an existing abstract into elements with present/vague/missing status, then return a change table.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/abstract.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    },
+    {
+      "id": "three-tier-numbers",
+      "adopted": "2026-12-23",
+      "note": "Headline, supporting and table-only numbers; unfavourable main results keep their tier.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/abstract.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    },
+    {
+      "id": "two-sided-style-rules",
+      "adopted": "2026-12-23",
+      "note": "Fixing one style fault must not create the opposite one.",
+      "erc_files": [
+        "payload/.claude/skills/paper-polish/SKILL.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "hide-limitations-and-losses",
+      "keywords": [
+        "no limitations",
+        "scoped to the wins",
+        "disclaimer"
+      ],
+      "reason": "Leaving losses and limits out of the abstract and introduction conflicts with ERC's rule that unfavourable and null results are reported as found"
+    },
+    {
+      "id": "cv-corpus-thresholds",
+      "keywords": [
+        "corpus_stats",
+        "percentile",
+        "p90",
+        "style_metrics",
+        "check_draft"
+      ],
+      "reason": "Sentence, number and connector ranges come from 55 English computer-vision and ML award papers and do not transfer to Chinese or economics manuscripts"
+    },
+    {
+      "id": "exemplar-bank",
+      "keywords": [
+        "exemplar",
+        "phrasebank",
+        "moves.jsonl"
+      ],
+      "reason": "Quoted sentences are copyrighted by their authors; ERC uses the researcher's own Templates/exemplars.md"
+    },
+    {
+      "id": "cvpr-latex-and-figures",
+      "keywords": [
+        "cvpr",
+        "tikz",
+        "teaser",
+        "author kit"
+      ],
+      "reason": "Venue-specific to computer vision; ERC has its own venue and plot-style templates"
+    }
+  ],
+  "capabilities": {
+    "introduction_and_abstract": {
+      "keywords": [
+        "introduction",
+        "abstract",
+        "motivation",
+        "tension",
+        "claim"
+      ],
+      "files": [
+        "payload/.claude/skills/paper-draft/references/intro.md",
+        "payload/.claude/skills/paper-draft/references/abstract.md"
+      ]
+    },
+    "language_polish": {
+      "keywords": [
+        "style-rules",
+        "rhythm",
+        "connector"
+      ],
+      "files": [
+        "payload/.claude/skills/paper-polish/SKILL.md"
+      ]
+    }
+  }
+}

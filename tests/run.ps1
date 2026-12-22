@@ -547,6 +547,7 @@ Ok (((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") -and ((G
 Ok ((Orc @("recover")) -eq 0) "recover marks stale pending dispatches abandoned"
 1..5 | ForEach-Object { Orc @("fail","--agent","literature-agent","--reason","timeout") | Out-Null }
 Ok (((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0") -and ((OrcOut @("next")) -notmatch "重试上限|熔断")) "repeated failures neither block dispatch nor print a retry limit"
+Ok (((OrcOut @("fail","--agent","theory-agent","--reason","x")) -notmatch "停止原样重试") -and ((OrcOut @("fail","--agent","theory-agent","--reason","x")) -match "停止原样重试")) "the second failure of an agent in a stage suggests stopping and reporting the blocker"
 Ok ((Orc @("gate","--decision","revise","--note","研究者要求重做")) -eq 0 -and ((Guard "Agent" @{subagent_type="literature-agent"}) -match "rc=0")) "researcher revise still works"
 Ok ((Guard "Bash" @{command="python .claude/scripts/orchestrator.py gate --decision pass --note ok"}) -match "^\|rc=0") "gate via Bash is not prompted"
 Ok ((Guard "PowerShell" @{command="python .claude\scripts\orchestrator.py gate --decision pass --note ok"}) -match "^\|rc=0") "gate via PowerShell is not prompted"
@@ -2103,6 +2104,14 @@ $warnRaw21 = ((@{tool_name="Agent"; tool_input=@{subagent_type="causal-inference
 Ok ([string]::IsNullOrWhiteSpace($warnRaw21)) "orchestrator_guard emits nothing for a dispatch after a failure (no early warning, no circuit breaker)"
 $upVer21 = ((& $py -X utf8 (Join-Path (Split-Path $PSScriptRoot -Parent) "tools\check_upstreams.py") verify 2>&1) -join "`n")
 Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice" -and $upVer21 -match "scientific-agent-skills") "claude-code-best-practice upstream manifest is tracked and verified"
+# Best-Paper-Writing-Skill: argument-structure guidance rewritten for economics and social science
+$pd21 = Join-Path $v21 ".claude\skills\paper-draft\references"
+$in21 = [IO.File]::ReadAllText((Join-Path $pd21 "intro.md"), $enc); $ab21 = [IO.File]::ReadAllText((Join-Path $pd21 "abstract.md"), $enc)
+$po21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\SKILL.md"), $enc)
+Ok ($in21 -match "先定一种主张力" -and $in21 -match "主张索引" -and $in21 -match "最先想到的简单做法" -and $ab21 -match "先拆后写" -and $ab21 -match "不利或不显著的主结果同样算主数字" -and $po21 -match "别造出相反的毛病") "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+# zlab writing-guide / figure-guide: pre-submission consistency and figure guidance
+$tj21 = [IO.File]::ReadAllText((Join-Path $pd21 "top-journal-writing.md"), $enc); $rt21 = [IO.File]::ReadAllText((Join-Path $pd21 "results-tables-figures.md"), $enc)
+Ok ($tj21 -match "自造的新概念最多一两个" -and $tj21 -match "投稿系统里填的题目、摘要与终稿一致" -and $rt21 -match "坐标刻度用整齐数值" -and $rt21 -match "一行图只讲一件事") "paper-draft references carry the pre-submission consistency check and figure readability and placement guidance"
 # 15. K-Dense scientific-agent-skills publication plot-style hierarchy across matplotlib, ggplot2 and Stata
 $mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplstyle"), $enc)
 $rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)

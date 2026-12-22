@@ -2786,6 +2786,10 @@ def cmd_polish_check(a):
     sb, sa = polish_signature(read_text(a.before)), polish_signature(read_text(a.after))
     errors, warns = [], []
     cite_out = warns if a.citations_approved else errors  # the researcher approved the citation changes: report, do not fail
+    if a.citations_approved:  # a citation takes its year with it: years inside author-year citations are not body numbers here
+        for sig, path in ((sb, a.before), (sa, a.after)):
+            years = Counter(y[:4] for _, y, _ in author_year_cites(read_text(path)))
+            sig["正文数字"] = sorted((Counter(sig["正文数字"]) - years).elements())
     for k in ("引文键", "结果占位符", "主张标注", "研究者问答标记", "正文数字", "否定词"):
         gone, new = multiset_diff(sb[k], sa[k])
         if gone or new:

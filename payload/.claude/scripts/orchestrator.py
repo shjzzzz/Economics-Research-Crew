@@ -678,6 +678,8 @@ def cmd_fail(a):
     ledger_append(vault, "fail", project=st["project"], stage=sid, agent=a.agent, reason=a.reason,
                   attempts=n, category=a.category)
     print("已记录失败（%s 第 %d 次）。" % (a.agent, n))
+    if n >= 2:
+        print("同一阶段已失败 %d 次：建议停止原样重试，把卡点、已试过的做法和需要研究者决定的事说明清楚，再继续。" % n)
 
 
 def cmd_recover(a):
