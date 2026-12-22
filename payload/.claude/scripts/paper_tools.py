@@ -639,7 +639,9 @@ def cite_problems(vault, files, strict, entries=None):
             if e is None:
                 errors.append("%s：引用键 @%s 不在引文表中" % (rel, k))
             elif e.get("status") not in OK_STATUS:
-                (errors if strict else warns).append("%s：@%s 状态为 %s（未核验）" % (rel, k, e.get("status")))
+                # keep the reason: "Crossref did not answer" calls for a re-run, "no such work" for reading the original
+                (errors if strict else warns).append("%s：@%s 状态为 %s（未核验）%s" % (
+                    rel, k, e.get("status"), "：" + e["note_verify"] if e.get("note_verify") else ""))
             rt = (e or {}).get("retraction")
             if rt and not e.get("retraction_ack"):
                 notice = "，通知 " + ", ".join(rt.get("notices") or []) if rt.get("notices") else ""

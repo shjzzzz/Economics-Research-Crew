@@ -165,7 +165,7 @@ chmod +x install.sh
 |---|---|---|
 | 结构检查 | `.\Test-EconomicsResearchCrew.ps1 -VaultPath <库>` / `./install.sh test --vault <库>` | 校验全部已登记 Agents、Skills、frontmatter、`Meta/` 与 Hooks |
 | 全量离线回归（Win11） | `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1` | `[1]`…`[20]` 全量运行时，总数须等于 `manifest.expected_tests` 加上条件项（本机有 `claude` CLI、本地有 `payload-extras/skills` 时自动计入），不符即失败；`-Section 11,17,18` 按节调试并自动带上前置节；全在临时目录运行，不触碰真实知识库 |
-| 网络连通性与评分细则 | `python tests/evals/run_evals.py --chain --selftest` | 清单与 payload 一致、路由覆盖全部 Skill、S1–S12 的负责人/Agent/检查名都存在、Skill 里引用的 CLI 子命令确实存在；7 个评分场景各有正反例 |
+| 网络连通性与评分细则 | `python tests/evals/run_evals.py --chain --selftest` | 清单与 payload 一致、路由覆盖全部 Skill、S1–S12 的负责人/Agent/检查名都存在、Skill 里引用的 CLI 子命令确实存在；每个评分场景各有正反例 |
 | 离线评分已保存回答 | `python tests/evals/run_evals.py --grade <目录>` | 只按评分细则判分，不调用模型 |
 | 检索评测 | `python .claude/scripts/kb_search.py eval qrels.json --vault <库> --k 5,10` | “问题 → 应命中来源”清单算 recall@k、MRR 与漏检项 |
 | 上游更新检查 | `python tools/check_upstreams.py check` | 零 LLM 额度；无更新返回 `0`，有更新返回 `2` 并输出适配简报，抓取失败返回 `1`；每周一由 GitHub Actions 自动运行 |
@@ -193,5 +193,7 @@ chmod +x install.sh
 | `gulucaptain/Best-Paper-Writing-Skill`（截至 `f10ba78e`） | CC-BY-4.0（部分改编自 MIT 项目，例句版权归原作者） | 已吸收（原生重写并改为经管社口径）：引言先定一种主张力、先回应直接做法为何不够、缺口与贡献对应、主张索引、旧摘要先拆表再改写、数字分三档、润色不矫枉过正 | 仅借设计模式，不拷文字、例句与代码；摘要和引言不设局限段，但不利的主结果照写；**排除**只写有利结果、按计算机视觉获奖论文统计的句长与词频门槛、破折号禁令、CVPR 模板与绘图；清单 `tools/upstreams/best-paper-writing.json` 持续追踪 |
 | `zlab-princeton-internal/writing-guide`（截至 `a5977531`）与 `figure-guide`（截至 `fe165c7f`） | CC-BY-4.0 | 已吸收（原生重写）：少造新词、投稿前核对附录与摘要、图的可读性与版面安排 | 仅借设计模式，不拷文字、图片与代码；**排除**机器学习会议专用的页数、LaTeX、参考文献与图表体例；清单 `tools/upstreams/zlab-writing-guide.json`、`zlab-figure-guide.json` 持续追踪 |
 | `Researchzy/Researchzy-academic-skills`（截至 `120eacd9`，2.5.0） | Apache-2.0 | 已吸收（原生重写）：文本变量验证流程 `/text-as-data`、中英译稿核对 `translate check`、引文逐字依据核对 `cite evidence`、识别诊断不过时改写主结论 | 仅借设计模式，不拷代码；**排除**需账号的检索服务与医学 Skill；清单 `tools/upstreams/researchzy.json` 持续追踪 |
+| `RanchoGoose/research-paper-skills`（截至 `8d6a287a`） | MIT | 已吸收（原生重写）：`cite check` 写明未核验的原因（接口没查成 / 查过没有）、审稿逐张核对表图并列出只写在文字里的关键结果、投稿前按“文献审计 → 审稿 → 语言”分三步 | 仅借设计模式，不拷文字与代码；**排除**自动改写参考文献、ICLR 评分与页数、正文不写数字、为正文有利而删附录内容、需密钥的 AMiner；清单 `tools/upstreams/research-paper-skills.json` 持续追踪 |
+| `Kiterlin/anti-defensive-writing`（截至 `f516147d`） | MIT | 已吸收（原生重写）：防御性语句先判类再删改、答复审稿不承认未证实的缺陷、`polish scan` 提示自贬、免责与层叠限定 | 仅借设计模式，不拷文字与代码；只作建议，具体局限与不利结果照写；**排除**会加重结论的示例与实验室 SOP；清单 `tools/upstreams/anti-defensive-writing.json` 持续追踪 |
 | 2 个绘图 Skill（必装）：`thu-digitizer`、`scientific-visualization` | MIT（Rimagination；K-Dense Inc.，上游 `K-Dense-AI/scientific-agent-skills`） | 原样收录，各自目录内附上游 `LICENSE` | 未经本项目安全审计；按 MIT 条款保留版权声明 |
 | `payload-extras/`（可选 `-WithExtras`） | 多为上游未附许可证 | 仅供用户本机自用的第三方 Skill（含 `publication-chart-skill` / `econ-visualization` / `copyplot` / `tikz`），**不随公开仓库分发**（已 gitignore） | 未经本项目审计、默认不安装、不配置任何 MCP |

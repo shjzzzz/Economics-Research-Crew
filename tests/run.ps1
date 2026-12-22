@@ -712,6 +712,8 @@ $o = PTA @("cite","add","--key","india1","--title","Tax Salience: Evidence from 
 Ok ((PTA @("cite","add","--key","dash1","--title","Tax-Salience and Filing","--year","2015")) -match "dash1 -> verified") "cite add: typeset dash and ASCII hyphen compare equal"
 $o = PTA @("cite","add","--key","au2","--title","Example Study of Tax Salience","--year","2009","--authors","Z. Other"); Ok ($o -match "unverified" -and $o -match "第一作者") "cite add: different first author is not verified"
 $o = PTA @("cite","add","--key","down1","--title","Offline Paper","--year","2010"); Ok ($o -match "unverified" -and $o -match "暂不可用") "cite add: Crossref unavailable is reported as unavailable, not as a missing work"
+[IO.File]::WriteAllText((Join-Path $v12 "cite-reason.md"), "一条[@down1]，另一条[@india1]。", $enc); $o = PTA @("cite","check",(Join-Path $v12 "cite-reason.md"))
+Ok ($o -match "@down1[^\n]*暂不可用" -and $o -match "@india1[^\n]*标题不完全一致") "cite check says why an entry is unverified: source unavailable versus checked and not matched"
 Ok ((PTA @("cite","add","--key","rt1","--title","Retracted Tax Study","--year","2018","--doi","10.9/retracted")) -match "rt1 -> verified") "cite add: retracted work still verifies as existing"
 $null = PTA @("cite","add","--key","dp1","--title","Disputed Tax Study","--year","2018","--doi","10.9/disputed")
 $rtDraft = Join-Path $v12 "rt-draft.md"; [IO.File]::WriteAllText($rtDraft, "见 [@rt1]。另见 [@dp1]。`n", $enc)
@@ -2126,9 +2128,20 @@ $pd21 = Join-Path $v21 ".claude\skills\paper-draft\references"
 $in21 = [IO.File]::ReadAllText((Join-Path $pd21 "intro.md"), $enc); $ab21 = [IO.File]::ReadAllText((Join-Path $pd21 "abstract.md"), $enc)
 $po21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\SKILL.md"), $enc)
 Ok ($in21 -match "先定一种主张力" -and $in21 -match "主张索引" -and $in21 -match "最先想到的简单做法" -and $ab21 -match "先拆后写" -and $ab21 -match "不利或不显著的主结果同样算主数字" -and $po21 -match "别造出相反的毛病") "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+# research-paper-skills: per-exhibit audit, evidence visibility, staged pre-submission check; worked examples
+$rvEx21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc); $prf21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-refine\SKILL.md"), $enc); $ceEx21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\references\chinese-editing.md"), $enc)
+Ok ($rvEx21 -match "逐张核对表图" -and $rvEx21 -match "没有表图承载" -and $rvEx21 -match "问题写法正反例" -and $prf21 -match "投稿前分三步" -and $prf21 -match "已写对的出处不换" -and $ceEx21 -match "正反例（虚构）") "academic-reviewer, paper-refine and paper-polish carry the exhibit audit, staged pre-submission check and worked examples"
 # zlab writing-guide / figure-guide: pre-submission consistency and figure guidance
 $tj21 = [IO.File]::ReadAllText((Join-Path $pd21 "top-journal-writing.md"), $enc); $rt21 = [IO.File]::ReadAllText((Join-Path $pd21 "results-tables-figures.md"), $enc)
 Ok ($tj21 -match "自造的新概念最多一两个" -and $tj21 -match "投稿系统里填的题目、摘要与终稿一致" -and $rt21 -match "坐标刻度用整齐数值" -and $rt21 -match "一行图只讲一件事") "paper-draft references carry the pre-submission consistency check and figure readability and placement guidance"
+# anti-defensive-writing: sort defensive sentences by function; advisory scan leaves specific limitations alone
+$rb21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\rebuttal-matrix.md"), $enc)
+Ok ($tj21 -match "先判类，再动手" -and $tj21 -match "删保留词不等于升级结论" -and $po21 -match "防御性表达" -and $rb21 -match "不回避已经证实的问题") "paper-draft and paper-polish sort defensive sentences by function before cutting; rebuttal template answers first"
+[IO.File]::WriteAllText($defFile21, "本文仅做了初步尝试。本文并不声称结论适用于所有企业。政策或许可能影响就业。These results may potentially matter.`n", $enc)
+$dfA21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
+[IO.File]::WriteAllText($defFile21, "数据不含非正规就业，样本仅覆盖制造业。这一效应可能只见于小企业。`n", $enc)
+$dfB21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
+Ok ($dfA21 -match "自贬套话" -and $dfA21 -match "免责声明" -and ([regex]::Matches($dfA21, "\[层叠限定\]").Count -eq 2) -and $dfB21 -notmatch "自贬套话|免责声明|层叠限定") "polish scan flags self-deprecation, disclaimers and stacked hedges but not a specific limitation"
 # 15. K-Dense scientific-agent-skills publication plot-style hierarchy across matplotlib, ggplot2 and Stata
 $mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplstyle"), $enc)
 $rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)

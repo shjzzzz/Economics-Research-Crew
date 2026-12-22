@@ -1,0 +1,120 @@
+{
+  "_comment": "Upstream design-pattern tracker for RanchoGoose/research-paper-skills (MIT). Design-only: no text or code copied.",
+  "name": "research-paper-skills",
+  "label": "Research Paper Skills",
+  "repo": "RanchoGoose/research-paper-skills",
+  "url": "https://github.com/RanchoGoose/research-paper-skills",
+  "license": "MIT",
+  "policy": "design-pattern-only; adapt verification and review ideas to economics, management and sociology; honest reporting of unfavourable results and researcher control of citations take precedence",
+  "last_audited_tag": "",
+  "last_audited_sha": "8d6a287a9c0842c2759bf100e5565e32d925ef89",
+  "last_audited_date": "2026-12-23",
+  "last_audit_note": "2026-12-23: first audit, per reviews/research-paper-skills-2026-12-23.md",
+  "adopted_patterns": [
+    {
+      "id": "unavailable-is-not-missing",
+      "adopted": "2026-12-23",
+      "note": "cite check repeats why an entry is unverified, so a failed query is re-run instead of the citation being edited.",
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py"
+      ],
+      "tests": [
+        "cite check says why an entry is unverified: source unavailable versus checked and not matched"
+      ]
+    },
+    {
+      "id": "every-exhibit-audited-and-visible-evidence",
+      "adopted": "2026-12-23",
+      "note": "The reviewer checks each cited table, panel and column, and lists decisive results carried only by prose.",
+      "erc_files": [
+        "payload/.claude/agents/academic-reviewer.md"
+      ],
+      "tests": [
+        "academic-reviewer, paper-refine and paper-polish carry the exhibit audit, staged pre-submission check and worked examples"
+      ]
+    },
+    {
+      "id": "staged-pre-submission-check",
+      "adopted": "2026-12-23",
+      "note": "Citation audit, then review, then language; working papers are re-checked for publication, correct venues are not replaced.",
+      "erc_files": [
+        "payload/.claude/skills/paper-refine/SKILL.md"
+      ],
+      "tests": [
+        "academic-reviewer, paper-refine and paper-polish carry the exhibit audit, staged pre-submission check and worked examples"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "automatic-bib-rewrite",
+      "keywords": [
+        "--fix",
+        "venues.json",
+        "booktitle"
+      ],
+      "reason": "The researcher confirms citation changes; footnote and Chinese journal styles differ from BibTeX conference formats"
+    },
+    {
+      "id": "iclr-score-and-page-gates",
+      "keywords": [
+        "iclr score",
+        "appendix page",
+        "20 pages"
+      ],
+      "reason": "Venue-specific; ERC scores five dimensions and checks length against the target journal"
+    },
+    {
+      "id": "hide-unfavourable-detail",
+      "keywords": [
+        "no bare numbers",
+        "weaken"
+      ],
+      "reason": "Upstream keeps numbers out of prose, limits caveats to the conclusion and drops appendix content that weakens the text; ERC reports adverse results where they matter"
+    },
+    {
+      "id": "keyed-or-unstable-sources",
+      "keywords": [
+        "aminer",
+        "openreview",
+        "dblp"
+      ],
+      "reason": "AMiner needs a key; OpenReview and DBLP cover computer science, not economics or sociology"
+    },
+    {
+      "id": "latex-paperlint",
+      "keywords": [
+        "paperlint",
+        "vspace",
+        "wraptable"
+      ],
+      "reason": "LaTeX conference layout; ERC has its own format check and Word workflow"
+    }
+  ],
+  "capabilities": {
+    "citation_verification": {
+      "keywords": [
+        "citation",
+        "bibliography",
+        "anchor",
+        "verify"
+      ],
+      "files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/agents/citation-auditor.md"
+      ]
+    },
+    "manuscript_review": {
+      "keywords": [
+        "review",
+        "figure",
+        "table",
+        "equation",
+        "claim"
+      ],
+      "files": [
+        "payload/.claude/agents/academic-reviewer.md"
+      ]
+    }
+  }
+}

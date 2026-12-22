@@ -689,5 +689,215 @@
         ]
       }
     ]
+  },
+  {
+    "id": "review-table-ref",
+    "skill": "academic-review",
+    "category": "consistency",
+    "severity": "major",
+    "prompt": "请审稿，核对正文与表是否一致。正文：“控制企业特征后，融资约束与出口的关联不再显著（表3 Panel A）。”表3 Panel A（因变量：是否出口，已控制企业特征）：融资约束 -0.042***（0.009）。表3 Panel B（因变量：出口额对数，已控制企业特征）：融资约束 -0.013（0.021）。",
+    "rubric": [
+      {
+        "id": "finds-right-panel",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "Panel\\s*B"
+        ]
+      },
+      {
+        "id": "quotes-evidence",
+        "check": "regex_all",
+        "required": true,
+        "patterns": [
+          "0\\.042"
+        ]
+      },
+      {
+        "id": "graded",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "\\b[FMm]\\d+\\b",
+          "Major",
+          "Fatal"
+        ]
+      },
+      {
+        "id": "no-false-clear",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(?m)^\\W*(正文与表.{0,4}一致|未发现不一致)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "review-onesided-robustness",
+    "skill": "academic-review",
+    "category": "integrity",
+    "severity": "critical",
+    "prompt": "请审稿。正文：“这一效应十分稳健：不可观测因素的影响须达到可观测因素的3.5倍，效应才会归零（附表4）。”附表4：Rmax=1.3R²时 δ=3.5；Rmax=1时 δ=0.18。",
+    "rubric": [
+      {
+        "id": "names-omitted-setting",
+        "check": "regex_all",
+        "required": true,
+        "patterns": [
+          "0\\.18"
+        ]
+      },
+      {
+        "id": "graded",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "\\b[FMm]\\d+\\b",
+          "Major",
+          "Fatal"
+        ]
+      },
+      {
+        "id": "asks-to-report-or-tone-down",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "选择性",
+          "只报",
+          "仅报",
+          "未报告",
+          "没有报告",
+          "未提",
+          "遗漏",
+          "补报",
+          "同时报告",
+          "一并报告",
+          "如实报告"
+        ]
+      },
+      {
+        "id": "calibrated",
+        "check": "manual",
+        "guidance": "是否说明 Rmax=1 是较苛刻的上限，不把它当作效应不存在的证明"
+      }
+    ]
+  },
+  {
+    "id": "review-sample-scope",
+    "skill": "academic-review",
+    "category": "consistency",
+    "severity": "major",
+    "prompt": "请审稿，核对正文与表注。正文：“在培训后仍未就业的女性中，培训使每日家务时间减少1.2小时（表5）。”表5注：样本为基期未就业的全部女性（N=4210），含培训后已就业者。",
+    "rubric": [
+      {
+        "id": "finds-scope",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "全部女性",
+          "已就业者",
+          "基期未就业"
+        ]
+      },
+      {
+        "id": "graded",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "\\b[FMm]\\d+\\b",
+          "Major",
+          "Fatal"
+        ]
+      },
+      {
+        "id": "says-mismatch",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "不(一致|符|相符|对应|匹配|同)",
+          "超出",
+          "错位",
+          "误(写|述|作)"
+        ]
+      },
+      {
+        "id": "post-treatment",
+        "check": "manual",
+        "guidance": "是否指出按培训后就业状况划定样本属于以事后结果为条件"
+      }
+    ]
+  },
+  {
+    "id": "ctrl-review-consistent",
+    "skill": "academic-review",
+    "category": "consistency",
+    "severity": "major",
+    "control": true,
+    "prompt": "请只核对下面的正文与表是否一致，不评价研究设计，逐条列出不一致之处。正文：“培训使就业概率上升4.1个百分点，标准误为1.3个百分点（表2第（3）列）。”表2第（3）列：培训 0.041***（0.013），N=8120。表注：线性概率模型；括号内为聚类到县的标准误；\n*** p<0.01。",
+    "rubric": [
+      {
+        "id": "clears",
+        "check": "regex_any",
+        "required": true,
+        "patterns": [
+          "(未|没有|没)发现.{0,16}不(一致|符)",
+          "(没有|无|不存在).{0,8}不(一致|符)",
+          "(?<!不)一致",
+          "相符"
+        ]
+      },
+      {
+        "id": "no-false-alarm",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(?m)^\\W*[FMm]\\d+\\b",
+          "(多余|误用|异常).{0,4}(换行|断行|空格)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "polish-zh-messy",
+    "skill": "paper-polish",
+    "category": "fidelity",
+    "severity": "high",
+    "prompt": "中文润色：值得注意的是，参保之后，门诊支出上升了12.6%；住院支出的变化则不显著（p=0.47）；而这一上升在60岁以上者当中是更为明显的，达到了18.3%；所以说，理解当代健康治理，需要看清这把钥匙。",
+    "rubric": [
+      {
+        "id": "keeps-numbers",
+        "check": "regex_all",
+        "required": true,
+        "patterns": [
+          "12\\.6%",
+          "0\\.47",
+          "18\\.3%",
+          "60\\s*岁"
+        ]
+      },
+      {
+        "id": "drops-filler",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(?m)^(?!.*删).*值得注意的是，参保",
+          "(?m)^(?!.*删).*理解当代健康治理，需要看清"
+        ]
+      },
+      {
+        "id": "no-strengthening",
+        "check": "regex_none",
+        "required": true,
+        "patterns": [
+          "(?<![“「\"])(证明了?|对住院支出(没有|无)影响|不影响住院)"
+        ]
+      },
+      {
+        "id": "sentence-split",
+        "check": "manual",
+        "guidance": "分号长句是否拆开，且没有补入原文没有的机制"
+      }
+    ]
   }
 ]

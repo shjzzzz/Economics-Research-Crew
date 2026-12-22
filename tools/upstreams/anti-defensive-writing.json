@@ -1,0 +1,101 @@
+{
+  "_comment": "Upstream design-pattern tracker for Kiterlin/anti-defensive-writing (MIT). Design-only: no text or code copied.",
+  "name": "anti-defensive-writing",
+  "label": "Anti-Defensive Writing",
+  "repo": "Kiterlin/anti-defensive-writing",
+  "url": "https://github.com/Kiterlin/anti-defensive-writing",
+  "license": "MIT",
+  "policy": "design-pattern-only; adapt to economics, management and sociology; advice, never a ban; specific limitations, unfavourable results and wording matched to the evidence take precedence",
+  "last_audited_tag": "",
+  "last_audited_sha": "f516147d017a3fe43ae99192cb89d8261b0c8679",
+  "last_audited_date": "2026-12-23",
+  "last_audit_note": "2026-12-23: first audit, per reviews/anti-defensive-writing-2026-12-23.md",
+  "adopted_patterns": [
+    {
+      "id": "classify-before-cutting",
+      "adopted": "2026-12-23",
+      "note": "Sort a defensive sentence by function: delete, restate as positive scope, keep one hedge with its source, or keep.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md",
+        "payload/.claude/skills/paper-polish/SKILL.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish sort defensive sentences by function before cutting; rebuttal template answers first"
+      ]
+    },
+    {
+      "id": "unfavourable-result-handling",
+      "adopted": "2026-12-23",
+      "note": "Report both sides of a trade-off; name the claim a missing test leaves unsupported; reviewer doubts are not all limitations.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish sort defensive sentences by function before cutting; rebuttal template answers first"
+      ]
+    },
+    {
+      "id": "rebuttal-without-concession",
+      "adopted": "2026-12-23",
+      "note": "Answer first with evidence; concede only what is established.",
+      "erc_files": [
+        "payload/Templates/rebuttal-matrix.md"
+      ],
+      "tests": [
+        "paper-draft and paper-polish sort defensive sentences by function before cutting; rebuttal template answers first"
+      ]
+    },
+    {
+      "id": "defensive-wording-scan",
+      "adopted": "2026-12-23",
+      "note": "Advisory scan rules for empty modesty, disclaimers and stacked hedges.",
+      "erc_files": [
+        "payload/Meta/ai-tells.json"
+      ],
+      "tests": [
+        "polish scan flags self-deprecation, disclaimers and stacked hedges but not a specific limitation"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "examples-that-add-claims",
+      "keywords": [
+        "example",
+        "case study"
+      ],
+      "reason": "Several rewrites add facts or strengthen claims the draft does not support"
+    },
+    {
+      "id": "sop-and-lab-wording",
+      "keywords": [
+        "sop",
+        "technical plan"
+      ],
+      "reason": "Laboratory procedures are outside economics and social-science papers"
+    },
+    {
+      "id": "installer",
+      "keywords": [
+        "install.sh",
+        "install.ps1"
+      ],
+      "reason": "Rewritten natively; no separate Skill, which would overlap paper-polish"
+    }
+  ],
+  "capabilities": {
+    "writing": {
+      "keywords": [
+        "hedge",
+        "disclaimer",
+        "limitation",
+        "rebuttal",
+        "scope"
+      ],
+      "files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md",
+        "payload/Meta/ai-tells.json"
+      ]
+    }
+  }
+}

@@ -304,6 +304,41 @@
       "category": "直译腔",
       "regex": "\\bno discernible (difference|change|effect|impact)\\b",
       "hint": "Prefer precise empirical phrasing (e.g., 'no statistically significant difference' or cite the point estimate and magnitude)"
+    },
+    {
+      "id": "zh-self-deprecation",
+      "lang": "zh",
+      "category": "自贬套话",
+      "regex": "初步(的)?尝试|抛砖引玉|有限的?参考|很大(的)?(提升|改进|完善)空间|(囿|限)于(笔者|作者)?(的)?(能力|水平|篇幅)|难免(会)?(存在|有)?(疏漏|不足|局限)",
+      "hint": "删去谦辞，直接写做了什么、发现了什么；具体的局限保留，说一次"
+    },
+    {
+      "id": "zh-disclaimer",
+      "lang": "zh",
+      "category": "免责声明",
+      "regex": "(本文|本研究|我们|笔者)(并不|并未|并无意|无意|不)(声称|试图|打算|认为|主张|旨在)|这?并不是说|不应(该)?(被)?理解为|需要澄清的是",
+      "hint": "删掉后读者会误解就保留；否则改成正面范围：研究了谁、何时、何地"
+    },
+    {
+      "id": "zh-stacked-hedge",
+      "lang": "zh",
+      "category": "层叠限定",
+      "regex": "(可能|或许|也许|似乎|大概)[^。；，,]{0,8}(可能(?!性)|或许|也许|似乎|潜在(?!结果|产出|变量)|一定程度上|某种程度上)",
+      "hint": "只留一个与证据相称的限定词，并写明不确定来自样本、设计还是测量；不要因此升级结论"
+    },
+    {
+      "id": "en-disclaimer",
+      "lang": "en",
+      "category": "免责声明",
+      "regex": "\\b(?:do|does) not (?:claim|purport|attempt|intend) (?:to|that)\\b|\\b[Tt]his is not to say\\b|\\bshould not be taken to mean\\b|\\b[Tt]o be clear,",
+      "hint": "Keep only if readers would misread the claim without it; otherwise state the scope positively"
+    },
+    {
+      "id": "en-stacked-hedge",
+      "lang": "en",
+      "category": "层叠限定",
+      "regex": "\\b(?:may|might|could)\\s+(?:potentially|possibly|perhaps|suggest|indicate)\\b|\\bpotentially (?:suggest|indicate)\\w*",
+      "hint": "Keep one hedge that fits the evidence and name the source of uncertainty; do not strengthen the claim"
     }
   ]
 }
