@@ -1157,6 +1157,23 @@ Ok ((PT @("polish","scan",$bad)) -match "命中 0 处") "polish scan leaves tech
 [IO.File]::WriteAllText($bad, "税负上升不是来自税率，而是来自征管。有研究表明企业会避税。底层逻辑在于赋能。This is crucial.`n", $enc)
 $o = PT @("polish","scan",$bad); Ok ($o -match "「不是来自税率，而是」" -and $o -match "「有研究表明」" -and $o -match "「底层逻辑」" -and $o -match "「crucial」") "polish scan flags not-X-but-Y, uncited 有研究表明 and hollow importance words"
 Ok ((Hint "帮我润色这一节的表达") -match "paper-polish") "routing: polish request -> paper-polish"
+$tz = Join-Path $pd "t.md"; $te = Join-Path $pd "t.en.md"
+[IO.File]::WriteAllText($tz, "2015年3月起，样本为3.2万家企业，税负下降12.5%（见表2）[@a2020]。`n`n该效应可能不显著。`n", $enc)
+[IO.File]::WriteAllText($te, "From March 2015, the sample covers 32,000 firms and the tax burden falls by 12.5 percent (Table 2) [@a2020].`n`nThe effect may be insignificant.`n", $enc)
+$tOk = PT @("translate","check","--source",$tz,"--target",$te,"--strict")
+[IO.File]::WriteAllText($te, "From March 2015, the sample covers 3,200 firms and the tax burden falls by 12.5 percent (Table 2).`n`nThe effect may be significant.`n", $enc)
+$tBad = PT @("translate","check","--source",$tz,"--target",$te,"--strict")
+Ok ($tOk -match "rc=0" -and $tBad -match "rc=1" -and $tBad -match "数字不一致.*32000.*3200" -and $tBad -match "引文键不一致" -and $tBad -match "一边有否定") "translate check folds scale words and reports a changed number, a lost negation and a lost citation"
+$ed = Join-Path $pd "e.md"; $ej = Join-Path $pd "e.json"; $es = Join-Path $pd "e-source.md"
+[IO.File]::WriteAllText($es, "We find that the re-`nform lowers the tax bur-`nden by 12 percent among small firms.`n", $enc)
+[IO.File]::WriteAllText($ed, "已有研究发现改革使税负下降12% [@a2020]。另一研究发现投资增加8% [@b2021]。`n", $enc)
+$eRec = '[{"claim":"已有研究发现改革使税负下降12%","key":"a2020","quote":"QQ","source":"e-source.md","locator":"p. 3","verdict":"supported"}]'
+[IO.File]::WriteAllText($ej, $eRec.Replace("QQ", "the reform lowers the tax burden by 12 percent"), $enc)
+$eOk = PT @("cite","evidence",$ed,"--file",$ej)
+[IO.File]::WriteAllText($ej, $eRec.Replace("QQ", "the reform raises investment by 12 percent"), $enc)
+$eBad = PT @("cite","evidence",$ed,"--file",$ej,"--strict")
+Ok ($eOk -match "rc=0" -and $eOk -match "没有原文依据：另一研究" -and $eOk -notmatch "依据 1（" -and $eBad -match "没有找到这段摘录" -and $eBad -match "rc=1") "cite evidence finds a real quote across line breaks and reports a missing quote and an uncovered sentence"
+Ok ((Hint "用大模型给年报文本打标签，做成回归变量") -match "Skill .{0,2}/text-as-data" -and (Hint "把这篇论文的摘要翻译成英文") -match "Skill .{0,2}/paper-polish" -and (Hint "核对原文，看这条引文是否支持这句话") -match "citation-auditor") "routing: text labelling, translation and quote checking reach their skills without a slash command"
 Ok ((Hint "帮我从这张论文图里提取图中数据") -match "thu-digitizer") "routing: digitize request -> thu-digitizer"
 Ok ((Hint "帮我做一张期刊配图，多子图带误差棒") -match "scientific-visualization") "routing: figure request -> scientific-visualization"
 Ok ((Hint "帮我检查DID识别是否成立") -notmatch "scientific-visualization") "routing: plot route does not shadow causal audit"

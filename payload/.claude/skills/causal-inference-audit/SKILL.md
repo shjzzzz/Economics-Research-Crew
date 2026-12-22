@@ -40,6 +40,18 @@ task_type: open-ended
      - **因果森林（Wager-Athey 2018；Athey-Tibshirani-Wager 2019）**：只回答“效应对谁更大”。核查：诚实分裂（honesty）；平均效应用 AIPW 汇总；用 `test_calibration` 检验异质性是否存在；异质性维度在分析计划中预设，用最佳线性投影（BLP）或按样本外 CATE 分位数分组的 GATES/RATE 报告；面板数据设聚类；单个观测的 CATE 不作结论。工具：R `grf`（`causal_forest`、`average_treatment_effect`、`test_calibration`、`best_linear_projection`、`rank_average_treatment_effect`），Stata 19 `cate`（`po`/`aipw`，GATE/GATES）。
      - **双重稳健 DID（Sant'Anna-Zhao 2020）**：条件平行趋势需要控制处理前协变量时使用；交错处理配合 Callaway-Sant'Anna（R `did`，Stata 19 `xthdidregress aipw`）。
      - 使用 Python `DoubleML`/`econml` 或社区命令前先查本机版本与帮助文档；本机没有所需的新方法时，可建议安装并写明包名、版本与来源（Stata 官方更新或 SSC、CRAN、PyPI；GitHub 说明来源），Python 包默认用 `uv pip install` 装进 3.14 环境（不用 `pip`）。
+   - **诊断不过时，主结论跟着改**（默认做法；研究者有理由可例外，并记入 `analysis-log.md`）：
+
+     | 设计 | 触发 | 主文怎么写 |
+     |---|---|---|
+     | DID | 处理前趋势有偏离，或 HonestDiD 相对偏离的临界 $M$ 小于 1 | 写明结论对趋势偏离敏感，不写“平行趋势成立”；不靠换基期、删前导期让检验通过；单独报告或剔除有问题的批次并写明 |
+     | IV | 有效 F 小于 10 | 以 Anderson-Rubin 置信集为主，不以 2SLS 点估计作主结论；置信集无界就如实写识别信息不足 |
+     | RDD | 密度检验拒绝，或处理前协变量在断点处跳跃 | 不把断点估计写成因果效应；先查清操纵来源，甜甜圈断点只作敏感性，不能补救识别 |
+     | 合成控制 | 处理前拟合差 | 不报告效应，换备选池或换设计 |
+     | 倾向得分、加权 | 重叠不足、大量截尾 | 不写总体平均效应，只对重叠人群下结论 |
+     | 任何聚类推断 | 处理组或对照组聚类不超过 6 个 | 野靴法也可能失真，加做按分配方式置换的随机化推断并同时报告 |
+
+     没做的诊断写“未检验”和原因，不算通过。
 4. **严格区分“诊断”与“证明”**：将每条核心假设标为“可检验 / 部分可检验 / 不可检验”，分离内部有效性与外部有效性。
 5. **构建威胁—检验—证伪矩阵**：把每一条具体识别威胁映射到对应诊断/稳健性/安慰剂检验，并写明**什么结果会证伪主结论**（直接写入 `Templates/analysis-plan.md` 与后续 S8 论文第 7 节）。矩阵每行写明检验对象（`PROJECT.md` 的 `H#` 或 S3 的 `M#`）与预设规格 id（`<项目>.sN`）；冻结前运行 `python .claude/scripts/orchestrator.py links`，可确保每条假说和机制都有检验行。
 6. **系数经济含义与因果措辞强度**：明确核心系数 $\beta$ 的单位、适用人群、经济量级合理区间，并给出本设计**可辩护的因果措辞强度**（因果 / 条件因果 / 仅相关）。

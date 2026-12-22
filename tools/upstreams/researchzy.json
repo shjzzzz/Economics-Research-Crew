@@ -1,0 +1,130 @@
+{
+  "_comment": "Upstream design-pattern tracker for Researchzy/Researchzy-academic-skills (Apache-2.0). Design-only: no code or prompt text copied.",
+  "name": "researchzy",
+  "label": "Researchzy Academic Skills",
+  "repo": "Researchzy/Researchzy-academic-skills",
+  "url": "https://github.com/Researchzy/Researchzy-academic-skills",
+  "license": "Apache-2.0",
+  "policy": "design-pattern-only; native standard-library rewrite for economics and social science; no account-bound search service",
+  "last_audited_tag": "",
+  "last_audited_sha": "120eacd9059749af0c2c2fe0968c18e2ec07027d",
+  "last_audited_date": "2026-12-23",
+  "last_audit_note": "2026-12-23: first audit at 2.5.0, per reviews/researchzy-2026-12-23.md",
+  "adopted_patterns": [
+    {
+      "id": "validated-text-labelling",
+      "adopted": "2026-12-23",
+      "note": "Codebook, blind human benchmark, frozen version, full-run audit and misclassification handling.",
+      "erc_files": [
+        "payload/.claude/skills/text-as-data/SKILL.md"
+      ],
+      "tests": [
+        "routing: text labelling, translation and quote checking reach their skills without a slash command"
+      ]
+    },
+    {
+      "id": "translation-invariants",
+      "adopted": "2026-12-23",
+      "note": "Numbers with scale words, citations, formulas, table numbers, negations and agreed terms compared across Chinese and English.",
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/skills/paper-polish/SKILL.md"
+      ],
+      "tests": [
+        "translate check folds scale words and reports a changed number, a lost negation and a lost citation"
+      ]
+    },
+    {
+      "id": "quote-backed-citations",
+      "adopted": "2026-12-23",
+      "note": "A citing sentence with a number, comparison or causal verb carries a verbatim quote that a script finds in the source text.",
+      "erc_files": [
+        "payload/.claude/scripts/paper_tools.py",
+        "payload/.claude/agents/citation-auditor.md",
+        "payload/.claude/skills/paper-draft/SKILL.md",
+        "payload/.claude/skills/literature-review/SKILL.md"
+      ],
+      "tests": [
+        "cite evidence finds a real quote across line breaks and reports a missing quote and an uncovered sentence"
+      ]
+    },
+    {
+      "id": "failed-diagnostic-changes-headline",
+      "adopted": "2026-12-23",
+      "note": "A failed design diagnostic changes what the main text may claim.",
+      "erc_files": [
+        "payload/.claude/skills/causal-inference-audit/SKILL.md"
+      ],
+      "tests": [],
+      "untested": "judgement table in a SKILL.md; no deterministic check"
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "account-bound-search",
+      "keywords": [
+        "search_papers",
+        "corpusId",
+        "mcp",
+        "readerUrl"
+      ],
+      "reason": "Needs a Researchzy account and sends queries to its servers; ERC has its own library, Zotero and Crossref workflow"
+    },
+    {
+      "id": "clinical-skills",
+      "keywords": [
+        "clinical",
+        "trial",
+        "survival",
+        "CONSORT",
+        "case-report"
+      ],
+      "reason": "Outside economics, management and sociology"
+    },
+    {
+      "id": "survey-and-interview",
+      "keywords": [
+        "psychometrics",
+        "survey",
+        "interview",
+        "qualitative",
+        "path-models"
+      ],
+      "reason": "Useful for own questionnaires or interviews only; the researcher did not ask for it"
+    }
+  ],
+  "capabilities": {
+    "text_as_data": {
+      "keywords": [
+        "text-as-data",
+        "label",
+        "codebook"
+      ],
+      "files": [
+        "payload/.claude/skills/text-as-data/SKILL.md"
+      ]
+    },
+    "translation_and_citations": {
+      "keywords": [
+        "translate",
+        "citation",
+        "quote",
+        "reference-check"
+      ],
+      "files": [
+        "payload/.claude/scripts/paper_tools.py"
+      ]
+    },
+    "causal_design": {
+      "keywords": [
+        "causal",
+        "did",
+        "instrument",
+        "discontinuity"
+      ],
+      "files": [
+        "payload/.claude/skills/causal-inference-audit/SKILL.md"
+      ]
+    }
+  }
+}

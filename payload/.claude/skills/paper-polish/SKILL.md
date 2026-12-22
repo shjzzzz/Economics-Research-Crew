@@ -1,6 +1,6 @@
 ---
 name: paper-polish
-description: "Language and voice pass for an economics draft: strip generic AI phrasing and over-claiming, keep claim wording within the evidence, match the author's voice and the target venue; never changes a number, citation key, {{res:id}} placeholder or marker, and is not for evading AI-use detection or disclosure. Use for 润色、中文润色、学术润色、去AI味、语言精修、文风校准、统一文风、消除套话、表达打磨."
+description: "Language and voice pass for an economics draft: strip generic AI phrasing and over-claiming, keep claim wording within the evidence, match the author's voice and the target venue; never changes a number, citation key, {{res:id}} placeholder or marker, and is not for evading AI-use detection or disclosure. Use for 润色、中文润色、学术润色、去AI味、语言精修、文风校准、统一文风、消除套话、表达打磨、论文翻译、中译英、英译中."
 argument-hint: "[draft path, optional: author sample / target venue]"
 data_access_level: verified_only
 task_type: open-ended
@@ -26,3 +26,4 @@ task_type: open-ended
 5. **可复制测试**：引言、文献评述和政策含义逐段问：这段原封不动放进同主题的另一篇论文还成立吗？成立且不是读者必需的背景，就删掉，或换成本文的数据、制度细节、具体数字或改变判断的证据。大面积不过关说明问题在内容，转 `/paper-refine`，不靠润色补救。
 6. **精简时次要发现不另立结论**：压缩或聚焦一段时，附带发现可支撑主论点、作为其限定、用半句标为次要，或在不需要时删去；必要的结果、证据与适用条件保留，并告诉研究者降级或删去了哪些。
 7. **并列短句**：相邻两句之间试填“因为”“虽然”“所以”；填不进或只能填“同时”的，写明两者关系，不暗示因果。
+8. **翻译（中译英、英译中）**：先列术语表（每行“中文<Tab>英文”，变量名、机构名、方法名固定译法），有歧义的一次问完；逐段译，段落数与原文一致，保留 `[@key]`、`{{res:id}}`、公式和编号；译文存为 `<原名>.en.md` 或 `<原名>.zh.md`。译完运行 `python .claude/scripts/paper_tools.py translate check --source <原稿> --target <译稿> --terms <术语表>`，逐条看：是错就改，合理差异说明原因。它只比对数字、引文、公式、编号、否定和术语，译得是否准确仍要通读。

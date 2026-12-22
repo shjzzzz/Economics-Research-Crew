@@ -33,6 +33,7 @@ claude
 | `/policy-analysis <政策>` | S3：法律、法规与国家政策文件的效力与时点、规则冲突、受影响主体与政策冲击抽取 | 来源与效力表（含证据等级）、影响渠道、政策冲击识别要素表 |
 | `/causal-inference-audit <设计>` | S4：DID/IV/RDD/聚束/SCM 识别审查（侧重设计，回归交 S5） | 识别核查、现代诊断清单、威胁—检验—证伪矩阵、`analysis-plan.md` 与因果措辞强度 |
 | `/codebook-audit <数据/项目>` | S5 前置：微观数据字典、跨波次口径漂移、分布/缩尾敏感性与样本筛选瀑布体检 | `data/codebook-audit.md`、审计脚本与样本瀑布表 |
+| `/text-as-data <语料/概念>` | S5 前置：政策文件、年报、新闻等文本转为回归变量，含编码手册、盲标验证、冻结后全量与误标处理 | `data/text-labels.md`、标签数据与验证指标 |
 | `/econometric-analysis <任务>` | S5：数据审计、计量实现、论文复现与代码审计 | 8 步标准产出与 M1→M6 主表、样本瀑布、`analysis-log.md`、每个规格入 `spec-ledger.json`、机读 CSV 并入簿 `results-ledger.json` |
 | `/robustness-audit <项目/设计>` | S5/S6：按识别家族生成系统化稳健性矩阵、HonestDiD/Oster/带宽敏感性边界与规格曲线 | `output/robustness-matrix.md` 并全量入 `spec-ledger.json` |
 | `/academic-review <稿件/设计>` | S6/S11：独立对抗审稿（只审不改） | 编辑初审三问 + 规格账本核查 + 编号清单 `F1/M1/m1` + 5 维评分 + 框架锁定检测 + 6 类 AI 失效核查 |

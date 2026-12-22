@@ -27,6 +27,9 @@ cite keys that exist in a verified citation table, and every number must trace t
   cite zotero-note KEY [--zotero-key K] [--user ID|--group ID] [--yes]
                                               write the literature note back as a NEW child note in Zotero (preview unless --yes;
                                               needs a write-enabled ZOTERO_API_KEY; never edits or deletes existing items)
+  cite evidence DRAFT.md [--file E.json] [--strict]
+                                              sentences whose citation carries a number, comparison or causal verb need a
+                                              verbatim quote; checks each quote against its source text; advisory
   cite list
   results register --id ID --value V [--label L --se S --n N --source FILE --script FILE --no-source-reason T --note T]
                    [--spec SPEC_ID]           --spec links the number to the specification it came from
@@ -73,6 +76,9 @@ cite keys that exist in a verified citation table, and every number must trace t
   polish check --before A.md --after B.md     a language pass must leave citation keys, {{res}} placeholders,
                                               claim tags, question markers, every number and every negation unchanged;
                                               fewer hedges or more boosters ("证明", "clearly") is a warning
+  translate check --source A.md --target B.md [--terms T.tsv] [--strict]
+                                              Chinese-English translation: numbers (万/million folded), citations, formulas,
+                                              table and figure numbers, negations, agreed terms; advisory
   data status [FILE...]                       is there an archived diagnosis of this exact raw file? (exit 1: something to do)
   data record FILE... --report R.md --scope S archive it (report under 03-Data/metadata/, keyed by the file's SHA256)
   format check DRAFT.md...                    errors: prose set as a heading, stars in prose, significance in brackets,
@@ -95,6 +101,7 @@ import argparse
 import copy
 import csv
 import datetime
+import decimal
 import difflib
 import hashlib
 import html
@@ -4940,6 +4947,204 @@ def cmd_qa_grade(a):
     sys.exit(0 if ready else 1)
 
 
+# ------------------------------------------------------------------ translation check and citation evidence (advisory)
+MONTHS = {m: i for i, m in enumerate(("January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                      "October", "November", "December"), 1)}
+SCALES = {"万亿": 10 ** 12, "亿": 10 ** 8, "万": 10 ** 4, "trillion": 10 ** 12, "billion": 10 ** 9, "million": 10 ** 6, "thousand": 10 ** 3}
+UNIT_RE = re.compile(r"\s*(%|percent(?!age)|per cent|万亿|亿|万|trillion\b|billion\b|million\b|thousand\b)", re.I)
+SMALL_WORDS = {"1": "one|一", "2": "two|二|两", "3": "three|三", "4": "four|四", "5": "five|五", "6": "six|六", "7": "seven|七",
+               "8": "eight|八", "9": "nine|九", "10": "ten|十", "11": "eleven|十一", "12": "twelve|十二"}
+REF_KINDS = (("表", r"(?<!代)表|\bTables?"), ("图", r"图|\bFigures?|\bFigs?\."), ("式", r"公式|式(?=\s*\()|\bEquations?|\bEqs?\."),
+             ("命题", r"命题|\bPropositions?"), ("假说", r"假说|\bHypothes[ie]s"))
+REF_RE = re.compile("(?:" + "|".join("(?P<k%d>%s)" % (i, p) for i, (_, p) in enumerate(REF_KINDS)) + r")\s*\(?\s*(?P<no>[A-Z]?\d+)\)?")
+MATH_RE = re.compile(r"\$\$.+?\$\$|(?<![\\$])\$[^$\n]+\$", re.S)
+XNEG_RE = re.compile(NEG_RE.pattern + r"|\b(?:insignificant(?:ly)?|fail(?:s|ed)? to|unable|lacks?)\b", re.I)
+CLAIMY_RE = re.compile(r"高于|低于|大于|小于|超过|多于|少于|首次|最早|导致|使得|提高|提升|降低|增加|减少|促进|抑制|引起|"
+                       r"\b(?:more|less|fewer|higher|lower|larger|smaller|first|caus(?:e[sd]?|ing)|le(?:ads?|d) to|increas(?:e[sd]?|ing)|"
+                       r"reduc(?:e[sd]?|ing)|rais(?:e[sd]?|ing)|lower(?:s|ed)|improv(?:e[sd]?|ing))\b", re.I)
+SENT_RE = re.compile(r"(?<=[。！？!?；])\s*|(?<=[A-Za-z0-9)\]%]\.)(?<!al\.)(?<!e\.g\.)(?<!i\.e\.)\s+(?=[A-Z])")
+
+
+def canon_numbers(text):
+    """Multiset of numbers with scale words applied, so 3.2万, 32,000 and 32 thousand compare equal."""
+    t = unicodedata.normalize("NFKC", text).replace("−", "-")
+    for name, i in MONTHS.items():
+        t = re.sub(r"\b%s\b%s" % (name, r"(?=\s+\d)" if name == "May" else ""), " %d " % i, t)
+    got = []
+    for m in NUM_RE.finditer(t):
+        raw = m.group(0)
+        num, unit = raw.rstrip("%").replace(",", ""), "%" if raw.endswith("%") else ""
+        u = None if unit else UNIT_RE.match(t, m.end())
+        try:
+            val = decimal.Decimal(num)
+        except decimal.InvalidOperation:  # 1.2.3 and the like: compare as written
+            got.append(raw)
+            continue
+        if u:
+            w = u.group(1).lower()
+            if w in SCALES:
+                val *= SCALES[w]
+            else:
+                unit = "%"
+        got.append(format(val.normalize(), "f") + unit)
+    return Counter(got)
+
+
+def _translation_parts(text):
+    body = HTML_COMMENT.sub(" ", _strip_frontmatter(strip_code(text)))
+    refs = {(REF_KINDS[next(i for i in range(len(REF_KINDS)) if m.group("k%d" % i))][0], m.group("no"))
+            for m in REF_RE.finditer(unicodedata.normalize("NFKC", body))}
+    prose = MATH_RE.sub(" ", re.sub(r"https?://\S+", " ", CITE_GROUP.sub(" ", PLACEHOLDER.sub(" ", body))))
+    prose = re.sub(r"(?m)^\s*(?:#+\s*)?(?:\d+[.、)]\s*)+(?=\D)", "", prose)
+    return {"refs": refs, "prose": prose, "nums": canon_numbers(REF_RE.sub(" ", unicodedata.normalize("NFKC", prose))),
+            "exact": {"引文键": CITE_KEY.findall(" ".join(CITE_GROUP.findall(body))),
+                      "结果占位符": [m.group(0) for m in PLACEHOLDER.finditer(body)], "主张标注": CLAIM_TAG_RE.findall(text),
+                      "公式": [re.sub(r"\s+", "", x) for x in MATH_RE.findall(body)],
+                      "网址": [u.rstrip(".,;，。；)）") for u in re.findall(r"https?://[^\s<>\]）]+", body)]}}
+
+
+def translation_findings(src, dst, terms=()):
+    """Differences between a manuscript and its Chinese-English translation that a reader should look at; never a verdict."""
+    a, b, out = _translation_parts(src), _translation_parts(dst), []
+    for k in a["exact"]:
+        gone, new = multiset_diff(a["exact"][k], b["exact"][k])
+        if gone or new:
+            out.append("%s不一致：译文缺 %s；译文多 %s" % (k, gone[:8] or "无", new[:8] or "无"))
+
+    def spelled(n, text):
+        return n in SMALL_WORDS and re.search(r"\b(?:%s)\b|%s" % tuple(SMALL_WORDS[n].split("|", 1)), text, re.I)
+    gone = [n for n in (a["nums"] - b["nums"]).elements() if not spelled(n, b["prose"])]
+    new = [n for n in (b["nums"] - a["nums"]).elements() if not spelled(n, a["prose"])]
+    if gone or new:
+        out.append("数字不一致（已换算万、亿与 million 等）：译文缺 %s；译文多 %s" % (gone[:10] or "无", new[:10] or "无"))
+    if a["refs"] != b["refs"]:
+        gone, new = ("、".join("%s%s" % x for x in sorted(s)[:8]) or "无" for s in (a["refs"] - b["refs"], b["refs"] - a["refs"]))
+        out.append("表、图、公式编号不一致：译文缺 %s；译文多 %s" % (gone, new))
+    pa, pb = list(prose_paragraphs(src)), list(prose_paragraphs(dst))
+    if len(pa) != len(pb):
+        out.append("段落数不同（原文 %d，译文 %d）：否定与语气没有逐段核对，请人工对照" % (len(pa), len(pb)))
+    else:
+        for (_, x), (no, y) in zip(pa, pb):
+            if bool(XNEG_RE.search(x)) != bool(XNEG_RE.search(y)):
+                out.append("译文第 %d 行这一段：一边有否定、一边没有，核对意思有没有反" % no)
+            if HEDGE_RE.search(x) and not HEDGE_RE.search(y):
+                out.append("译文第 %d 行这一段：原文的“可能、表明”等限定语没有对应，语气可能变强" % no)
+    left = re.findall(r"[一-鿿]{2,}", b["prose"])
+    if left and len(re.findall(r"[A-Za-z]{2,}", b["prose"])) > sum(map(len, left)):
+        out.append("译文里还有没译的中文：%s" % "、".join(left[:8]))
+    low_a, low_b = src.lower(), dst.lower()
+    for x, y in terms:
+        for s, t in ((x, y), (y, x)):
+            if s.lower() in low_a and t.lower() not in low_b:
+                out.append("术语“%s”在译文里没有用约定译法“%s”" % (s, t))
+                break
+    return out
+
+
+def cmd_translate_check(a):
+    terms = []
+    if a.terms:
+        for line in read_text(a.terms).splitlines():
+            p = [x.strip() for x in line.split("\t")]
+            if len(p) >= 2 and p[0] and p[1] and not line.startswith("#"):
+                terms.append((p[0], p[1]))
+    found = translation_findings(read_text(a.source), read_text(a.target), terms)
+    print_findings([], found)
+    print("翻译核对：%d 处需要看一眼。只比对数字、引文、公式、编号、否定与术语，不判断译得好不好。" % len(found))
+    sys.exit(1 if found and a.strict else 0)
+
+
+def _norm_quote(s):
+    """Fold line breaks, spacing, quote marks and end-of-line hyphens of extracted PDF text; minus signs are kept."""
+    s = unicodedata.normalize("NFKC", s or "").replace("\u00ad", "").lower()
+    s = re.sub(r"[‐‑‒–—−]", "-", re.sub(r"[“”„\"'‘’]", "", s))
+    return re.sub(r"\s+", "", re.sub(r"(?<=[a-z])-\s*(?=[a-z])", "", s))
+
+
+def _claim_numbers(s):
+    s = CITE_GROUP.sub(" ", PLACEHOLDER.sub(" ", s))
+    return canon_numbers(s) - Counter(y[:4] for _, y, _ in author_year_cites(s))
+
+
+def evidence_findings(vault, draft, ledger):
+    """(sentences that need evidence, records, findings). A record: {"claim","key","quote","source","locator","verdict"}."""
+    text, out, need = read_text(draft), [], []
+    for no, para in prose_paragraphs(text):
+        for s in SENT_RE.split(para):
+            if s and (CITE_GROUP.search(s) or author_year_cites(s)) and (_claim_numbers(s) or CLAIMY_RE.search(s)):
+                need.append((no, s.strip()))
+    try:
+        recs = load(ledger, [])
+    except ValueError as ex:
+        sys.exit("引文依据表不是合法 JSON：%s（%s）" % (ledger, ex))
+    if not isinstance(recs, list) or not all(isinstance(r, dict) for r in recs):
+        sys.exit("引文依据表应是一个 JSON 列表，每条含 claim、key、quote、source、locator：%s" % ledger)
+    body, cache = _norm_quote(text), {}
+    claims = [c for c in (_norm_quote(str(r.get("claim") or "")) for r in recs) if len(c) >= 6]
+    for no, s in need:
+        n = _norm_quote(s)
+        if not any(c in n or n in c for c in claims):
+            out.append("第 %d 行：没有原文依据：%s" % (no, s[:60]))
+    for i, r in enumerate(recs, 1):
+        tag = "依据 %d（%s）" % (i, r.get("key") or "无 key")
+        claim, quote, src = (str(r.get(k) or "") for k in ("claim", "quote", "source"))
+        if not claim or _norm_quote(claim) not in body:
+            out.append(tag + "：稿件里找不到这句话，可能已改写，请重新核对")
+        if not r.get("locator"):
+            out.append(tag + "：缺页码、表号或段落位置")
+        if r.get("verdict") in ("partial", "contradicts"):
+            out.append(tag + "：%s，不能照原句引用" % ("原文只支持一部分" if r["verdict"] == "partial" else "原文结论相反"))
+        q = _norm_quote(quote)
+        if len(q) < 10:
+            out.append(tag + "：摘录太短，无法核对")
+            continue
+        cand = [p for p in (in_vault(vault, src), os.path.join(os.path.dirname(os.path.abspath(draft)), src)) if src and os.path.isfile(p)]
+        if not cand:
+            out.append(tag + "：找不到来源文件 %s" % (src or "（未填）"))
+            continue
+        if os.path.splitext(cand[0])[1].lower() not in (".md", ".txt", ".tex", ".html", ".htm"):
+            out.append(tag + "：来源不是文本，先运行 wiki_lint.py inspect <文件> --extract --out _erc-tmp/<名>.md，再把 source 指向提取的文本")
+            continue
+        if cand[0] not in cache:
+            cache[cand[0]] = _norm_quote(read_text(cand[0]))
+        if q not in cache[cand[0]]:
+            out.append(tag + "：来源里没有找到这段摘录：%s" % quote[:50])
+            continue
+        have = canon_numbers(quote)
+        pct = {format((decimal.Decimal(n) * 100).normalize(), "f") + "%" for n in have if re.fullmatch(r"-?\d+(?:\.\d+)?", n)}
+        miss = [n for n in _claim_numbers(claim) if n not in have and n not in pct]
+        if miss:
+            out.append(tag + "：稿件里的数字 %s 不在摘录中" % "、".join(miss[:5]))
+    return need, recs, out
+
+
+def _evidence_file(draft):
+    return os.path.join(os.path.dirname(os.path.abspath(draft)), "citation-evidence.json")
+
+
+def cmd_cite_evidence(a):
+    need, recs, out = evidence_findings(vault_of(a), a.draft, a.file or _evidence_file(a.draft))
+    print_findings([], out)
+    print("引文依据：带数字、比较或因果的引文句 %d 句，依据 %d 条，%d 处需要看。只核对摘录是否真在原文里，是否支持论断仍要读原文判断。" % (
+        len(need), len(recs), len(out)))
+    sys.exit(1 if out and a.strict else 0)
+
+
+def doctor_advice(a):
+    """Checks that run by themselves in doctor and never change its verdict."""
+    tips = []
+    for f in a.files:
+        m = re.fullmatch(r"(.+?)[._-](?:en|english|英文|zh|中文)(\.\w+)", f, re.I)
+        if m and os.path.isfile(m.group(1) + m.group(2)):
+            n = len(translation_findings(read_text(m.group(1) + m.group(2)), read_text(f)))
+            if n:
+                tips.append("%s：与原文对照有 %d 处不一致，运行 translate check --source %s --target %s" % (f, n, m.group(1) + m.group(2), f))
+        need, _, out = evidence_findings(vault_of(a), f, _evidence_file(f))
+        if out:
+            tips.append("%s：%d 句带数字、比较或因果的引文，%d 处缺少或对不上原文依据，运行 cite evidence %s" % (f, len(need), len(out), f))
+    return tips
+
+
 def cmd_doctor(a):
     """Unified one-command manuscript doctor: aggregates cite, results, claim, format, lint and questions checks."""
     import io
@@ -4968,13 +5173,19 @@ def cmd_doctor(a):
         any_fail = any_fail or (not ok)
         lines = [ln.strip() for ln in buf.getvalue().splitlines() if ln.strip()]
         report.append({"check": name, "ok": ok, "summary": lines[:5]})
+    try:
+        advice = doctor_advice(a)
+    except (OSError, SystemExit) as ex:  # advisory: a broken evidence file must not hide the checks above
+        advice = ["引文依据或翻译核对没有跑成：%s" % ex]
     if a.json:
-        print(json.dumps({"ok": not any_fail, "files": a.files, "checks": report}, ensure_ascii=False, indent=2))
+        print(json.dumps({"ok": not any_fail, "files": a.files, "checks": report, "advice": advice}, ensure_ascii=False, indent=2))
     else:
         print("Paper Doctor — %s（%s）" % ("、".join(a.files), "全部通过" if not any_fail else "发现问题"))
         for r in report:
             print("  [%s] %s%s" % ("PASS" if r["ok"] else "FAIL", r["check"],
                                    (" — " + r["summary"][0][:90]) if r["summary"] else ""))
+        for t in advice:
+            print("  [提示] " + t)
     sys.exit(1 if any_fail else 0)
 
 
@@ -5006,6 +5217,8 @@ def main(argv=None):
     p.set_defaults(f=cmd_cite_relevance)
     p = c.add_parser("bib"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_cite_bib)
     p = c.add_parser("list"); p.set_defaults(f=cmd_cite_list)
+    p = c.add_parser("evidence"); p.add_argument("draft"); p.add_argument("--file", help="默认：稿件同目录的 citation-evidence.json")
+    p.add_argument("--strict", action="store_true"); p.set_defaults(f=cmd_cite_evidence)
     p = c.add_parser("sample"); p.add_argument("--n", type=int, default=3); p.add_argument("--seed", type=int)
     p.set_defaults(f=cmd_cite_sample)
     p = c.add_parser("from-note"); p.add_argument("files", nargs="+")
@@ -5099,6 +5312,11 @@ def main(argv=None):
     p = po.add_parser("check"); p.add_argument("--before", required=True); p.add_argument("--after", required=True)
     p.add_argument("--citations-approved", action="store_true", help="研究者已批准引文改动：引文变化只提示，不报错")
     p.set_defaults(f=cmd_polish_check)
+
+    tl = top.add_parser("translate").add_subparsers(dest="cmd", required=True)
+    p = tl.add_parser("check"); p.add_argument("--source", required=True); p.add_argument("--target", required=True)
+    p.add_argument("--terms", help="术语表：每行“中文<Tab>英文”"); p.add_argument("--strict", action="store_true")
+    p.set_defaults(f=cmd_translate_check)
 
     rv_sub = top.add_parser("review").add_subparsers(dest="cmd", required=True)
     p = rv_sub.add_parser("verify")
