@@ -92,7 +92,7 @@ $agentCount = (Get-ChildItem (Join-Path $v ".claude\agents") -Filter *.md).Count
 Ok ($skillCount -eq $man0.skills.Count) "manifest skill count installed (got $skillCount)"
 Ok ($agentCount -eq $man0.agents.Count) "manifest agent count installed (got $agentCount)"
 $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
-$opusAgents = @("paper-writer-agent","academic-reviewer","causal-inference-agent","theory-agent")
+$opusAgents = @("paper-writer-agent","academic-reviewer","causal-inference-agent","theory-agent","theory-verifier-agent","citation-auditor")
 Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -notcontains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -contains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*opus" }).Count -eq 0) "model split is calibrated: reasoning/evaluator/writer agents use opus, execution agents use sonnet"
 $pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
 Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
@@ -339,7 +339,7 @@ Ok ((Hint "帮我梳理税收遵从的国内外文献，找出研究缺口") -ma
 Ok ((Hint "我的 DID 平行趋势成立吗") -match "/causal-inference-audit") "DID intent -> /causal-inference-audit"
 Ok ((Hint "我想完整做一个研究并推进") -match "/research-pipeline") "project intent -> /research-pipeline"
 Ok ((Hint "固定效应和随机效应的核心区别是什么") -eq "") "conceptual question -> no hint"
-Ok ((Hint "/literature-review 税收遵从") -eq "") "explicit slash command -> no hint"
+$hSlash = Hint "/literature-review 税收遵从"; Ok ($hSlash -match "^\[lit-sources\][^\[]*$" -and $hSlash -notmatch "\[routing\]") "explicit slash command -> no [routing] hint (literature-review gets only its [lit-sources] line)"
 Ok ((Hint "帮我识别一下这段话的语气") -eq "") "bare word 识别 alone -> no causal hint"
 Ok ((Hint "把数据清洗一下再说") -match "/econometric-analysis") "data cleaning intent -> /econometric-analysis"
 Ok ((Hint "复现包的 README 怎么写") -notmatch "/econometric-analysis") "replication package request is not routed to econometric-analysis"
@@ -1578,7 +1578,7 @@ Ok ($lintDom4 -notmatch 'pd/DOMAIN\.md[^\n]*domain-drift') "a project DOMAIN.md 
 $ecAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\econometrics-agent.md"), $enc)
 $rvAg = [IO.File]::ReadAllText((Join-Path $v17 ".claude\agents\academic-reviewer.md"), $enc)
 $agFree = @(Get-ChildItem (Join-Path $v17 ".claude\agents") -Filter *.md | Where-Object { $t = [IO.File]::ReadAllText($_.FullName, $enc); $t -notmatch '(?m)^(tools|disallowedTools|data_access_level):' -and $t -match '(?m)^effort:\s*medium' })
-Ok ($agFree.Count -eq 7 -and $ecAg -notmatch '唯一可用 Shell' -and $rvAg -notmatch '(?m)^effort:\s*high') "all 7 agents inherit every tool (no tools/disallowedTools/data_access_level) and run at effort medium"
+Ok ($man0.agents.Count -gt 0 -and $agFree.Count -eq $man0.agents.Count -and $ecAg -notmatch '唯一可用 Shell' -and $rvAg -notmatch '(?m)^effort:\s*high') "all manifest agents inherit every tool (no tools/disallowedTools/data_access_level) and run at effort medium"
 # native Claude Code CLI validator (strict mode) when claude is installed
 $claudeBin = Get-Command claude -ErrorAction SilentlyContinue
 if ($claudeBin) {
