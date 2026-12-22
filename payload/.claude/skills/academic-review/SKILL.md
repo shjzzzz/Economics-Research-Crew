@@ -12,7 +12,7 @@ task_type: open-ended
 让一个没有参与写作的审稿人判断研究是否站得住。审稿方不改稿；审什么、怎么分级、报告格式以 `academic-reviewer` 的定义为准，本 Skill 只管前后衔接。
 
 ## 2. 做法
-1. **先机检**（主会话跑，审稿 Agent 没有 Shell）：`python .claude/scripts/paper_tools.py` 的 `cite check <稿件>`、`report`、`spec summary`，把输出原样交给审稿人。
+1. **先机检**（主会话跑，审稿人只看结果）：`python .claude/scripts/paper_tools.py` 的 `cite check <稿件>`、`report`、`spec summary`，把输出原样交给审稿人。
 2. **派出 `academic-reviewer`**（按 `Templates/handoff.md`）：只给产物路径和机检输出，不给作者的推理。当前会话参与过写作时宜派独立上下文；做不到就在报告开头声明“独立性降低”。
 3. **核验报告**：`paper_tools.py review verify --review <报告> --manuscript <稿件>`，剔除误读与虚构文献，再原样呈现；有异议另列，不改报告。
 4. **研究者裁决**：存在 Fatal 时建议退回，不直接接受；Major 改后复审。

@@ -148,6 +148,8 @@ def _handle_stop(data):
     except OSError:
         pass
     reason = ("Stop 收口校验未通过（第 %d/3 次，建议修正以下问题后再结束）：\n" % tries) + "\n".join("  - " + p for p in problems[:6])
+    if len(problems) > 6:
+        reason += "\n  …（共 %d 项，仅列前 6 项）" % len(problems)
     if len(reason) > 1800:
         reason = reason[:1780] + "\n…（已截断，其余项请运行 paper_tools.py doctor 查看）"
     sys.stdout.buffer.write((json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -171,6 +173,7 @@ def main():
         return
     if problems:
         msg = "WARNING（草稿已写入，请修正）：\n" + "\n".join("  - " + p for p in problems[:8]) + \
+              ("\n  …（共 %d 项，仅列前 8 项）" % len(problems) if len(problems) > 8 else "") + \
               "\n引用键应来自 Meta/citation-map.json、结果应来自 Meta/results-ledger.json（登记后再引用）。导出 Word 用 paper_tools.py build（自动 lint）。\n"
         sys.stderr.buffer.write(msg.encode("utf-8"))
         sys.stderr.buffer.flush()

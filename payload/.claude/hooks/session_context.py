@@ -117,7 +117,7 @@ def context(raw, agy):
             n_hooks = len([f for f in os.listdir(hdir) if f.endswith(".py")]) if os.path.isdir(hdir) else 0
             lines.append("[ERC 热激活] 已清空旧记忆并载入最新配置（%d 条路径规则、%d 个 Hook、最新脚本与指令），无需重启终端。" % (n_rules, n_hooks))
         elif src == "compact":
-            lines.append("[ERC 智能提示] 已从压缩恢复：优先核对 CHECKPOINT.md 与当前阶段缺口；后续长会话建议在上下文变重前主动带焦点执行 /compact。")
+            lines.append("[ERC 智能提示] 已从压缩恢复：优先核对 CHECKPOINT.md 与当前阶段缺口。")
         if src != "resume":
             lp = orc.latest_session_pending(vault)
             if lp:

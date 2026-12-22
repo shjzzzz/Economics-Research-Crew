@@ -8,7 +8,7 @@ blocked so subagents never actually run (keeps cost bounded). It refuses to
 touch a vault that already has settings.local.json; the hook files are removed on exit.
 
 Usage:
-    python tests/routing_eval.py --vault <temp vault> [--model claude-opus-5-5]
+    python tests/routing_eval.py --vault <temp vault> [--model claude-opus-5-6]
                                  [--only id1,id2] [--max-turns 4] [--out DIR]
 
 Each case runs in a fresh headless session, sequentially (no concurrency).

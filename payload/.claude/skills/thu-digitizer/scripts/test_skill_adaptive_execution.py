@@ -10,6 +10,7 @@ class AdaptiveExecutionContractTests(unittest.TestCase):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("references/adaptive-execution.md", skill)
         self.assertIn("GPT-5.6 Sol", skill)
+        self.assertIn("Claude Opus 5.6", skill)
         self.assertIn("Claude Opus 5.5", skill)
         self.assertIn("Terra", skill)
         self.assertIn("model_assisted_candidate", skill)
