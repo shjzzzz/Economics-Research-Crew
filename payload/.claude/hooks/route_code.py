@@ -46,7 +46,7 @@ def econ_guard(lang, content):
         warns.append("脚本头缺少 DECISIONS LOG（未获确认的推断须标 [HUMAN: please confirm]）")
     if lang == "stata":
         if STATA_MM_RE.search(content):
-            warns.append("检测到 merge m:m（严禁静默多对多合并，先明确观测单位并聚合一侧）")
+            warns.append("检测到 merge m:m（默认不用多对多合并：先明确观测单位并聚合一侧；研究者批准后可用，并在 DECISIONS LOG 写明原因）")
         if STATA_CD_RE.search(content):
             warns.append("检测到 cd 切换目录（改用项目根路径宏以保证可复现）")
     extra_refs = [".claude/skills/econometric-analysis/references/data-discipline.md"]

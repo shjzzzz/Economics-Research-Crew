@@ -93,14 +93,20 @@ def main(settings_path, snippet_path, python_cmd=None):
                         h["timeout"] = snippet_timeout
                         changed = True
     if isinstance(snippet.get("permissions"), dict):
-        deny_want = snippet["permissions"].get("deny") or []
-        if deny_want:
-            perms = settings.setdefault("permissions", {})
-            deny_have = perms.setdefault("deny", [])
-            for rule in deny_want:
-                if rule not in deny_have:
-                    deny_have.append(rule)
-                    changed = True
+        ask_want = snippet["permissions"].get("ask") or []
+        deny_have = (settings.get("permissions") or {}).get("deny") or []
+        moved = [r for r in deny_have if r in ask_want]  # deny wins over ask: drop rules that earlier versions denied
+        if moved:
+            settings["permissions"]["deny"] = [r for r in deny_have if r not in ask_want]
+            changed = True
+        for kind in ("deny", "ask"):
+            want = snippet["permissions"].get(kind) or []
+            if want:
+                have = settings.setdefault("permissions", {}).setdefault(kind, [])
+                for rule in want:
+                    if rule not in have:
+                        have.append(rule)
+                        changed = True
     if changed or not os.path.exists(settings_path):
         os.makedirs(os.path.dirname(os.path.abspath(settings_path)), exist_ok=True)
         with open(settings_path, "w", encoding="utf-8", newline="\n") as fh:

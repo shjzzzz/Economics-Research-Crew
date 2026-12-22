@@ -9,7 +9,7 @@
   ```stata
   reghdfe y treat_post, absorb(unit_id year) vce(cluster unit_id)
   ```
-- **分批交错处理（Staggered Adoption）**（禁止静默只报普通 TWFE；尽可能至少报告两种异质性稳健估计量，并与 TWFE 对照解释差异）：
+- **分批交错处理（Staggered Adoption）**（默认不只报普通 TWFE，只报时写明理由并经研究者同意；尽可能至少报告两种异质性稳健估计量，并与 TWFE 对照解释差异）：
   - Callaway & Sant'Anna (2021)：`csdid y x, ivar(unit_id) time(year) gvar(first_treat) method(dripw)`（或 Stata 19 官方 `xthdidregress aipw`）
   - Sun & Abraham (2021)：`eventstudyinteract y lead* lag*, cohort(first_treat) control_cohort(never_treat) absorb(unit_id year) vce(cluster unit_id)`
   - Borusyak, Jaravel & Spiess (2024)：`did_imputation y unit_id year first_treat, horizons(0/5) pretrend(4) autosample`
@@ -29,10 +29,10 @@ ivreghdfe y x_exog (endog = z), absorb(unit_id year) cluster(cluster_var) first
 - 有效 F 分级判断：
   - `F >= 100`：常规 2SLS 推断通常可靠；
   - `10 <= F < 100`：常规 t 统计量偏误，补充 Anderson-Rubin / CLR 置信集（`condivreg` / `rivtest`）或 Lee et al. (2022) tF 调整；
-  - `F < 10`：弱工具变量，不得做常规 2SLS 因果推断。
+  - `F < 10`：弱工具变量，默认不做常规 2SLS 因果推断；研究者批准后可报告，注明弱工具与稳健区间。
 
 ### 1.3 断点回归（RDD）
-禁止目测带宽；默认采用 Calonico-Cattaneo-Titiunik MSE 最优带宽并报告 `[h/2, h, 2h]` 敏感性：
+默认不目测带宽，采用 Calonico-Cattaneo-Titiunik MSE 最优带宽并报告 `[h/2, h, 2h]` 敏感性：
 ```stata
 rddensity x, c(0)                         // 操纵密度检验
 rdplot    y x, c(0) binselect(esmv)       // 可视化
@@ -47,7 +47,7 @@ foreach mult in 0.5 1 2 {
 ### 1.4 聚类推断分级（按聚类数 G）
 - `G >= 50`：`vce(cluster cl)`（常规 CR1）可行；
 - `30 <= G < 50`：做小样本自由度校正或用 `boottest` 交叉验证；
-- `G < 30`（或处理集中在少数聚类）：**必须使用野靴法（Wild Cluster Bootstrap）**：
+- `G < 30`（或处理集中在少数聚类）：**默认使用野靴法（Wild Cluster Bootstrap）**，换用其他推断先经研究者同意：
   ```stata
   reghdfe y treat_post, absorb(unit_id year) vce(cluster state_id)
   boottest treat_post, cluster(state_id) boottype(wild) weight(rademacher) reps(9999) seed(20240101)

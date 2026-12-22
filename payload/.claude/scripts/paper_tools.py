@@ -2785,10 +2785,11 @@ def _polarity_counts(text):
 def cmd_polish_check(a):
     sb, sa = polish_signature(read_text(a.before)), polish_signature(read_text(a.after))
     errors, warns = [], []
+    cite_out = warns if a.citations_approved else errors  # the researcher approved the citation changes: report, do not fail
     for k in ("引文键", "结果占位符", "主张标注", "研究者问答标记", "正文数字", "否定词"):
         gone, new = multiset_diff(sb[k], sa[k])
         if gone or new:
-            errors.append("%s 有变化：减少 %s；新增 %s" % (k, gone[:8] or "无", new[:8] or "无"))
+            (cite_out if k == "引文键" else errors).append("%s 有变化：减少 %s；新增 %s" % (k, gone[:8] or "无", new[:8] or "无"))
     tb, ta = read_text(a.before), read_text(a.after)
     nb, pb = _polarity_counts(tb)
     na, pa = _polarity_counts(ta)
@@ -2800,7 +2801,7 @@ def cmd_polish_check(a):
         errors.append("数字方向极性翻转（正向/上升变为负向/下降）：%s" % "、".join(x for x in flipped_pos if x in (na - nb))[:60])
     gone = lost_citations(tb, ta)
     if gone:
-        errors.append("作者—年份引文丢失（作者和年份不得删除，也不得改成编号）：%s" % "；".join(gone[:8]))
+        cite_out.append("作者—年份引文丢失（默认不删作者和年份、不改成编号；研究者已批准时加 --citations-approved）：%s" % "；".join(gone[:8]))
     try:
         rules = load_tells(vault_of(a))[1]
     except SystemExit:  # no vault or no ai-tells.json: skip the wording comparison
@@ -2815,7 +2816,7 @@ def cmd_polish_check(a):
         warns.append("标题有变化（润色不应改章节标题）：%d → %d 个" % (len(sb["标题"]), len(sa["标题"])))
     print_findings(errors, warns)
     if not errors:
-        print("通过：引文键、{{res}} 占位符、主张标注、问答标记、正文数字与否定词与润色前完全一致。")
+        print("通过：%s{{res}} 占位符、主张标注、问答标记、正文数字与否定词与润色前完全一致。" % ("引文改动已获批准，见提示；" if a.citations_approved else "引文键、"))
     sys.exit(1 if errors else 0)
 
 
@@ -5092,6 +5093,7 @@ def main(argv=None):
     p = po.add_parser("scan"); p.add_argument("files", nargs="+"); p.add_argument("--strict", action="store_true")
     p.set_defaults(f=cmd_polish_scan)
     p = po.add_parser("check"); p.add_argument("--before", required=True); p.add_argument("--after", required=True)
+    p.add_argument("--citations-approved", action="store_true", help="研究者已批准引文改动：引文变化只提示，不报错")
     p.set_defaults(f=cmd_polish_check)
 
     rv_sub = top.add_parser("review").add_subparsers(dest="cmd", required=True)

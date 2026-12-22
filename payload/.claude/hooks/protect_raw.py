@@ -141,10 +141,10 @@ def main():
     if tool in ("Bash", "PowerShell"):
         cmd = ti.get("command", "") or ""
         ncmd = norm(cmd)
-        if FORCE_PUSH.search(cmd):
-            deny_hard("禁止强制推送（git push --force/-f），该操作不可逆，可能覆盖远端历史。")
         if IRREVERSIBLE_RM.search(cmd) and mentions_dir(ncmd, PROTECTED):
             deny_hard("禁止递归强制删除原始资料目录（03-Data/raw 或 02-Literature/_sources，含旧名 06-Data/raw、03-Literature/_sources），该操作不可逆。")
+        if FORCE_PUSH.search(cmd):
+            block("命令会强制推送（git push --force/-f），可能覆盖远端历史且难以恢复；确认是研究者要求的再放行。")
         n = norm(cmd)
         if any(pr in n for pr in PROTECTED):
             if DESTRUCTIVE.search(cmd):

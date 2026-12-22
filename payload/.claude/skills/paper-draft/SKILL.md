@@ -43,7 +43,7 @@ task_type: open-ended
 - 常见顺序：先写主体，再写稳健性与机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版参考见 `references/top-journal-writing.md` §7。写某一节前可读 `references/` 下对应的文件：`intro.md`、`abstract.md`、`theory.md`、`empirics.md`、`robustness.md`（稳健性、机制、异质性）、`results-tables-figures.md`（结果、表、图的解释，按经济学、管理学、社会学口径）、`conclusion.md`；目标是社会学刊时另读 `theory-sociology.md`。
 
 ## 3. 要留意的事
-- **引文**：不删文献、作者、年份和括号，不虚构；缺文献写 `⟦问：需要引用…⟧`。
+- **引文**：文献、作者、年份和括号默认不删（研究者批准后可改），不虚构；缺文献写 `⟦问：需要引用…⟧`。
 - **比例要有分母依据**：比例和份额写来源报告过的，或来源计数能证明分母就是句子所指整体的；否则给计数并标 `⟦问：分母⟧`。
 - **表图与正文数字同源**：同一数字用同一登记 id（表用 `results import <表.csv> --prefix t2`，图的作图数据同样登记），不手抄；已有稿件里的手写数字用 `results link <稿件>` 生成对照表，核对后 `--apply` 换成占位符；表图更新后 `results refresh`，按提示重读受影响的判断。
 - **措辞与证据相称**：相关不写成因果；证据不足写 `⟦问：…⟧`。

@@ -1170,7 +1170,7 @@ def diagnose_project(vault, path, st, fix=False):
             "kind": "context_bloat",
             "detail": "检测到 %d 次子代理回传超过 %d 字符（最高 %s 回传 %d 字符），可能引发主会话上下文膨胀" % (
                 len(bloated), SUBAGENT_BLOAT_CHARS, worst.get("agent", "?"), int(worst.get("final_chars") or 0)),
-            "fix": "按 Templates/handoff.md 要求：长内容落盘到项目文件，子代理仅回传路径 + ≤300 字结构化摘要",
+            "fix": "按 Templates/handoff.md 要求：长内容落盘到项目文件，子代理仅回传路径与结构化摘要",
         })
 
     return {

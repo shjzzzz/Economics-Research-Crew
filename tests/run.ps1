@@ -288,8 +288,8 @@ Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path="0
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path="02-Literature/_sources/p.pdf"}}) -eq 0) "Write NEW source allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Write"; cwd=$v; tool_input=@{file_path=$proc}}) -eq 0) "Write processed allowed"
 Ok ((Hook "protect_raw.py" @{tool_name="Bash"; cwd=$v; tool_input=@{command="rm 03-Data/raw/a.csv"}}) -eq "ask") "Bash rm raw asks"
-$fpDeny = @("git -C . push --force origin main", "git -c push.default=current push origin main -f", "git push --force", "git -C . push origin main" | ForEach-Object { [bool]((((@{tool_name="PowerShell"; cwd=$v; tool_input=@{command=$_}} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null) -join "") -match '"permissionDecision": "deny"') })
-Ok (($fpDeny -join ",") -eq "True,True,True,False") "protect_raw denies a force push behind git -C / -c options in PowerShell, not a plain push"
+$fpDeny = @("git -C . push --force origin main", "git -c push.default=current push origin main -f", "git push --force", "git -C . push origin main" | ForEach-Object { [bool]((((@{tool_name="PowerShell"; cwd=$v; tool_input=@{command=$_}} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 (Join-Path $payload ".claude\hooks\protect_raw.py") 2>$null) -join "") -match '"permissionDecision": "ask"') })
+Ok (($fpDeny -join ",") -eq "True,True,True,False") "protect_raw asks before a force push behind git -C / -c options in PowerShell, not a plain push"
 $jn = Join-Path $v "linkraw"; $null = New-Item -ItemType Junction -Path $jn -Target $rawDir
 try { Ok ((Hook "protect_raw.py" @{tool_name="Edit"; cwd=$v; tool_input=@{file_path=(Join-Path $jn "a.csv")}}) -eq "ask") "protect_raw asks for an Edit through a junction that points into 06-Data/raw" }
 finally { (Get-Item -LiteralPath $jn -Force).Delete() }
@@ -1145,6 +1145,9 @@ Ok ((PT @("polish","check","--before",$sg0,"--after",$sg1)) -match "rc=1" -and (
 Ok ((PT @("polish","check","--before",$orig,"--after",$good)) -match "通过") "polish check lets author-year citations move or change bracket style"
 $o = PT @("polish","check","--before",$orig,"--after",$bad)
 Ok ($o -match "引文丢失.*Paxson（1998）" -and $o -notmatch "引文丢失.*陈卫" -and $o -match "新增口语.*腰斩" -and $o -match "rc=1") "polish check reports lost author-year citations and new colloquial wording"
+Ok ((PT @("polish","check","--before",$orig,"--after",$bad,"--citations-approved")) -match "引文丢失.*Paxson（1998）") "polish check --citations-approved still lists the citation change"
+[IO.File]::WriteAllText($bad, "本文参考已有方法，家庭规模缩小（陈卫等，2026；Smith et al., 2020），占比下降约一半。`n", $enc)
+Ok ((PT @("polish","check","--before",$orig,"--after",$bad)) -match "rc=1" -and (PT @("polish","check","--before",$orig,"--after",$bad,"--citations-approved")) -match "rc=0") "polish check passes a citation removal only when the researcher approved it"
 [IO.File]::WriteAllText($bad, "占比腰斩并飙升，缺口被抹平。变量 a1116 待后续复核 [@a2020]。完美信息与完美共线不同。`n[@a2020; @b2021; @c2022; @d2023; @e2024] 讨论了这一问题。`n", $enc)
 $o = PT @("polish","scan",$bad)
 Ok ($o -match "口语夸张" -and $o -match "工作记录混入正文" -and $o -notmatch "文献堆砌") "polish scan flags colloquial and work-log wording, never asks to thin out citations"
@@ -1756,7 +1759,7 @@ Ok ($null -ne $stopRec.duration_ms -and $stopRec.duration_ms -ge 0 -and $trJson.
 $hoTxt = [IO.File]::ReadAllText((Join-Path $payload "Templates\handoff.md"), $enc)
 $rqTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\research-question\SKILL.md"), $enc)
 $tmTxt = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\theory-modeling\SKILL.md"), $enc)
-Ok ($hoTxt -match "≤300" -and $ingTxt -match "Prompt 注入" -and $rqTxt -match "link-map\.md" -and $tmTxt -match "link-map\.md") "handoff enforces summary compression, ingest-source isolates untrusted text, planning skills enforce Pre-RAG"
+Ok ($hoTxt -match "摘要压缩与落盘" -and $ingTxt -match "Prompt 注入" -and $rqTxt -match "link-map\.md" -and $tmTxt -match "link-map\.md") "handoff enforces summary compression, ingest-source isolates untrusted text, planning skills enforce Pre-RAG"
 Remove-Item -LiteralPath $v18b -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -2146,7 +2149,7 @@ $pr21 = Join-Path $v21 ".claude\hooks\protect_raw.py"
 $prSc21 = ((@{tool_name="Edit"; tool_input=@{file_path=(Join-Path $v21 ".claude\scripts\paper_tools.py")}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
 $prRm21 = ((@{tool_name="Bash"; tool_input=@{command="rm -rf 03-Data/raw"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
 $prFp21 = ((@{tool_name="Bash"; tool_input=@{command="git push --force origin main"}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $pr21 2>$null) -join "`n"
-Ok ($prSc21 -match '"permissionDecision":\s*"ask"' -and $prRm21 -match '"permissionDecision":\s*"deny"' -and $prFp21 -match '"permissionDecision":\s*"deny"') "protect_raw guards checker scripts (ask) and hard-denies irreversible rm -rf raw and git push --force"
+Ok ($prSc21 -match '"permissionDecision":\s*"ask"' -and $prRm21 -match '"permissionDecision":\s*"deny"' -and $prFp21 -match '"permissionDecision":\s*"ask"') "protect_raw asks for checker scripts and git push --force, and hard-denies rm -rf raw"
 $wmC21 = Join-Path $v21 ".claude\rules\wiki-maintenance.md"
 $wmA21 = Join-Path $v21 ".agents\rules\wiki-maintenance.md"
 Ok ((Test-Path $wmC21) -and (Test-Path $wmA21) -and ([IO.File]::ReadAllText($wmA21, $enc)) -notmatch "\.claude/") "wiki-maintenance path-scoped rule synced to both .claude/rules and .agents/rules"
@@ -2200,12 +2203,12 @@ Ok ($rrSt21.stage -eq "S11" -and $rrSt21.stages.S1.status -eq "skipped" -and $rt
 $mh21 = Join-Path $pkg "tools\merge_hooks.py"
 $sn21 = Join-Path $payload ".claude\settings.hooks.json"
 $stTmp21 = Join-Path $v21 ".claude\settings.deny-test.json"
-[IO.File]::WriteAllText($stTmp21, '{"permissions":{"allow":["Bash(pytest)"]}}', $enc)
+[IO.File]::WriteAllText($stTmp21, '{"permissions":{"allow":["Bash(pytest)"],"deny":["Bash(git restore *)","Bash(my-own *)"]}}', $enc)
 & $py -X utf8 $mh21 $stTmp21 $sn21 *> $null
 & $py -X utf8 $mh21 $stTmp21 $sn21 *> $null
 $set21 = Get-Content $stTmp21 -Raw -Encoding UTF8 | ConvertFrom-Json
-$deny21 = @($set21.permissions.deny)
-Ok (($deny21 -contains "Read(.env)") -and ($deny21 -contains "Bash(git push * --force*)") -and ($deny21 -contains "Bash(rm -rf 03-Data/raw*)") -and (@($set21.permissions.allow) -contains "Bash(pytest)") -and (($deny21 | Select-Object -Unique).Count -eq $deny21.Count)) "merge_hooks idempotently installs deterministic permissions.deny rules while preserving user allow rules"
+$deny21 = @($set21.permissions.deny); $ask21 = @($set21.permissions.ask)
+Ok (($deny21 -contains "Read(.env)") -and ($deny21 -contains "Bash(git clean *)") -and ($deny21 -contains "Bash(my-own *)") -and ($deny21 -contains "Bash(rm -rf 03-Data/raw*)") -and (@($set21.permissions.allow) -contains "Bash(pytest)") -and (($deny21 | Select-Object -Unique).Count -eq $deny21.Count)) "merge_hooks idempotently installs deterministic permissions.deny rules while preserving user allow rules"
 $agRev21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc)
 $agCau21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\causal-inference-agent.md"), $enc)
 $agThy21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\theory-agent.md"), $enc)
@@ -2225,9 +2228,9 @@ $revTpl21 = Join-Path $v21 "Templates\REVIEW.md"
 Ok ((Test-Path $verSkC21) -and (Test-Path $verSkA21) -and ([IO.File]::ReadAllText($verSkA21, $enc)) -notmatch "\.claude/" -and (Test-Path $revTpl21) -and ([IO.File]::ReadAllText($revTpl21, $enc)) -match "Minor / Nit 点到为止") "/verify skill (Claude + agy) and Templates/REVIEW.md are installed and synced"
 $prBr21 = ((& $py -X utf8 $orc21 --vault $v21 pr-brief --json 2>&1) -join "`n") | ConvertFrom-Json
 Ok ($LASTEXITCODE -eq 0 -and $prBr21.body -match "revise-rr" -and $prBr21.body -match "gh pr create --draft" -and $prBr21.body -match "禁止自动") "orchestrator pr-brief generates draft PR summary bound to active profile without auto-merge"
-Ok (($deny21 -contains "Bash(gh pr merge *)") -and ($deny21 -contains "Bash(gh api *merge*)") -and ($deny21 -contains "Bash(git restore *)") -and ($deny21 -contains "Bash(git checkout -- *)")) "permissions.deny blocks irreversible gh merge and git checkout/restore commands"
-$shG21 = @($deny21 | Where-Object { $_ -match '^Bash\((git|gh) ' })
-Ok ($shG21.Count -gt 0 -and @($shG21 | Where-Object { $deny21 -notcontains ($_ -replace '^Bash', 'PowerShell') }).Count -eq 0 -and $deny21 -contains "Bash(git push --force*)" -and $deny21 -contains "Bash(git push -f*)") "git and gh deny rules cover both the Bash and the PowerShell tool, force flag first or last"
+Ok (($ask21 -contains "Bash(gh pr merge *)") -and ($ask21 -contains "Bash(gh api *merge*)") -and ($ask21 -contains "Bash(git restore *)") -and ($ask21 -contains "Bash(git checkout -- *)") -and @($ask21 | Where-Object { $deny21 -contains $_ }).Count -eq 0) "gh merge and git checkout/restore ask the researcher; an upgrade moves them out of the old deny list"
+$pm21 = @($deny21) + @($ask21); $shG21 = @($pm21 | Where-Object { $_ -match '^Bash\((git|gh) ' })
+Ok ($shG21.Count -gt 0 -and @($shG21 | Where-Object { $pm21 -notcontains ($_ -replace '^Bash', 'PowerShell') }).Count -eq 0 -and $ask21 -contains "Bash(git push --force*)" -and $ask21 -contains "Bash(git push -f*)") "git and gh deny/ask rules cover both the Bash and the PowerShell tool, force flag first or last"
 $wtDir21 = Join-Path $v21 ".git"
 [IO.File]::WriteAllText($wtDir21, "gitdir: /tmp/fake-worktree`n", $enc)
 $scWt21 = ((@{cwd=$v21; source="startup"} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null) -join "`n"

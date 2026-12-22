@@ -30,7 +30,7 @@ task_type: outcome-gradable
 4. **负向自检（防假绿）**：可确认 1 项“本应失败”的边界条件仍能被拦截；为通过检查而弱化断言或跳过检查会造成假绿。
 
 ## 2. Worktree 与 PR 协作检查（可选）
-- 若在独立实验/返修分支（`git worktree`）工作，核验通过后可运行 `python .claude/scripts/orchestrator.py pr-brief` 生成结构化摘要，并用 `gh pr create --draft --body-file <文件>` 创建草稿 PR；**绝不自动执行 `gh pr merge`**，合并与关卡决定归研究者。
+- 若在独立实验/返修分支（`git worktree`）工作，核验通过后可运行 `python .claude/scripts/orchestrator.py pr-brief` 生成结构化摘要，并用 `gh pr create --draft --body-file <文件>` 创建草稿 PR；`gh pr merge` 先经研究者批准，合并与关卡决定归研究者。
 - 若存在 `REVIEW.md` 或 `Templates/REVIEW.md`，开 PR 前先按其逐项自查（Fatal 归零、Minor 不超过 5 条）。
 
 ## 3. 输出格式

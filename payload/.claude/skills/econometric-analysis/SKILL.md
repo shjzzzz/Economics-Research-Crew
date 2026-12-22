@@ -17,17 +17,17 @@ task_type: open-ended
 - **人机分工（四级决策）**：
   - **ASK（阻塞，先给 2–4 个带权衡选项，不擅自替研究者拍板）**：观测单位与复合主键、处理/结果定义、聚类层级、合并基数与未匹配行处置、不可逆样本删减、PII 处置。
   - **DEFAULT + flag（采用默认并显式说明覆盖方式）**：交错 DID 默认异质性稳健估计量（如 Callaway-Sant'Anna，对照报 TWFE）；RDD 用 `rdrobust` MSE 最优带宽并报 `[h/2, h, 2h]`；聚类数 `G >= 50` 用 CR1、`30 <= G < 50` 用 CR2/小样本校正、`G < 30` 用 Wild Cluster Bootstrap；弱工具看 Olea-Pflueger 有效 F（`F >= 100` 常规推断，`10 <= F < 100` 补 AR 或 Lee 2022 tF 区间，`F < 10` 不做常规 2SLS 因果结论）；三线表 `booktabs` + Within-R²。
-  - **DOCUMENT（写入脚本头 `DECISIONS LOG`）**：推断的观测单位与断言、每步样本过滤理由与前后 N、合并的 `only_master/only_using` 计数、估计量选择或切换（**禁止静默切换估计量**）；未获研究者确认的推断标注 `[HUMAN: please confirm]`。
+  - **DOCUMENT（写入脚本头 `DECISIONS LOG`）**：推断的观测单位与断言、每步样本过滤理由与前后 N、合并的 `only_master/only_using` 计数、估计量选择或切换（切换先说明理由，研究者同意后再换）；未获研究者确认的推断标注 `[HUMAN: please confirm]`。
   - **PROCEED（直接做）**：固定随机种子、ID 唯一性断言（`isid`/`duplicated().sum()==0`/`!anyDuplicated`）、项目根动态路径（不用 `cd`）、原始层只读、代码直出表图（不手抄数字）。
 
 ## 3. 执行与按需参考库
 长任务可派 `econometrics-agent`。**按需只读对应参考文件**（不预加载全部）：
-- 数据纪律、ID 契约、合并核查（禁 `m:m`）、Stata DIME 清洗与宏观 API 采集：`.claude/skills/econometric-analysis/references/data-discipline.md`
+- 数据纪律、ID 契约、合并核查（默认不用 `m:m`）、Stata DIME 清洗与宏观 API 采集：`.claude/skills/econometric-analysis/references/data-discipline.md`
 - Stata 现代计量配方（`reghdfe`/`csdid`/`ivreg2`/`weakivtest`/`rdrobust`/`boottest`）：`.claude/skills/econometric-analysis/references/stata-recipes.md`
 - R 现代计量配方（`fixest`/`did`/`didimputation`/`ivDiag`/`rdrobust`/`fwildclusterboot`）：`.claude/skills/econometric-analysis/references/r-recipes.md`
 - Python 面板与计量配方（`pyfixest`/`linearmodels`/`statsmodels` 与跨语言提示）：`.claude/skills/econometric-analysis/references/python-recipes.md`
 - 回归表/平衡表代码直出规范（`esttab`/`modelsummary`/`etable` + `results import` 双轨）：`.claude/skills/econometric-analysis/references/tables-export.md`
-- 计量检验力（MDE）、多重假设检验（Romano-Wolf/FDR）与回归前分布/零值/交叠诊断（禁事后观测功效、防泄漏）：`.claude/skills/econometric-analysis/references/power-and-eda.md`
+- 计量检验力（MDE）、多重假设检验（Romano-Wolf/FDR）与回归前分布/零值/交叠诊断（不用事后观测功效、防泄漏）：`.claude/skills/econometric-analysis/references/power-and-eda.md`
 - 空间矢量与地理计量（`geopandas` CRS 投影红线、空间连接基数审计、坐标脱敏）：`.claude/skills/econometric-analysis/references/spatial-geodata.md`
 
 **软件分工（研究者偏好）**：清洗与变量构造优先用 Python（pandas、numpy、pyarrow）；回归优先用 Stata，没有对应命令再找 R 包，最后用 Python。Stata 的 `.do` 写详细中文注释，`log using` 留日志，结尾导出 CSV（星号 *** 1%、** 5%、* 10%；esttab 写 `star(* 0.10 ** 0.05 *** 0.01)`；单元格纯文本）；研究者想自己跑时给出运行命令，跑完读日志入簿，否则可直接运行。Python 与 R 直接运行。

@@ -109,7 +109,7 @@ def context(raw, agy):
         src = data.get("source") or "startup"
         git_marker = os.path.join(vault, ".git")
         if os.path.isfile(git_marker):
-            lines.append("[ERC Worktree 隔离环境] 当前位于独立 git worktree 分支；完成后运行 `/verify` 与 `orchestrator.py pr-brief`，再用 `gh pr create --draft` 提交评审（禁止自动 merge）。")
+            lines.append("[ERC Worktree 隔离环境] 当前位于独立 git worktree 分支；完成后运行 `/verify` 与 `orchestrator.py pr-brief`，再用 `gh pr create --draft` 提交评审（merge 先经研究者批准）。")
         if src == "clear":
             rdir = os.path.join(vault, ".claude", "rules")
             hdir = os.path.join(vault, ".claude", "hooks")
