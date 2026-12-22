@@ -12,7 +12,8 @@
 | 旧摘要先拆表、附改动表 | SKILL.md Mode B | ADAPT | 原只写“缺的列为问题”，没有拆解步骤 | abstract.md | paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance |
 | 数字分三档 | claim-calibration.md §4 | ADAPT | 补一条：不利的主结果不降档 | abstract.md | paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance |
 | 文风规则有两面 | style-rules.md §1 | ADAPT | 防止润色矫枉过正 | paper-polish/SKILL.md §3 | paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance |
-| 摘要和引言不写局限与失利结果 | SKILL.md Hard rules、claim-calibration.md §6 | REJECT | 与 ERC“不利结果照写”冲突，会误导读者 | — | 不适用 |
+| 摘要和引言不设局限段、不写防御性声明 | SKILL.md Hard rules | ADAPT | 与 ERC“正面推进”一致；按内容规定写在哪里 | top-journal-writing.md §4 | 无：写作判断，不能机检 |
+| 摘要和引言略去失利结果 | claim-calibration.md §6 | REJECT | 不利的主结果和改变主结论的结果必须保留，否则误导读者 | — | 不适用 |
 | 按语料分位数检查句长、数字、连接词 | corpus-profile.md、check_draft.py | REJECT | 样本是 55 篇英文计算机视觉与机器学习获奖论文，不能外推到中文经管社稿件 | — | 不适用 |
 | 例句库与短语库 | references/exemplars | REJECT | 例句版权归原作者；ERC 用研究者自备的 Templates/exemplars.md | — | 不适用 |
 | 破折号禁令、CVPR 模板、TikZ 图 | latex-output.md、figures.md | REJECT | 作者个人偏好或领域专用（按 SKILL.md 描述判断） | — | 不适用 |

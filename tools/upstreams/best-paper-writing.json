@@ -87,17 +87,28 @@
       "tests": [
         "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
       ]
+    },
+    {
+      "id": "positive-front-matter-with-honest-results",
+      "adopted": "2026-12-23",
+      "note": "Abstract and introduction carry no limitations paragraph, but unfavourable main results and any result that changes the main conclusion stay in; other adverse results go in the body.",
+      "erc_files": [
+        "payload/.claude/skills/paper-draft/references/top-journal-writing.md",
+        "payload/.claude/skills/paper-draft/references/abstract.md",
+        "payload/.claude/skills/paper-draft/references/intro.md"
+      ],
+      "tests": [],
+      "untested": "placement rule in prose; whether a manuscript misleads is a judgement"
     }
   ],
   "explicitly_excluded": [
     {
-      "id": "hide-limitations-and-losses",
+      "id": "omit-unfavourable-results",
       "keywords": [
-        "no limitations",
         "scoped to the wins",
-        "disclaimer"
+        "do not list losses"
       ],
-      "reason": "Leaving losses and limits out of the abstract and introduction conflicts with ERC's rule that unfavourable and null results are reported as found"
+      "reason": "Only the no-limitations-paragraph half is adopted; omitting an unfavourable main result, or one that changes the main conclusion, would mislead readers"
     },
     {
       "id": "cv-corpus-thresholds",
