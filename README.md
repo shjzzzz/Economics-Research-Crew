@@ -87,7 +87,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | `kb_search.py` | `index`、`search`、`orient`、`check-cites`、`stats`、`eval` | 全库**本地**全文召回（SQLite FTS5 + BM25，中文字 bigram，`Meta/aliases.csv` 中英同义展开，`--expand-links` 沿双链扩展）；纯标准库、不调用任何模型、不联网；`orient` 一步输出别名组、MOC 枢纽与按年份排序的来源时间线；`check-cites` 机检笔记中所有 `[source: ...]` 与 `[@key]` 真实存在；命中带 `cite_key`/标题路径/行号锚点与 `coverage`（命中查询词比例，弱匹配会提示），供 `/query-wiki` 跨文献问答召回；结果登记簿与规格账本也进入索引（`--scope meta`，每条一节），可查“这个数来自哪个规格”；`eval` 用“问题 → 应命中来源”清单算 recall@k、MRR 与无答案陷阱题拒答率（`trap_refusal_rate`）；索引放库内 `.erc-index/`（自忽略，可随时重建）；命中只是线索，结论须回到原文核对 |
 | `tools/check_upstreams.py` | `list`、`check [--repo NAME] [--out FILE] [--json]`、`verify`、`mark-audited --repo NAME --sha S [--tag T]` | **零 LLM 额度**一次检测全部上游（`academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers`、`Auto-Empirical-Research-Skills`、`agy-wiki`、`SuperARIS`、`agentero`、`opendockit`），按各自清单映射受影响模块并输出原生适配简报；**上游演进层**全在 `tools/upstreams/`：每个上游一份清单（`<名>.json`，加第 4、5 个上游只需加一份清单），每次审计一份评估记录（`reviews/<名>-<日期>.md`，ADOPT/ADAPT/INSPIRE/REJECT 表；没有记录 `mark-audited` 拒绝前移基线），每个已采纳设计挂上测试锚点（`verify` 离线核对，锚点失效即报错）；GitHub Actions 每周一自动运行，有更新时开 issue，**只检测，不自动改库** |
 | `tools/check_ars_updates.py` | `check [--out FILE] [--json]`、`mark-audited --tag T --sha S` | ARS 单上游检测（`check_upstreams.py` 的底层，保持兼容） |
-| `tools/erc_cli.py` + `install.sh` | `install / test / sync / check-ars / check-upstreams` | Windows 11 与 macOS / Linux 跨平台安装、校验与同步，自动适配 `python` / `python3` hook 命令 |
+| `tools/erc_cli.py` + `install.sh` | `install / update-all / test / sync / check-ars / check-upstreams` | Windows 11 与 macOS / Linux 跨平台安装、校验与同步，自动适配 `python` / `python3` hook 命令 |
 | 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据、确认引文/结果、手改机读账本或写 Zotero 云端时弹窗由研究者决定（派发 Agent 不拦截，只记录）；草稿未知引文/结果即时告警；改稿前自动备份到 `paper/versions/`；新建 Stata/R/Python 脚本自动归入 `09-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
 
 ---
@@ -113,7 +113,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | **操作系统** | **Windows 11** | `Install-EconomicsResearchCrew.ps1`（PS 5.1 / 7）或 `python tools/erc_cli.py` | hook 命令优先 `py -3`（无 py 启动器时回退 `python`） | 已双宿主全量测试（项数见 `tools/manifest.json` 的 `expected_tests`，全量运行时自动比对） |
 | **操作系统** | **macOS / Linux** | `./install.sh`（封装 `python3 tools/erc_cli.py`，纯 LF） | 自动适配为 `python3` | Python 模拟全量通过 + `bash -n` 通过；实体 macOS 未实机运行 |
 | **AI CLI** | **Claude Code** | `CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`、`.claude/{skills,agents,scripts,hooks}/`（原生 `effort`/`disallowedTools`/`PowerShell`） | `.claude/settings.json`（全部 hooks，含 `SessionStart` 状态恢复与 `timeout: 10`） | 已测试（含 `claude plugin validate --strict`） |
-| **AI CLI** | **Antigravity (`agy`)** | 根 `AGENTS.md`（`ERC:BEGIN…END`，≤24 KB）、`.agents/{skills,agents,scripts,hooks}/` | `.agents/hooks.json`（`protect_raw` + `routing_hint`） | 已冒烟测试 |
+| **AI CLI** | **Antigravity (`agy`)** | 根 `AGENTS.md`（`ERC:BEGIN…END`，≤24 KB）、`.agents/{skills,agents,scripts,hooks}/` | `.agents/hooks.json`（`protect_raw`、`require_outline`、`routing_hint`、`session_context`） | 已冒烟测试 |
 | **AI CLI** | **Codex CLI** | 同上 `AGENTS.md` + `.agents/{skills,agents,scripts}/` | 无（原始数据保护靠规则约束） | 仅结构生成，**未运行测试** |
 
 ---

@@ -20,7 +20,7 @@
         "payload/.claude/hooks/routing_hint.py"
       ],
       "tests": [],
-      "test_note": "Level-3 Zotero-to-RAG/Wiki bridge reference and [zotero] routing hint"
+      "untested": "Level-3 Zotero-to-RAG/Wiki bridge reference and [zotero] routing hint; no automated assertion yet"
     }
   ],
   "explicitly_excluded": [

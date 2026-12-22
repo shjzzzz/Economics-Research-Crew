@@ -1,5 +1,5 @@
 {
-  "_comment": "Intent -> project Skill trigger table used by hooks/routing_hint.py. Ordered by priority: the first matching entry is the primary route. Patterns are Python regexes, matched case-insensitively against the user's prompt.",
+  "_comment": "Intent -> project Skill trigger table used by hooks/routing_hint.py. Ordered by priority: the first matching entry is the primary route. Patterns are Python regexes, matched case-insensitively against the user's prompt. capabilities: optional tools suggested only when a pattern matches and the tool is installed (kinds: mcp, cli, plugin; any one suffices).",
   "routes": [
     {
       "skill": "research-pipeline",
@@ -299,6 +299,36 @@
         "(事件研究|平行趋势|系数|折线|趋势|柱状|条形|散点|分箱|核密度|分布|异质性|调节效应|误差棒|平衡性|双\\s*Panel|多子)图",
         "可视化|绘图|作图|配图|\\b(matplotlib|seaborn|ggplot2?|coefplot|iplot|errorbar|binscatter)\\b"
       ]
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "statspai",
+      "kinds": ["mcp"],
+      "patterns": [
+        "双重差分|工具变量|断点回归|合成控制|处理效应|平行趋势|事件研究(?!图)|因果(推断|效应|估计)",
+        "(?<![A-Za-z])(?-i:DID|DiD|IV|RDD|PSM)(?![A-Za-z])"
+      ],
+      "hint": "做因果设计识别、估计前预检与稳健性诊断"
+    },
+    {
+      "name": "context7",
+      "kinds": ["mcp", "plugin"],
+      "patterns": [
+        "官方文档|\\bcontext7\\b|\\b(library|package|API)\\s+docs?\\b",
+        "(Python|(?<![A-Za-z])R|Stata|npm)\\s*(包|库).{0,12}(文档|用法|参数|版本|默认值)",
+        "(命令|接口|API|SDK).{0,8}(文档|用法|参数|默认值)"
+      ],
+      "hint": "查库、包与命令的当前文档"
+    },
+    {
+      "name": "playwright-cli",
+      "kinds": ["cli"],
+      "patterns": [
+        "动态(网页|页面|加载)|浏览器自动化|\\bplaywright\\b|(JS|JavaScript)\\s*渲染",
+        "(网页|页面).{0,6}(截图|点击|翻页|渲染)"
+      ],
+      "hint": "打开需要脚本渲染或交互的动态网页"
     }
   ]
 }

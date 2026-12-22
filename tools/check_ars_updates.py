@@ -88,7 +88,7 @@ def classify_text(text, manifest):
     if caps:
         return "relevant", caps, files
     for ex in manifest.get("explicitly_excluded", []):
-        if any(k.lower() in low for k in ex.get("keywords", [])):
+        if isinstance(ex, dict) and any(k.lower() in low for k in ex.get("keywords", [])):  # plain strings are notes
             return "excluded", [ex["id"]], []
     return "unclassified", [], []
 

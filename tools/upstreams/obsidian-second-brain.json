@@ -85,6 +85,14 @@
         "session_context truncation cuts on a line boundary and names the omitted memory file"
       ],
       "adopted": "2026-12-09"
+    },
+    {
+      "id": "claude-config-dir-aware-detection",
+      "note": "native rewrite (6c224053, 580e3667 idea): routing_hint looks up MCP servers and plugins under CLAUDE_CONFIG_DIR when it is set",
+      "tests": [
+        "routing_hint reads MCP and plugin names from CLAUDE_CONFIG_DIR when it is set"
+      ],
+      "adopted": "2026-12-22"
     }
   ],
   "candidate_patterns": [

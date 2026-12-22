@@ -100,14 +100,14 @@ claude
 
 | Hook | 事件 | 作用 |
 |---|---|---|
-| `session_context.py` | SessionStart（含 startup / resume / compact） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
+| `session_context.py` | SessionStart（含 startup / resume / compact；agy 新会话同样生效） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
 | `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 弹窗请研究者确认后才覆盖/修改 `03-Data/raw` 与 `02-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
 | `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 派 Agent 不拦截，只记录到 run ledger；直接编辑 `citation-map.json`、`results-ledger.json`，以及 `cite confirm`、`results confirm|waive`、`cite zotero-note --yes`，弹窗由研究者放行或拒绝 |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
 | `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `09-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则弹窗询问；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`03-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
 | `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 修改已有的 `paper/outline.md`、`draft*.md`、`polished.md`、`final.md` 前自动备份到 `paper/versions/` 并记 `change-log.md`；不提醒、不拦截；异常输入 fail-open |
-| `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示；研究类提问另按 `Meta/thinking-paradigms.md` 的触发词自动注入若干（通常不超过 3 个）不同领域的思维范式（不阻断） |
+| `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示；研究类提问另按 `Meta/thinking-paradigms.md` 的触发词自动注入若干（通常不超过 3 个）不同领域的思维范式；`capabilities` 列表里的 MCP / CLI / 插件（如 `statspai`、`context7`、`playwright-cli`）只在提示词匹配且本机已装时提示可用，只读名称、不输出配置（不阻断） |
 | `orchestrator_record.py` | SubagentStart / SubagentStop | 将 Agent 派出起止追加记录至 `Meta/run-ledger.jsonl`（不存消息正文） |
 
 **局限**：对 Bash/PowerShell 仅做关键字启发式识别，无法覆盖所有 shell 写法；异常输入 fail-open。无人应答的运行（如 `claude -p`）中弹窗等于拒绝；agy 没有等价的强制弹窗，`protect_raw` 在 agy 仍直接拒绝。Hooks 是安全增强层而非沙箱，Git 与备份仍不可替代。
@@ -147,10 +147,11 @@ claude
 ## 10. 多平台与跨系统支持（Windows 11 / macOS；Claude Code / Antigravity `agy` / Codex CLI）
 - **跨系统安装**：Windows 11 使用 `Install-EconomicsResearchCrew.ps1`（或 `python tools/erc_cli.py`）；macOS / Linux 使用 `./install.sh --vault ~/MyVault [--platform all] [--with-hooks]`（自动将 hooks 里的命令适配为 `python3`；Windows 11 优先用 `py -3`，无 py 启动器时回退 `python`，以避开 Microsoft Store 的 `python` 占位程序）。
 - **多 CLI 自适应**：`-Platform auto` / `--platform auto` 自动检测本机 CLI，也可用 `claude` / `agy` / `codex` / `all` 指定；`payload/.claude/` 是唯一源。
+- **一次升级多个库**：`python tools/erc_cli.py update-all --root <上级目录> [--dry-run]` 对该目录下每个含 `.erc-installed.json` 的直接子目录执行 `install --update --with-hooks --platform auto`；你改过的 `.claude/`、`.agents/` 文件不覆盖、只列出（单库用 `install --update --keep-edited`），一个库失败不影响其余。
 - **上游自适应追踪**：运行 `python tools/check_upstreams.py check`（或 macOS `./install.sh check-upstreams`）按各上游的能力映射表检测 `academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers` 的新版本，输出原生适配简报（零 LLM 额度，只借设计模式，不拷贝代码）。GitHub Actions 每周一自动运行，有更新时开 issue。采纳始终由研究者审阅后原生重写；完成后用 `mark-audited --repo <名称> --sha <sha> [--tag <tag>]` 推进基线。
 - agy 与 Codex 共用根目录 `AGENTS.md`（自包含 `ERC:BEGIN…ERC:END` 区块，压控在 ≤24,000 字节上限内）、`.agents/skills/`、`.agents/agents/`、`.agents/scripts/`。安装器在纯 agy/Codex 环境下也会自动调用 `.agents/scripts/wiki_lint.py map` 生成双地图。
 - 修改库内 `CLAUDE.local.md` 或 `.claude/ECONOMICS-RESEARCH.md` 后，运行 `.\Sync-AgentsMd.ps1 -VaultPath <库>` 同步 `AGENTS.md` 区块（`-Check` 只查不写）。
-- agy 在 `-WithHooks` 下安装 `protect_raw.py`（放行时返回 `ask`，不自动批准）与 `routing_hint.py`；Codex 无 hook，原始材料只读靠规则约束。
+- agy 在 `-WithHooks` 下安装 `protect_raw.py`（放行时返回 `ask`，不自动批准）、`require_outline.py`、`routing_hint.py` 与 `session_context.py`（SessionStart：注入活跃项目状态与 `Meta/memory/`）；Codex 无 hook，原始材料只读靠规则约束。
 
 ## 11. 自定义、扩展与常见问题
 - **自定义**：修改 `.claude/agents/*.md`、`.claude/skills/<name>/SKILL.md`、`Meta/style-guide.md`、`Meta/ai-tells.json` 后运行 `Test-EconomicsResearchCrew.ps1` 检查结构。升级用 `-Update`：未改过的 ERC 文件就地更新、不留备份；你改过的规范与模板不覆盖，只在控制台列出；账本（`Meta/index.md`、`log`、`decisions`、`memory/` 等）从不改动。

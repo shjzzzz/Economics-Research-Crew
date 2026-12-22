@@ -9,6 +9,8 @@ and installed AI CLIs (`claude`, `agy`, `codex`). --update replaces unedited ERC
 Usage:
   python3 tools/erc_cli.py install --vault PATH [--platform auto|claude|agy|codex|all]
                                    [--with-hooks] [--with-extras] [--update] [--dry-run]
+                                   [--keep-edited]
+  python3 tools/erc_cli.py update-all --root DIR [--dry-run]
   python3 tools/erc_cli.py test --vault PATH
   python3 tools/erc_cli.py sync --vault PATH [--check]
   python3 tools/erc_cli.py check-ars [--out FILE] [--json] [--mock JSON]
@@ -101,7 +103,7 @@ def copy_payload(src_dir, dst_dir, ctx):
     """Copy new files. With --update, a file that differs from the release is:
     user-owned ledger -> left alone; program file (.claude/.agents) or unedited since the last
     install -> replaced in place (no backup copy); edited spec/template -> kept and listed.
-    Nothing is left beside the original."""
+    With --keep-edited, edited program files are kept and listed too. Nothing is left beside the original."""
     if not os.path.isdir(src_dir):
         return
     vault, st = ctx["vault"], ctx["state"]["files"]
@@ -120,7 +122,7 @@ def copy_payload(src_dir, dst_dir, ctx):
                     print("  跳过(已存在): %s" % rel)
                 elif any(rel == u or (u.endswith("/") and rel.startswith(u)) for u in USER_OWNED):
                     pass  # researcher's ledger: never touched by upgrades
-                elif rel.startswith((".claude/", ".agents/")) or st.get(rel) == cur:
+                elif st.get(rel) == cur or (rel.startswith((".claude/", ".agents/")) and not ctx["keep_edited"]):
                     if not ctx["dry_run"]:
                         shutil.copyfile(s, d)
                     ctx["seen"][rel] = new
@@ -132,6 +134,9 @@ def copy_payload(src_dir, dst_dir, ctx):
                 os.makedirs(os.path.dirname(d), exist_ok=True)
                 shutil.copyfile(s, d)
             ctx["seen"][rel] = new
+    if not ctx["dry_run"]:  # record now: if a later step fails, our own files must not look researcher-edited next time
+        st.update(ctx["seen"])
+        save_state(vault, ctx["state"])
 
 
 def merge_claude_md(cur, tpl_body, base, no_keep=False):
@@ -173,7 +178,7 @@ def cmd_install(a):
     print("系统：%s（hook python=%s）；平台：%s（--platform %s；本机检测到：%s）" % (
         os_label, py_cmd, ", ".join(platforms), a.platform, ", ".join(detected) or "无"))
 
-    ctx = {"vault": vault, "update": a.update, "dry_run": a.dry_run, 
+    ctx = {"vault": vault, "update": a.update, "dry_run": a.dry_run, "keep_edited": a.keep_edited,
            "state": load_state(vault), "seen": {}, "replaced": [], "incoming": []}
     notes = []
 
@@ -329,6 +334,27 @@ def cmd_install(a):
             print("  " + p)
     print("完成。%s" % ("（dry-run，未写入文件）" if a.dry_run else ""))
     return 0
+
+
+def cmd_update_all(a):
+    """install --update on every direct subdirectory of --root that ERC was installed into; a failure never stops the rest."""
+    root = os.path.abspath(os.path.expanduser(a.root))
+    if not os.path.isdir(root):
+        sys.exit("目录不存在：%s" % root)
+    vaults = [v for v in (os.path.join(root, n) for n in sorted(os.listdir(root))) if os.path.isfile(os.path.join(v, STATE_FILE))]
+    failed = []
+    for v in vaults:
+        print("\n== %s" % v, flush=True)
+        try:
+            rc = main(["install", "--vault", v, "--platform", "auto", "--with-hooks", "--update", "--keep-edited"]
+                      + (["--dry-run"] if a.dry_run else []))
+        except (Exception, SystemExit) as e:
+            rc = e
+        if rc != 0:
+            print("  失败：%s" % rc)
+            failed.append(v)
+    print("\n共 %d 个库，失败 %d 个%s" % (len(vaults), len(failed), "：" + "、".join(failed) if failed else ""))
+    return 1 if failed else 0
 
 
 def parse_frontmatter_simple(path):
@@ -488,10 +514,16 @@ def main(argv=None):
     pi.add_argument("--with-hooks", action="store_true")
     pi.add_argument("--with-extras", action="store_true")
     pi.add_argument("--update", action="store_true")
+    pi.add_argument("--keep-edited", action="store_true", help="with --update: keep .claude/.agents files edited since the last install")
     pi.add_argument("--dry-run", action="store_true")
     pi.add_argument("--target-os", choices=["macos", "windows", "linux"], help="Override OS detection (for testing)")
     pi.add_argument("--python-cmd", help="Override hook python command (e.g. python3, python or 'py -3')")
     pi.set_defaults(f=cmd_install)
+
+    pa = sub.add_parser("update-all")
+    pa.add_argument("--root", required=True, help="folder whose direct subfolders are vaults")
+    pa.add_argument("--dry-run", action="store_true")
+    pa.set_defaults(f=cmd_update_all)
 
     pt = sub.add_parser("test")
     pt.add_argument("--vault", required=True)

@@ -14,6 +14,8 @@ context ("this request maps to /skill; invoke it first"). It never blocks.
 - A prompt that names a document file the optional OpenDocKit engine reads (.pdf .docx .pptx .hwp .hwpx .odt .ods
   .odp .rtf .epub .doc .ppt .xls .mht .mhtml .mbox; also typed as "/skill ...") gets a [document] line: read its text
   through `wiki_lint.py inspect --extract --out`, then in segments. A bare word such as "PDF" does not trigger it.
+- "capabilities" in routing-triggers.json: a [capability] line names an MCP server, CLI or plugin that fits the prompt,
+  only when it is installed for this host (config files are read for names only).
 - Fails open (exit 0, no output) on any error.
 
 Also runs as an Antigravity (agy) PreInvocation hook: input has
@@ -25,6 +27,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import sys
 
 
@@ -331,6 +334,44 @@ def _suggest_agents(prompt, skills_hit):
     return [n for _, n in picked[:4]]
 
 
+def _json(path):
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def _installed(kind, name):
+    """Is this CLI / MCP server / plugin installed for the current host? Looks at names only, never at config values."""
+    base, home = _base_dir(), os.path.expanduser("~")
+    agy, vault = os.path.basename(base) == ".agents", os.path.dirname(base)
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR")  # when set, Claude Code keeps .claude.json and plugins/ in it
+    if kind == "cli":
+        return bool(shutil.which(name))
+    if kind == "mcp":
+        files = ([os.path.join(base, "mcp_config.json"), os.path.join(home, ".gemini", "config", "mcp_config.json")] if agy
+                 else [os.path.join(vault, ".mcp.json"), os.path.join(cfg or home, ".claude.json")])
+        return any(name in (_json(f).get("mcpServers") or {}) for f in files)
+    if kind == "plugin":
+        if agy:
+            return os.path.isdir(os.path.join(home, ".gemini", "config", "plugins", name))
+        plugins = _json(os.path.join(cfg or os.path.join(home, ".claude"), "plugins", "installed_plugins.json")).get("plugins") or {}
+        return any(k.split("@")[0] == name for k in plugins)
+    return False
+
+
+def capabilities(prompt):
+    """[capability] line: installed MCP servers / CLIs / plugins whose patterns match the prompt, or ''."""
+    found = []
+    for c in _json(os.path.join(_base_dir(), "routing-triggers.json")).get("capabilities", []):
+        if any(re.search(p, prompt, re.I) for p in c["patterns"]):
+            kind = next((k for k in c["kinds"] if _installed(k, c["name"])), None)
+            if kind:
+                found.append("`%s`（%s）%s" % (c["name"], kind.upper() if kind != "plugin" else "插件", c["hint"]))
+    return "[capability] 本机已装，合适时可以用：%s。" % "；".join(found) if found else ""
+
+
 def match(prompt, routes):
     hits = []
     for r in routes:
@@ -388,6 +429,10 @@ def full_hint(prompt, cwd=None):
         pass
     try:
         parts.append(lit_sources_hint(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(capabilities(prompt))
     except Exception:
         pass
     try:

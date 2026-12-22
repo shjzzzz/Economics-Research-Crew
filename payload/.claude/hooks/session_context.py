@@ -6,6 +6,8 @@
   `Meta/run-ledger.jsonl` so long-running sessions survive context compaction cleanly.
 - SessionStart: injects concise project stage, top exit gaps (on compact), checkpoint pointer,
   unfilled purpose warning, and L0 Meta/memory lines.
+Also runs as an Antigravity (agy) SessionStart hook: input has camelCase `hookEventName`, `cwd`, `workspacePaths`;
+the same text goes out as an injected system message, and the output is always JSON (`{}` when there is nothing to add).
 Pure Python standard library, zero LLM calls, zero child processes. Fails open (exit 0) on any error.
 """
 import json
@@ -59,20 +61,21 @@ def memory_block(vault):
     return "\n".join(out)
 
 
-def main():
+def context(raw, agy):
+    """Text to inject at session start ("" when there is nothing to say); writes the checkpoint on PreCompact."""
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")
         data = json.loads(raw) if raw.strip() else {}
         import orchestrator as orc
-        vault = orc.find_vault(data.get("cwd"))
+        starts = [data.get("cwd")] + (data.get("workspacePaths") or [])
+        vault = next((v for v in map(orc.find_vault, starts) if v), None)
         if not vault:
-            return
+            return ""
         ap = orc.active_project(vault)
         if data.get("hook_event_name") == "PreCompact":
             if ap:
                 p_path, st = ap
                 orc.write_checkpoint(vault, p_path, st, reason=data.get("trigger") or "pre_compact")
-            return
+            return ""
         lines = []
         if ap:
             p_path, st = ap
@@ -120,22 +123,29 @@ def main():
             if lp:
                 d_str, pend = lp
                 lines.append("[ERC 上次会话待办 %s] %s（详见 Meta/log.md）" % (d_str, pend[:160]))
+        if agy:
+            lines = [ln.replace(".claude/", ".agents/") for ln in lines]
         # resume 时旧对话里已有上次注入的记忆块，不再重复；startup/clear/compact 照常注入
         mem = memory_block(vault) if src != "resume" else ""
         if mem:
             lines.append(mem)
-        if not lines:
-            return
-        out = {
-            "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
-                "additionalContext": "\n".join(lines),
-            }
-        }
-        sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8"))
-        sys.stdout.buffer.flush()
+        return "\n".join(lines)
     except Exception:
+        return ""
+
+
+def main():
+    raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace")
+    agy = '"hookEventName"' in raw or os.path.basename(os.path.dirname(HERE)) == ".agents"
+    msg = context(raw, agy)
+    if agy:
+        out = {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]} if msg else {}
+    elif msg:
+        out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}}
+    else:
         return
+    sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
 
 
 if __name__ == "__main__":

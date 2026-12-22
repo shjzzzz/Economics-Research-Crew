@@ -2590,6 +2590,75 @@ Ok ($rcWarn25 -match "DECISIONS LOG" -and $rcWarn25 -match "merge m:m" -and $rcW
 Remove-Item -LiteralPath $v25 -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# --- 26. agy SessionStart parity, installed-capability hints, update-all -------
+if (Begin-Sec "26" "agy SessionStart + capability hints + erc_cli update-all") {
+$ErrorActionPreference = "Continue"
+$prevOE26 = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+$prevHome26 = $env:USERPROFILE; $prevHomeU26 = $env:HOME; $prevPath26 = $env:PATH; $prevCfg26 = $env:CLAUDE_CONFIG_DIR
+Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue
+$cli26 = Join-Path $pkg "tools\erc_cli.py"
+$v26 = New-Vault; $h26 = New-Vault; $r26 = New-Vault
+& $py -X utf8 $cli26 install --vault $v26 --platform all --with-hooks *> $null
+function H26([string]$Rel, $Data) { $j = if ($Data -is [string]) { $Data } else { $Data | ConvertTo-Json -Depth 5 -Compress }; return (($j | & $py -X utf8 (Join-Path $v26 $Rel) 2>$null) -join "`n") }
+$hj26 = ([IO.File]::ReadAllText((Join-Path $v26 ".agents\hooks.json"), $enc) | ConvertFrom-Json)."economics-research-crew"
+Ok ($hj26.SessionStart[0].command -match "hooks/session_context\.py$" -and (Test-Path (Join-Path $v26 ".agents\hooks\session_context.py")) -and @($man0.hooks_agy) -contains "session_context.py") "agy hooks.json registers SessionStart (flat handler) and ships session_context.py"
+& $py -X utf8 (Join-Path $v26 ".agents\scripts\orchestrator.py") --vault $v26 init 01-Research-Projects\demo26 *> $null
+[IO.File]::WriteAllText((Join-Path $v26 "Meta\memory\rules.md"), "---`ninject: true`n---`n- 记忆标记26 见 .claude/settings.json`n", $enc)
+$ss26 = H26 ".agents\hooks\session_context.py" @{hookEventName="SessionStart"; cwd=$h26; workspacePaths=@($v26)}
+$so26 = $ss26 | ConvertFrom-Json; $sm26 = $so26.injectSteps[0].systemMessage.systemMessage
+Ok (@($so26.PSObject.Properties).Count -eq 1 -and $sm26 -match "demo26" -and $sm26 -match "\.agents/scripts/orchestrator\.py" -and $sm26 -notmatch "\.claude/scripts" -and $sm26 -match "记忆标记26 见 \.claude/settings\.json") "agy SessionStart injects project state with .agents paths and Meta/memory verbatim, in the strict injectSteps shape"
+$cs26 = (H26 ".claude\hooks\session_context.py" @{hook_event_name="SessionStart"; source="startup"; cwd=$v26}) | ConvertFrom-Json
+Ok ((H26 ".agents\hooks\session_context.py" '{"hookEventName": broken').Trim() -eq "{}" -and (H26 ".agents\hooks\session_context.py" @{hookEventName="SessionStart"; cwd=5}).Trim() -eq "{}" -and (H26 ".claude\hooks\session_context.py" "broken").Trim() -eq "" -and $cs26.hookSpecificOutput.additionalContext -match "\.claude/scripts/orchestrator\.py") "session_context: agy always gets JSON on bad input; Claude output unchanged"
+$env:USERPROFILE = $h26; $env:HOME = $h26
+$q26 = "用双重差分估计政策的处理效应，结果写进表格"
+$no26 = H26 ".claude\hooks\routing_hint.py" @{prompt=$q26; cwd=$v26}
+[IO.File]::WriteAllText((Join-Path $h26 ".claude.json"), '{"mcpServers":{"statspai":{"command":"x","env":{"KEY":"SECRET26"}}}}', $enc)
+$yes26 = H26 ".claude\hooks\routing_hint.py" @{prompt=$q26; cwd=$v26}
+$agyNo26 = H26 ".agents\hooks\routing_hint.py" @{hookEventName="PreInvocation"; invocationNum=0; lastUserInput=$q26; cwd=$v26}
+[IO.File]::WriteAllText((Join-Path $v26 ".agents\mcp_config.json"), '{"mcpServers":{"statspai":{}}}', $enc)
+$agyYes26 = H26 ".agents\hooks\routing_hint.py" @{hookEventName="PreInvocation"; invocationNum=0; lastUserInput=$q26; cwd=$v26}
+Ok ($no26 -match "\[routing\]" -and $no26 -notmatch "\[capability\]" -and $yes26 -match "\[capability\].*statspai" -and $yes26 -notmatch "SECRET26" -and $agyNo26 -notmatch "capability" -and $agyYes26 -match "\[capability\].*statspai") "routing_hint suggests an MCP server only when the current host has it, and prints no config values"
+New-Item -ItemType Directory -Force -Path (Join-Path $h26 ".claude\plugins"), (Join-Path $h26 "bin") | Out-Null
+[IO.File]::WriteAllText((Join-Path $h26 ".claude\plugins\installed_plugins.json"), '{"plugins":{"context7@market":[]}}', $enc)
+[IO.File]::WriteAllText((Join-Path $h26 "bin\playwright-cli.cmd"), "@echo off`r`n", $enc)
+$pq26 = "先看官方文档，再抓取这个动态网页"
+$env:PATH = "$env:SystemRoot\System32"
+$cliNo26 = H26 ".claude\hooks\routing_hint.py" @{prompt=$pq26; cwd=$v26}
+$env:PATH = (Join-Path $h26 "bin") + ";" + $env:PATH
+$cliYes26 = H26 ".claude\hooks\routing_hint.py" @{prompt=$pq26; cwd=$v26}
+$quiet26 = H26 ".claude\hooks\routing_hint.py" @{prompt="what did you change?"; cwd=$v26}
+$env:PATH = $prevPath26
+[IO.File]::WriteAllText((Join-Path $h26 ".claude.json"), '{broken', $enc)
+$bad26 = H26 ".claude\hooks\routing_hint.py" @{prompt=$q26; cwd=$v26}
+$c26 = Join-Path $h26 "cfg"; New-Item -ItemType Directory -Force -Path (Join-Path $c26 "plugins") | Out-Null
+[IO.File]::WriteAllText((Join-Path $c26 ".claude.json"), '{"mcpServers":{"statspai":{}}}', $enc)
+[IO.File]::WriteAllText((Join-Path $c26 "plugins\installed_plugins.json"), '{"plugins":{}}', $enc)
+$env:CLAUDE_CONFIG_DIR = $c26
+$cfg26 = H26 ".claude\hooks\routing_hint.py" @{prompt="$q26，先看官方文档"; cwd=$v26}
+if ($null -eq $prevCfg26) { Remove-Item Env:CLAUDE_CONFIG_DIR } else { $env:CLAUDE_CONFIG_DIR = $prevCfg26 }
+Ok ($cfg26 -match "\[capability\].*statspai" -and $cfg26 -notmatch "context7") "routing_hint reads MCP and plugin names from CLAUDE_CONFIG_DIR when it is set"
+$env:USERPROFILE = $prevHome26; if ($null -eq $prevHomeU26) { Remove-Item Env:HOME -ErrorAction SilentlyContinue } else { $env:HOME = $prevHomeU26 }
+Ok ($cliNo26 -match "context7" -and $cliNo26 -notmatch "playwright-cli" -and $cliYes26 -match "playwright-cli" -and $quiet26 -notmatch "\[capability\]" -and $bad26 -match "\[routing\]" -and $bad26 -notmatch "\[capability\]") "routing_hint detects plugins and CLIs, stays silent without a match, and fails open on a broken config"
+# update-all: a-broken fails (invalid settings.json), b-ok still updates, plain is not a vault
+foreach ($n in "a-broken","b-ok","plain") { New-Item -ItemType Directory (Join-Path $r26 $n) | Out-Null }
+foreach ($n in "a-broken","b-ok") { & $py -X utf8 $cli26 install --vault (Join-Path $r26 $n) --platform claude --with-hooks *> $null }
+$b26 = Join-Path $r26 "b-ok"
+[IO.File]::WriteAllText((Join-Path $r26 "a-broken\.claude\settings.json"), "{broken", $enc)
+$old26 = Join-Path $b26 ".claude\rules\code-and-data.md"; $mine26 = Join-Path $b26 ".claude\rules\paper-writing.md"
+[IO.File]::WriteAllText($old26, "old release`n", $enc); [IO.File]::AppendAllText($mine26, "`nMINE26`n", $enc)
+$st26 = Join-Path $b26 ".erc-installed.json"   # record the old release's fingerprint: unedited since install
+$sj26 = [IO.File]::ReadAllText($st26, $enc)
+[IO.File]::WriteAllText($st26, [regex]::Replace($sj26, '("\.claude/rules/code-and-data\.md": ")[0-9a-f]+', ('${1}' + (Get-Sha $old26).ToLower())), $enc)
+$snap26 = (Snapshot $r26) -join "`n"
+$dry26 = (& $py -X utf8 $cli26 update-all --root $r26 --dry-run 2>&1) -join "`n"
+Ok ($dry26 -match "共 2 个库" -and $dry26 -match "\.claude/rules/paper-writing\.md" -and $dry26 -notmatch "plain" -and ((Snapshot $r26) -join "`n") -eq $snap26) "update-all --dry-run finds only ERC vaults, lists the edited file and writes nothing"
+$run26 = (& $py -X utf8 $cli26 update-all --root $r26 2>&1) -join "`n"; $rc26 = $LASTEXITCODE
+Ok ($rc26 -eq 1 -and $run26 -match "失败 1 个：.*a-broken" -and (Get-Sha $old26) -eq (Get-Sha (Join-Path $payload ".claude\rules\code-and-data.md"))) "update-all continues past a failing vault and updates unedited program files"
+Ok ($run26 -match "\.claude/rules/paper-writing\.md" -and [IO.File]::ReadAllText($mine26, $enc) -match "MINE26") "update-all keeps and lists program files the researcher edited"
+[Console]::OutputEncoding = $prevOE26
+foreach ($d in $v26, $h26, $r26) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 if ($script:CurSec -and $script:SecSw) {
     $script:SecSw.Stop()
     Write-Host ("  [{0}] done in {1:N2}s" -f $script:CurSec, $script:SecSw.Elapsed.TotalSeconds) -ForegroundColor DarkGray

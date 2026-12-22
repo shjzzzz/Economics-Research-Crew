@@ -9,7 +9,7 @@ the installer then copies into the vault without overwriting:
   stage/.agents/pipeline-stages.json (agy + Codex)  stage definitions for orchestrator.py
   stage/.agents/agents/<name>.md    (agy + Codex)  agy subagent format; Codex reads them as role files
   stage/AGENTS.erc.md               (agy + Codex)  self-contained rules block for root AGENTS.md
-  stage/.agents/hooks/*.py (protect_raw, routing_hint, require_outline), routing-triggers.json, hooks.erc.json   (agy only)
+  stage/.agents/hooks/*.py (protect_raw, routing_hint, require_outline, session_context), routing-triggers.json, hooks.erc.json   (agy only)
 
 Usage:
   build_platform.py build <payload_dir> <stage_dir> --platforms agy,codex
@@ -241,10 +241,11 @@ def build(payload, stage, platforms, python_cmd=None):
     wr(os.path.join(stage, "AGENTS.erc.md"), block)
     # agy hooks
     if "agy" in platforms:
-        for f in ("protect_raw.py", "routing_hint.py", "require_outline.py"):
+        for f in ("protect_raw.py", "routing_hint.py", "require_outline.py", "session_context.py"):
             copy(os.path.join(src, "hooks", f), os.path.join(agents_root, "hooks", f))
         copy(os.path.join(src, "routing-triggers.json"), os.path.join(agents_root, "routing-triggers.json"))
         snippet = {HOOK_KEY: {
+            "SessionStart": [{"type": "command", "command": "%s hooks/session_context.py" % python_cmd, "timeout": 10}],
             "PreToolUse": [{"matcher": "*", "hooks": [
                 {"type": "command", "command": "%s hooks/protect_raw.py" % python_cmd, "timeout": 10}]},
                           {"matcher": "*", "hooks": [
