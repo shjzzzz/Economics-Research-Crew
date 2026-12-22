@@ -323,18 +323,19 @@ def crossref_fetch(doi=None, title=None):
         return None
     if doi and "title" not in msg:
         return None  # an error object served with status 200, not a work record
+    import refmgr  # same folder, standard library only
     out = []
     for it in items:
         authors = [a for a in (it.get("author") or []) if isinstance(a, dict)]
-        yr = ((it.get("issued") or {}).get("date-parts") or [[None]])[0][0]
+        yr = _year_int(refmgr.issued_year(it.get("issued")))
         out.append({"doi": it.get("DOI"), "title": (it.get("title") or [""])[0],
                     "subtitle": (it.get("subtitle") or [""])[0], "year": yr,
                     "venue": (it.get("container-title") or [""])[0],
                     "authors": [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in authors],
                     "families": [a.get("family") or a.get("name") or "" for a in authors],
-                    "refs": [str(r["DOI"]).strip().lower() for r in (it.get("reference") or []) if isinstance(r, dict) and r.get("DOI")],
+                    "refs": [refmgr.norm_doi(str(r["DOI"])) for r in (it.get("reference") or []) if isinstance(r, dict) and r.get("DOI")],
                     "updates": [{"type": u.get("type") or u.get("label"), "doi": u.get("DOI"),
-                                 "date": ((u.get("updated") or {}).get("date-parts") or [[]])[0]}
+                                 "date": refmgr.date_parts(u.get("updated"))}
                                 for u in (it.get("updated-by") or []) if isinstance(u, dict)]})
     return out
 
@@ -346,19 +347,22 @@ _UPDATE_KIND = {"retraction": "retraction", "retracted": "retraction", "withdraw
 
 
 def _date_range(parts):
-    """(earliest, latest) possible day of a Crossref date-parts list; an undated notice could be any day."""
+    """(earliest, latest) possible day of a Crossref date-parts list; an undated notice could be any day.
+    A missing or impossible part makes the date only as precise as the parts before it."""
     parts = [parts] if isinstance(parts, int) else parts if isinstance(parts, list) else []
-    p = [x for x in parts if isinstance(x, int) and not isinstance(x, bool)]
-    if not p or not 1 <= p[0] <= 9998:
+    p = (parts + [None] * 3)[:3]
+
+    def ok(x, hi):
+        return isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= hi
+    if not ok(p[0], 9998):
         return datetime.date.min, datetime.date.max
-    y = p[0]
-    if len(p) == 1:
+    y, m = p[0], p[1]
+    if not ok(m, 12):
         return datetime.date(y, 1, 1), datetime.date(y, 12, 31)
-    m = min(max(p[1], 1), 12)
     last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
-    if len(p) == 2:
+    if not ok(p[2], last):
         return datetime.date(y, m, 1), datetime.date(y, m, last)
-    d = datetime.date(y, m, min(max(p[2], 1), last))
+    d = datetime.date(y, m, p[2])
     return d, d
 
 
@@ -776,10 +780,11 @@ def cmd_cite_from_note(a):
 
 
 # ------------------------------------------------------------------ reference managers (EndNote / Zotero)
-def _import_records(a, vault, path, m, recs, label, base_dir=None):
+def _import_records(a, vault, path, m, recs, label, base_dir=None, reserved=None):
     import refmgr  # same folder, standard library only
     unverified_only = (not getattr(a, "verify", False)) or offline(a)
     taken = set(m["entries"])
+    reserved = reserved or {r["id"] for r in recs if r.get("id")}
     dup_index = refmgr.build_dup_index(m["entries"])
     pdf_index = refmgr.build_pdf_index(a.pdf_dir) if (a.attach and a.pdf_dir) else None
     tpl_path = os.path.join(vault, "Templates", "literature-note.md")
@@ -803,7 +808,7 @@ def _import_records(a, vault, path, m, recs, label, base_dir=None):
             print("%s%s -> 跳过（与已有条目 %s 重复；要覆盖请加 --replace）" % (tag, title[:30], dup))
             st_n["dup"] += 1
             continue
-        key = dup or refmgr.make_key(rec, taken)
+        key = dup or refmgr.make_key(rec, taken, reserved)
         e = refmgr.to_entry(rec, key, typ, now(), label)
         if dup:
             old = m["entries"][dup]
@@ -905,6 +910,7 @@ def cmd_cite_import(a):
     import refmgr
     vault = vault_of(a)
     path, m = cmap(vault, for_write=True)
+    parsed = []  # read every file first: a key supplied in a later file must not be given away by an earlier one
     for raw in a.files:
         fp = raw if os.path.isfile(raw) else in_vault(vault, raw)
         if not os.path.isfile(fp):
@@ -916,8 +922,11 @@ def cmd_cite_import(a):
             recs = refmgr.parse_text(fmt, text)
         except (refmgr.RefError, ValueError) as ex:
             sys.exit("%s 解析失败：%s" % (raw, ex))
+        parsed.append((fp, fmt, recs))
+    reserved = {r["id"] for _, _, recs in parsed for r in recs if r.get("id")}
+    for fp, fmt, recs in parsed:
         print("%s：%s，%d 条记录" % (os.path.basename(fp), fmt, len(recs)))
-        _import_records(a, vault, path, m, recs, "%s:%s" % (fmt, os.path.basename(fp)), os.path.dirname(os.path.abspath(fp)))
+        _import_records(a, vault, path, m, recs, "%s:%s" % (fmt, os.path.basename(fp)), os.path.dirname(os.path.abspath(fp)), reserved)
 
 
 def _znote_html(vault, e):
@@ -977,7 +986,7 @@ def cmd_cite_zotero(a):
         sys.exit(str(ex))
     print("从 Zotero 取得 %d 条（只发出 GET 请求，未上传任何库内内容）；该方式只含元数据，PDF 请用 BibTeX/RIS 导出配合 --attach。" % len(items))
     for it in items[:20] if a.query and a.list else []:
-        print("  [%s] %s (%s)" % (it.get("id", ""), it.get("title", ""), ((it.get("issued") or {}).get("date-parts") or [[""]])[0][0]))
+        print("  [%s] %s (%s)" % (it.get("id", ""), it.get("title", ""), refmgr.issued_year(it.get("issued")) or ""))
     if a.query and a.list:
         return
     _import_records(a, vault, path, m, recs, label, None)
@@ -3456,7 +3465,12 @@ def stage_check(vault, name, files, project=None):
     if name == "citations_verified":
         return cite_problems(vault, md, strict=True)[0]
     if name == "results_linked":
-        return results_problems(vault, md, project=project)[0]
+        out = results_problems(vault, md, project=project)[0]
+        # estimates were run but nothing is registered: an empty ledger has checked nothing, so it is not a pass
+        logged, bare = len(smap(vault, project=project, files=md)[1]["entries"]), sum(len(bare_stats(read_text(f))) for f in md)
+        if logged and bare and not rmap(vault, project=project, files=md)[1]["entries"]:
+            out.append("结果登记簿为空，但稿件有 %d 处手写统计量、规格账本有 %d 个估计：先用 results import / register 登记，再用 results link 换成 {{res:id}}" % (bare, logged))
+        return out
     if name == "format_clean":
         return format_problems(vault, md)[0]
     if name == "results_reproduced":
@@ -4147,6 +4161,7 @@ def _crossref_refs(doi):
 def cmd_cite_relevance(a):
     """Advisory topical relevance gate for citations: lexical fit + optional core-key co-citation.
     Never removes references automatically; emits LOW_RELEVANCE warnings for researcher review."""
+    import refmgr  # same folder, standard library only
     vault = vault_of(a)
     _, m = cmap(vault)
     entries = m["entries"]
@@ -4174,7 +4189,7 @@ def cmd_cite_relevance(a):
         ctoks = _content_tokens(cand_txt)
         inter = thesis_toks & ctoks
         score = round(len(inter) / max(min(len(thesis_toks), len(ctoks)), 1), 4) if ctoks else 0.0
-        doi_l = str(e.get("doi") or "").strip().lower()
+        doi_l = refmgr.norm_doi(e.get("doi"))
         cocited = (k in core_keys) or (bool(doi_l) and doi_l in core_refs)
         flag = "RELEVANCE_OK"
         if score < a.min_score and not cocited:

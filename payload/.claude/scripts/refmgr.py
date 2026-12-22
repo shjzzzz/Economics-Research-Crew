@@ -63,7 +63,7 @@ def clean(s):
 
 
 def norm_doi(d):
-    d = (d or "").strip().lower()
+    d = re.sub(r"[A-Z]+", lambda m: m.group().lower(), (d or "").strip())  # DOIs ignore case for ASCII letters only
     d = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:\s*)", "", d)
     return d.strip()
 
@@ -86,6 +86,19 @@ def norm_author(name):
 def year4(s):
     m = re.search(r"(1[5-9]\d\d|20\d\d)", str(s or ""))
     return m.group(1) if m else None
+
+
+def date_parts(d):
+    """First [year, month, day] list of a CSL / Crossref date object; [] when it is missing or malformed."""
+    parts = d.get("date-parts") if isinstance(d, dict) else None
+    first = parts[0] if isinstance(parts, list) and parts else None
+    return first if isinstance(first, list) else []
+
+
+def issued_year(issued):
+    """Year string of a CSL / Crossref date object, or None when its date-parts give no four-digit year."""
+    y = str((date_parts(issued) or [""])[0]).strip()
+    return year4(y) if len(y) == 4 else None
 
 
 def _first(d, *tags):
@@ -341,8 +354,8 @@ def parse_csl(text):
             if clean(nm):
                 r["authors"].append(clean(nm))
         iss = it.get("issued") or {}
-        dp = (iss.get("date-parts") or [[None]])[0]
-        r["year"] = year4(dp[0] if dp else None) or year4(iss.get("raw") or iss.get("literal"))
+        iss = iss if isinstance(iss, dict) else {"raw": iss}
+        r["year"] = issued_year(iss) or year4(iss.get("raw") or iss.get("literal"))
         r["doi"] = norm_doi(it.get("DOI", "")) or None
         r["venue"] = clean(it.get("container-title") or it.get("publisher") or "")
         r["abstract"] = clean(it.get("abstract", ""))
@@ -424,7 +437,8 @@ def _slug(s):
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower())
 
 
-def make_key(rec, taken):
+def make_key(rec, taken, reserved=()):
+    """Unused key for rec. reserved = keys supplied by the records being imported: only a record that supplies one may take it."""
     cand = rec.get("id") or ""
     if cand and KEY_RE.match(cand) and not ZOTERO_ITEM_KEY.match(cand):
         base = cand
@@ -441,7 +455,7 @@ def make_key(rec, taken):
             word = hashlib.sha1((rec.get("title") or "").encode("utf-8")).hexdigest()[:4]
         base = "%s%s%s" % (fam, rec.get("year") or "nd", word)
     key, n = base, 0
-    while key in taken:
+    while key in taken or (key in reserved and key != cand):
         key = base + (chr(97 + n) if n < 26 else str(n))
         n += 1
     return key

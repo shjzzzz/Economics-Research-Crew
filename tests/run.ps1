@@ -2659,6 +2659,42 @@ Ok ($run26 -match "\.claude/rules/paper-writing\.md" -and [IO.File]::ReadAllText
 foreach ($d in $v26, $h26, $r26) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# --- 27. an empty results ledger is not a pass -------
+if (Begin-Sec "27" "results_linked on an empty ledger") {
+$ErrorActionPreference = "Continue"
+$v27 = New-Vault
+$t27 = Join-Path $v27 "t.py"
+[IO.File]::WriteAllText($t27, @'
+import json, os, sys
+v, scripts = sys.argv[1:3]
+sys.path.insert(0, scripts)
+import paper_tools as pt
+os.makedirs(os.path.join(v, "Meta"))
+out = []
+def case(name, specs, results, text):
+    d = os.path.join(v, "01-Research-Projects", name)
+    os.makedirs(os.path.join(d, "paper"))
+    for fn, ents in (("spec-ledger.json", specs), ("results-ledger.json", results)):
+        with open(os.path.join(d, fn), "w", encoding="utf-8") as fh:
+            json.dump({"version": 1, "entries": ents}, fh)
+    f = os.path.join(d, "paper", "draft.md")
+    with open(f, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    out.append(len(pt.stage_check(v, "results_linked", [f], project=name)))
+S = {"s1": {"id": "s1", "purpose": "main"}}
+R = {"r1": {"id": "r1", "value": "0.31"}}
+bare = "# R\n\nThe estimate is 0.31 and the standard error is 0.05.\n"
+case("estimated", S, {}, bare)
+case("theory", {}, {}, bare)
+case("nonumbers", S, {}, "# R\n\nNo figures here.\n")
+case("registered", S, R, bare)
+print(out)
+'@, $enc)
+$o27 = (& $py -X utf8 $t27 $v27 (Join-Path $payload ".claude\scripts") 2>&1) -join "`n"
+Ok ($o27.Trim() -eq "[1, 0, 0, 0]") "results_linked fails when estimates were run, the draft has numbers and the results ledger is empty; projects without estimates still pass (got $o27)"
+Remove-Item -LiteralPath $v27 -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($script:CurSec -and $script:SecSw) {
     $script:SecSw.Stop()
     Write-Host ("  [{0}] done in {1:N2}s" -f $script:CurSec, $script:SecSw.Elapsed.TotalSeconds) -ForegroundColor DarkGray

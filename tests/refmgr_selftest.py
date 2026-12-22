@@ -259,6 +259,96 @@ c_add, _ = pt(VAULT, "cite", "add", "--key", "tax:2024", "--title", "Colon Key T
 c_imp2, _ = pt(VAULT, "cite", "import", colon_bib, "--replace", "--no-notes")
 check(c_imp2 == 0 and cmap(VAULT)["tax:2024"].get("locator") == "p.10", "cite import --replace preserves existing locator")
 
+print("[H] malformed or colliding metadata (bug classes fixed upstream in ars)")
+def attempt(fn):
+    try:
+        return fn()
+    except Exception as ex:
+        return "%s: %s" % (type(ex).__name__, ex)
+
+
+v3 = os.path.join(tmp, "v3")
+os.makedirs(os.path.join(v3, "Meta"))
+os.makedirs(os.path.join(v3, "01-Research-Projects"))
+sup = os.path.join(tmp, "supplied.bib")
+with open(sup, "w", encoding="utf-8") as fh:
+    fh.write("".join('@article{%s, title={%s}, author={Doe, Jane}, year={2020}}\n' % x for x in (
+        ("smith2020", "First Supplied Paper"), ("smith2020", "Second Paper Same Key"),
+        ("smith2020a", "Third Supplied Paper"), (" ", "Blank Key Paper"))))
+c, o = pt(v3, "cite", "import", sup, "--no-notes")
+by_title = {e["title"]: k for k, e in cmap(v3).items()} if c == 0 else {}
+check(by_title.get("First Supplied Paper") == "smith2020" and by_title.get("Third Supplied Paper") == "smith2020a"
+      and by_title.get("Second Paper Same Key") == "smith2020b", "cite import: a duplicate's suffix never takes a key another record supplies")
+check(by_title.get("Blank Key Paper", " ").strip() and refmgr.parse_csl('[{"id": "  ", "title": "T"}]')[0]["id"] == "", "cite import: a blank supplied key gets a generated key")
+import paper_tools  # noqa: E402
+real_get, work = paper_tools._get_json, {}
+paper_tools._get_json = lambda url, timeout: {"message": work}
+mock_env = os.environ.pop("ERC_CROSSREF_MOCK", None)
+years = []
+for dp in ([[]], [2020], [None], "x", None, [[True]], [[2020, 5]], [["2020"]]):
+    work.clear()
+    work.update({"DOI": "10.1/x", "title": ["T"], "issued": {"date-parts": dp}})
+    years.append(attempt(lambda: (paper_tools.crossref_fetch(doi="10.1/x")[0]["year"],
+                                  refmgr.parse_csl(json.dumps([{"title": "T", "issued": {"date-parts": dp}}]))[0]["year"])))
+LAST = repr(years)
+check(years == [(None, None)] * 6 + [(2020, "2020")] * 2, "malformed Crossref / CSL date-parts read as no year instead of a crash")
+paper_tools._get_json = real_get
+if mock_env is not None:
+    os.environ["ERC_CROSSREF_MOCK"] = mock_env
+
+
+def notice(kind, *date):
+    return {"type": kind, "doi": kind, "date": list(date)}
+
+
+back = notice("reinstatement", 2024, 6, 1)
+states = [paper_tools.retraction_state([notice("retraction", *d), back])["state"]
+          for d in ((2024, None, 20), (2024, 13), (2024, 0, 5), (2024, 6, 45), (2024, 7), (2024, 5))]
+LAST = repr(states)
+check(states == ["disputed"] * 4 + ["retracted", "reinstated"], "retraction_state: an incomplete or impossible notice date never decides the order")
+idx = refmgr.build_dup_index({"k": {"doi": "10.1000/ABC", "title": "x"}})
+check(refmgr.find_duplicate({"doi": "https://doi.org/10.1000/abc", "title": "y"}, {}, idx) == "k", "DOIs compare without regard to case or URL prefix")
+
+two = [os.path.join(tmp, n) for n in ("two1.bib", "two2.bib")]
+for fp, recs in zip(two, ((("tw2020", "First Twin"), ("tw2020", "Second Twin")), (("tw2020a", "Third Twin"),))):
+    with open(fp, "w", encoding="utf-8") as fh:
+        fh.write("".join("@article{%s, title={%s}, author={Doe, Jane}, year={2020}}\n" % r for r in recs))
+c, o = pt(v3, "cite", "import", *two, "--no-notes")
+twins = {k: e["title"] for k, e in cmap(v3).items() if k.startswith("tw2020")}
+check(c == 0 and twins == {"tw2020": "First Twin", "tw2020b": "Second Twin", "tw2020a": "Third Twin"},
+      "cite import: keys supplied by a later file of the same import are reserved too")
+paper_tools._get_json = lambda url, timeout: {"message": work}
+mock_env = os.environ.pop("ERC_CROSSREF_MOCK", None)
+
+
+def work_with(**fields):
+    work.clear()
+    work.update(dict({"DOI": "10.1/x", "title": ["T"]}, **fields))
+    return paper_tools.crossref_fetch(doi="10.1/x")[0]
+
+
+odd = [attempt(lambda: work_with(issued="2020")["year"]), attempt(lambda: work_with(issued={"date-parts": [[20200]]})["year"]),
+       attempt(lambda: refmgr.parse_csl('[{"title": "T", "issued": "May 2020"}]')[0]["year"])]
+for upd in ("2020-01-01", {"date-parts": 2020}, {"date-parts": [None]}):
+    odd.append(attempt(lambda: paper_tools.retraction_state(work_with(**{"updated-by": [{"type": "retraction", "updated": upd}]})["updates"])["state"]))
+LAST = repr(odd)
+check(odd == [None, None, "2020"] + ["retracted"] * 3, "malformed issued / updated values neither crash nor invent a year, and the retraction notice survives")
+paper_tools._get_json = real_get
+if mock_env is not None:
+    os.environ["ERC_CROSSREF_MOCK"] = mock_env
+check(refmgr.norm_doi("DOI:10.1/AbC") == "10.1/abc" and refmgr.norm_doi("10.1/\u212a") != refmgr.norm_doi("10.1/k"),
+      "DOI comparison folds ASCII letters only")
+rel_mock, rel_md = os.path.join(tmp, "relevance.json"), os.path.join(tmp, "rel.md")
+with open(rel_mock, "w", encoding="utf-8") as fh:
+    json.dump({"doi:10.1/core": [{"doi": "10.1/core", "title": "Core", "refs": ["10.1/abc"]}]}, fh)
+with open(rel_md, "w", encoding="utf-8") as fh:
+    fh.write("[@relcited]\n")
+for k, d in (("relcore", "10.1/core"), ("relcited", "https://doi.org/10.1/AbC")):
+    pt(v3, "cite", "add", "--key", k, "--title", "Unrelated " + k, "--doi", d)
+c, o = pt(v3, "cite", "relevance", rel_md, "--thesis", "carbon pricing", "--core-key", "relcore", "--json",
+          env={"ERC_OFFLINE": "0", "ERC_CROSSREF_MOCK": rel_mock})
+check(c == 0 and '"cocited": true' in o, "cite relevance: co-citation matches a DOI registered as a mixed-case URL")
+
 srv.shutdown()
 print("selftest failures: %d" % fails)
 sys.exit(1 if fails else 0)

@@ -5,8 +5,8 @@
   "license": "CC-BY-NC-4.0",
   "policy": "design-pattern-only; never copy code or prompts verbatim",
   "last_audited_tag": "v3.24.6",
-  "last_audited_sha": "52dcd54f",
-  "last_audited_date": "2026-12-19",
+  "last_audited_sha": "03fec682",
+  "last_audited_date": "2026-12-22",
   "adopted_patterns": [
     {
       "id": "devils-advocate-concession-threshold",
@@ -149,6 +149,41 @@
       "note": "academic-review: a mismatch is reported only with both conflicting texts quoted.",
       "tests": [],
       "untested": "writing/review judgement rule in a SKILL.md; no deterministic check"
+    },
+    {
+      "id": "supplied-citation-keys-reserved",
+      "adopted": "2026-12-22",
+      "note": "Bug class of cf4b9007, native fix: keys supplied by the records of one import are reserved, so a duplicate's suffix skips them.",
+      "tests": [
+        "cite import: a duplicate's suffix never takes a key another record supplies",
+        "cite import: keys supplied by a later file of the same import are reserved too"
+      ]
+    },
+    {
+      "id": "malformed-date-parts-no-crash",
+      "adopted": "2026-12-22",
+      "note": "Bug class of 831c694a / 5c30eb23, native fix: one refmgr.issued_year reads Crossref, CSL and Zotero dates; malformed parts mean no year.",
+      "tests": [
+        "malformed Crossref / CSL date-parts read as no year instead of a crash",
+        "malformed issued / updated values neither crash nor invent a year, and the retraction notice survives"
+      ]
+    },
+    {
+      "id": "incomplete-notice-dates-do-not-order",
+      "adopted": "2026-12-22",
+      "note": "Bug class of b09389dd, native fix: _date_range stops at the first missing or impossible part instead of shifting or clamping it.",
+      "tests": [
+        "retraction_state: an incomplete or impossible notice date never decides the order"
+      ]
+    },
+    {
+      "id": "doi-ascii-case-folding",
+      "adopted": "2026-12-22",
+      "note": "Bug class of 8c018492, native fix: refmgr.norm_doi folds ASCII letters only, and cite relevance compares through it.",
+      "tests": [
+        "DOI comparison folds ASCII letters only",
+        "cite relevance: co-citation matches a DOI registered as a mixed-case URL"
+      ]
     }
   ],
   "capability_map": [
@@ -294,5 +329,5 @@
       "reason": "与 ARS 特定商业模型路由或外语 README 翻译相关，不适用 ERC 架构"
     }
   ],
-  "last_audit_note": "2026-12-19: reviewed per reviews/ars-2026-12-19.md"
+  "last_audit_note": "2026-12-22: reviewed per reviews/ars-2026-12-22.md"
 }

@@ -6,10 +6,10 @@
   "url": "https://github.com/WenyuChiou/academic-writing-skills",
   "license": "MIT",
   "policy": "design-pattern-only; no code or prompt copying; duplicate writing/review skills, multi-locale copies and host shims are excluded",
-  "last_audited_tag": "v2.3.0",
-  "last_audited_sha": "b2252a85",
-  "last_audited_date": "2026-12-19",
-  "last_audit_note": "2026-12-19: reviewed per reviews/academic-writing-skills-2026-12-19.md",
+  "last_audited_tag": "v2.5.0",
+  "last_audited_sha": "c9ea3309",
+  "last_audited_date": "2026-12-22",
+  "last_audit_note": "2026-12-22: reviewed per reviews/academic-writing-skills-2026-12-22.md",
   "adopted_patterns": [
     {
       "id": "scoped-context-envelope",
@@ -57,6 +57,14 @@
       "note": "layout check warns when a PDF figure embeds Type 3 fonts, unpacking object streams with zlib only.",
       "tests": [
         "layout check flags Type 3 fonts in PDF figures, object streams included"
+      ]
+    },
+    {
+      "id": "empty-audit-is-not-a-pass",
+      "adopted": "2026-12-22",
+      "note": "results_linked reports an error when estimates are logged, the draft has hand-written statistics and the results ledger is empty; projects with no logged estimate are unaffected.",
+      "tests": [
+        "results_linked fails when estimates were run, the draft has numbers and the results ledger is empty; projects without estimates still pass"
       ]
     }
   ],
