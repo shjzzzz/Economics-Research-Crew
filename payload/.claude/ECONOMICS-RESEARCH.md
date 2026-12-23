@@ -50,7 +50,11 @@ Skill 与 Agent 数量不写死，可按功能自由增配（`.claude/skills/`�
 | 核验、答辩演练 | `/verify`、`/rehearse-qa` | — |
 | 总控 | `/research-pipeline` | 按阶段 |
 
+**按任务轻重选流程**：单点问答、小改动、单节润色直接做，不派子代理，也不跑多轮审稿；跨节重写、改识别策略、投稿前核验才走完整流程。完整流程更费额度，只在它能发现普通做法发现不了的问题时才值得。
+
 阶段可跳过或倒退；`STATE.json` 与 `Meta/run-ledger.jsonl` 通常经 `orchestrator.py` 维护，引文表与结果账本经 `paper_tools.py` 维护（手改后两者会先询问）。
 
 ## 3. 上下文纪律
 查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`，读文档正文可先 `wiki_lint.py inspect <文件> --extract --out _erc-tmp/<名>.md` 再分段读，大台账、PDF 或大表不必整份读；子代理传路径、回摘要最省上下文。
+
+长会话里每次调用都要重读全部上下文。换任务或换大节时，先用 `paper_tools.py handoff <稿件> --section <节> --next <下一节> --write` 写交接，再清空会话或新开会话；中途不换模型，要换就在新会话里换；搁置一小时以上的长会话，从交接文件重开比接着聊省。
