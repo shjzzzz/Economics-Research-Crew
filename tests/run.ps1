@@ -2127,7 +2127,7 @@ Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice" -and $u
 $pd21 = Join-Path $v21 ".claude\skills\paper-draft\references"
 $in21 = [IO.File]::ReadAllText((Join-Path $pd21 "intro.md"), $enc); $ab21 = [IO.File]::ReadAllText((Join-Path $pd21 "abstract.md"), $enc)
 $po21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\SKILL.md"), $enc)
-Ok ($in21 -match "先定一种主张力" -and $in21 -match "主张索引" -and $in21 -match "最先想到的简单做法" -and $ab21 -match "先拆后写" -and $ab21 -match "不利或不显著的主结果同样算主数字" -and $po21 -match "别造出相反的毛病") "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+Ok ($in21 -match "先定一种主张力" -and $in21 -match "主张索引" -and $in21 -match "最先想到的简单做法" -and $in21 -match "识别困难与本文的解决" -and [IO.File]::ReadAllText((Join-Path $v21 "Templates\intro-model-blueprint.md"), $enc) -match "\| 4 \| 本文如何解决" -and [IO.File]::ReadAllText((Join-Path $v21 "Templates\paper-outline.md"), $enc) -match "缺口与识别困难" -and $ab21 -match "先拆后写" -and $ab21 -match "不利或不显著的主结果同样算主数字" -and $po21 -match "别造出相反的毛病") "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
 # research-paper-skills: per-exhibit audit, evidence visibility, staged pre-submission check; worked examples
 $rvEx21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc); $prf21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-refine\SKILL.md"), $enc); $ceEx21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\references\chinese-editing.md"), $enc)
 Ok ($rvEx21 -match "逐张核对表图" -and $rvEx21 -match "没有表图承载" -and $rvEx21 -match "问题写法正反例" -and $prf21 -match "投稿前分三步" -and $prf21 -match "已写对的出处不换" -and $ceEx21 -match "正反例（虚构）") "academic-reviewer, paper-refine and paper-polish carry the exhibit audit, staged pre-submission check and worked examples"
@@ -2142,6 +2142,11 @@ $dfA21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "
 [IO.File]::WriteAllText($defFile21, "数据不含非正规就业，样本仅覆盖制造业。这一效应可能只见于小企业。`n", $enc)
 $dfB21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
 Ok ($dfA21 -match "自贬套话" -and $dfA21 -match "免责声明" -and ([regex]::Matches($dfA21, "\[层叠限定\]").Count -eq 2) -and $dfB21 -notmatch "自贬套话|免责声明|层叠限定") "polish scan flags self-deprecation, disclaimers and stacked hedges but not a specific limitation"
+# evidence-necessity review: canonical rule, its guards, and every place that adds analyses points to it
+$nec21 = [IO.File]::ReadAllText((Join-Path $v21 "Meta\research-standards.md"), $enc); $necMiss21 = @()
+foreach ($nf21 in ".claude\ECONOMICS-RESEARCH.md",".claude\skills\econometric-analysis\SKILL.md",".claude\skills\robustness-audit\SKILL.md",".claude\agents\academic-reviewer.md","Templates\rebuttal-matrix.md","Templates\analysis-plan.md") { if ([IO.File]::ReadAllText((Join-Path $v21 $nf21), $enc) -notmatch "research-standards\.md. 第 7 节") { $necMiss21 += $nf21 } }
+Ok ($nec21 -match "## 7\. 证据必要性审查" -and $nec21 -match "何时停" -and $necMiss21.Count -eq 0) "evidence-necessity review is defined once and referenced wherever analyses are added (missing: $($necMiss21 -join ', '))"
+Ok ($nec21 -match "识别设计成立所必需的诊断" -and $nec21 -match "审查在看到结果之前做" -and $nec21 -match "为由略去" -and $tj21 -notmatch "局限与不利结果写在哪里") "evidence-necessity review keeps design-critical diagnostics and cannot be used to drop unfavourable results"
 # 15. K-Dense scientific-agent-skills publication plot-style hierarchy across matplotlib, ggplot2 and Stata
 $mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplstyle"), $enc)
 $rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)
