@@ -7,7 +7,7 @@ Economics Research Crew installer source (not a research vault), built with zero
 - `payload/.claude/` — canonical single source of truth (Skills, Agents, Hooks, Rules, Scripts, `ECONOMICS-RESEARCH.md`, `pipeline-stages.json`, `routing-triggers.json`)
 - `payload/Meta/` — static research standards, philosophy, style guide, and vault templates
 - `payload/Templates/` — Markdown, plot-style (`erc.mplstyle`/`erc_theme.R`/`erc_graph.do`), and venue templates
-- `tools/` — `manifest.json`, `build_platform.py` (Claude → agy/Codex/Gemini adapter), `erc_cli.py`, `check_upstreams.py`, `upstreams/`
+- `tools/` — `manifest.json`, `build_platform.py` (Claude → agy/Codex/Gemini adapter), `erc_cli.py`, `check_upstreams.py`, `upstreams/`, `usage_report.py` (where usage goes), `blind_eval.py` (does a workflow beat a plain prompt)
 - `docs/` — `USAGE.md` (operations manual) and `anthropic-engineering-harness.md` (design rationale); read on demand, not preloaded
 - `tests/` — `run.ps1` (PS regression suite), `repo_lint.py`, `evals/run_evals.py`
 - `Install-EconomicsResearchCrew.ps1` / `Test-EconomicsResearchCrew.ps1` / `install.sh` — cross-platform installers and checkers
@@ -17,6 +17,7 @@ Economics Research Crew installer source (not a research vault), built with zero
 | Command | What it does |
 |---|---|
 | `powershell -NoProfile -File tests\run.ps1` | Full regression suite (Windows PowerShell 5.1) |
+| `powershell -NoProfile -File tests\run.ps1 -Parallel` | Same full suite, sections grouped into parallel processes (default choice before a commit) |
 | `powershell -NoProfile -File tests\run.ps1 -Section 18,22` | Run targeted test sections |
 | `python -X utf8 tests/evals/run_evals.py --chain --selftest` | Verify manifest/routing/CLI chain, byte budgets, and eval rubrics |
 | `python -X utf8 tests/repo_lint.py .` | Verify BOM, line endings, banned paths, manifest sync, and doc counts |
@@ -39,5 +40,6 @@ Economics Research Crew installer source (not a research vault), built with zero
 
 <important if="you are modifying tests/run.ps1 or tools/manifest.json">
 - Update `tools/manifest.json`'s `expected_tests` whenever adding or removing `Ok` assertions in `tests/run.ps1`.
-- Run `tests/run.ps1` before finishing.
+- A new section must run alone: declare what it needs in `$deps`, and add it to `$groups` next to those sections.
+- Run `tests/run.ps1 -Parallel` before finishing.
 </important>

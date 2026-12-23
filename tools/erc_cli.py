@@ -156,6 +156,9 @@ def merge_claude_md(cur, tpl_body, base, no_keep=False):
     return body + "\n", len(keep), keep
 
 
+STAGES = None  # update-all sets a dict: the generated tree depends only on (platforms, python command), so vaults share it
+
+
 def cmd_install(a):
     vault = os.path.abspath(os.path.expanduser(a.vault))
     if not os.path.isdir(vault):
@@ -192,10 +195,14 @@ def cmd_install(a):
     # 3. agy / Codex generated files
     stale = False
     if do_agents:
-        stage = tempfile.mkdtemp(prefix="erc-platform-")
+        agent_plats = {p for p in platforms if p != "claude"}
+        key = (tuple(sorted(agent_plats)), py_cmd)
+        stage = (STAGES or {}).get(key) or tempfile.mkdtemp(prefix="erc-platform-")
         try:
-            agent_plats = {p for p in platforms if p != "claude"}
-            bp.build(PAYLOAD, stage, agent_plats, py_cmd)
+            if key not in (STAGES or {}):
+                bp.build(PAYLOAD, stage, agent_plats, py_cmd)
+                if STAGES is not None:
+                    STAGES[key] = stage
             copy_payload(os.path.join(stage, ".agents"), os.path.join(vault, ".agents"), ctx)
             if not a.dry_run:
                 if ("agy" in platforms) or ("codex" in platforms):
@@ -215,7 +222,8 @@ def cmd_install(a):
                 os.makedirs(os.path.dirname(agy_hooks), exist_ok=True)
                 bp.merge_agy_hooks(agy_hooks, os.path.join(stage, "hooks.erc.json"))
         finally:
-            shutil.rmtree(stage, ignore_errors=True)
+            if stage not in (STAGES or {}).values():
+                shutil.rmtree(stage, ignore_errors=True)
 
     # 4. Optional extras
     if a.with_extras:
@@ -343,16 +351,23 @@ def cmd_update_all(a):
         sys.exit("目录不存在：%s" % root)
     vaults = [v for v in (os.path.join(root, n) for n in sorted(os.listdir(root))) if os.path.isfile(os.path.join(v, STATE_FILE))]
     failed = []
-    for v in vaults:
-        print("\n== %s" % v, flush=True)
-        try:
-            rc = main(["install", "--vault", v, "--platform", "auto", "--with-hooks", "--update", "--keep-edited"]
-                      + (["--dry-run"] if a.dry_run else []))
-        except (Exception, SystemExit) as e:
-            rc = e
-        if rc != 0:
-            print("  失败：%s" % rc)
-            failed.append(v)
+    global STAGES
+    STAGES = {}
+    try:
+        for v in vaults:
+            print("\n== %s" % v, flush=True)
+            try:
+                rc = main(["install", "--vault", v, "--platform", "auto", "--with-hooks", "--update", "--keep-edited"]
+                          + (["--dry-run"] if a.dry_run else []))
+            except (Exception, SystemExit) as e:
+                rc = e
+            if rc != 0:
+                print("  失败：%s" % rc)
+                failed.append(v)
+    finally:
+        for stage in STAGES.values():
+            shutil.rmtree(stage, ignore_errors=True)
+        STAGES = None
     print("\n共 %d 个库，失败 %d 个%s" % (len(vaults), len(failed), "：" + "、".join(failed) if failed else ""))
     return 1 if failed else 0
 

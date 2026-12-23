@@ -164,11 +164,13 @@ chmod +x install.sh
 | 验证项 | 命令 | 说明 |
 |---|---|---|
 | 结构检查 | `.\Test-EconomicsResearchCrew.ps1 -VaultPath <库>` / `./install.sh test --vault <库>` | 校验全部已登记 Agents、Skills、frontmatter、`Meta/` 与 Hooks |
-| 全量离线回归（Win11） | `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1` | `[1]`…`[20]` 全量运行时，总数须等于 `manifest.expected_tests` 加上条件项（本机有 `claude` CLI、本地有 `payload-extras/skills` 时自动计入），不符即失败；`-Section 11,17,18` 按节调试并自动带上前置节；全在临时目录运行，不触碰真实知识库 |
+| 全量离线回归（Win11） | `pwsh -NoProfile -File tests\run.ps1` 与 `powershell -NoProfile -File tests\run.ps1` | `[1]`…`[20]` 全量运行时，总数须等于 `manifest.expected_tests` 加上条件项（本机有 `claude` CLI、本地有 `payload-extras/skills` 时自动计入），不符即失败；加 `-Parallel` 分组并行，项数核对相同；`-Section 11,17,18` 按节调试并自动带上前置节；全在临时目录运行，不触碰真实知识库 |
 | 网络连通性与评分细则 | `python tests/evals/run_evals.py --chain --selftest` | 清单与 payload 一致、路由覆盖全部 Skill、S1–S12 的负责人/Agent/检查名都存在、Skill 里引用的 CLI 子命令确实存在；每个评分场景各有正反例 |
 | 离线评分已保存回答 | `python tests/evals/run_evals.py --grade <目录>` | 只按评分细则判分，不调用模型 |
 | 检索评测 | `python .claude/scripts/kb_search.py eval qrels.json --vault <库> --k 5,10` | “问题 → 应命中来源”清单算 recall@k、MRR 与漏检项 |
 | 上游更新检查 | `python tools/check_upstreams.py check` | 零 LLM 额度；无更新返回 `0`，有更新返回 `2` 并输出适配简报，抓取失败返回 `1`；每周一由 GitHub Actions 自动运行 |
+| 用量去向 | `python tools/usage_report.py --match <项目名> --since <日期>` | 读本机会话日志，按 API 标价列出重读上下文、缓存重建、输出各占多少；改动前后各跑一次作比较 |
+| 盲评对比 | `python tools/blind_eval.py add <目录> --case <名> --arm full=<稿A> --arm plain=<稿B>` | 随机隐去来源，打分后 `report` 给出胜负、符号检验、错误数、修改时间与费用；案例少于 5 个不下结论 |
 | 实机路由评测（可选） | `python tests/routing_eval.py --vault <临时库>` | **消耗 Claude 额度**；覆盖 `tests/routing_cases.json` 16 个路由用例 |
 
 ---

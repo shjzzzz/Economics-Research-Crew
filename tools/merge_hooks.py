@@ -82,8 +82,14 @@ def main(settings_path, snippet_path, python_cmd=None):
                 match["matcher"] = "|".join(order)
                 changed = True
             snippet_timeout = next((sh.get("timeout") for sh in g.get("hooks", []) if sh.get("timeout") is not None), None)
+            fallback = {n: sh["command"][sh["command"].index(" || "):] for sh in g.get("hooks", [])
+                        for n in names if n in sh.get("command", "") and " || " in sh["command"]}
             for h in match.get("hooks", []):
                 cmd = h.get("command", "")
+                for n, tail in fallback.items():  # older installs lack the "Python did not start" warning
+                    if n in cmd and " || " not in cmd:
+                        cmd = h["command"] = cmd + tail
+                        changed = True
                 if any(n in cmd for n in names):
                     m = re.match(r"^(python3?|py\s+-3)\s+(.*)$", cmd)
                     if m and re.sub(r"\s+", " ", m.group(1)) != python_cmd:

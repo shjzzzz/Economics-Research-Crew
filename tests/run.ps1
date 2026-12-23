@@ -1,7 +1,10 @@
 ﻿[CmdletBinding()]
 param(
     # 可选节号过滤（如 -Section 11,17,18）；省略时全量运行全部节
-    [string[]]$Section = @()
+    [string[]]$Section = @(),
+    # 分组并行跑全部节：每组一个独立进程，最后核对总项数；-Jobs 为同时运行的进程数
+    [switch]$Parallel,
+    [int]$Jobs = [Math]::Max(2, [Math]::Min(14, [int]([Environment]::ProcessorCount / 2)))
 )
 # Regression tests for the Economics Research Crew installer, hooks and lint.
 # Run under each host you care about:
@@ -13,8 +16,8 @@ $script:SecSw = $null; $script:CurSec = $null
 $secFilter = @($Section | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
 if ($secFilter.Count -gt 0) {
     $deps = @{
-        "2"=@("1"); "5"=@("1"); "7"=@("1"); "8"=@("1"); "9"=@("1");
-        "13"=@("10","12"); "14"=@("10","12","13")
+        "2"=@("1"); "7"=@("1"); "8"=@("1"); "9"=@("1");
+        "13"=@("10"); "14"=@("10","13")
     }
     $expanded = [System.Collections.Generic.HashSet[string]]::new()
     foreach ($s in $secFilter) {
@@ -32,10 +35,13 @@ function Begin-Sec([string]$Id, [string]$Title) {
         $script:CurSec = $null; return $false
     }
     $script:CurSec = $Id
+    [Console]::OutputEncoding = $enc  # python prints UTF-8; every section starts from the same console encoding, whatever ran before it
     $script:SecSw = [System.Diagnostics.Stopwatch]::StartNew()
     Write-Host "[$Id] $Title"
     return $true
 }
+$enc = [System.Text.UTF8Encoding]::new($false)
+$prevConsoleEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
 $pkg = Split-Path -Parent $PSScriptRoot
 $installer = Join-Path $pkg "Install-EconomicsResearchCrew.ps1"
 $checker = Join-Path $pkg "Test-EconomicsResearchCrew.ps1"
@@ -43,10 +49,46 @@ $payload = Join-Path $pkg "payload"
 $man0 = [IO.File]::ReadAllText((Join-Path $pkg "tools\manifest.json"), [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
 $script:optional = 0  # tests that only run when claude CLI or payload-extras/skills is present
 $py = (Get-Command python -ErrorAction Stop).Source
-$enc = [System.Text.UTF8Encoding]::new($false)
 # Windows PowerShell 5.1 pipes to native programs in ASCII by default; force UTF-8 so Chinese test input survives
 $OutputEncoding = $enc
 $shell = (Get-Process -Id $PID).Path
+if ($Parallel) {
+    # Longest groups first. A section and the sections it depends on stay in one group; a section missing here still runs, in a group of its own.
+    $groups = @("12", "10,13,14", "5", "20", "12f", "21", "19", "12p", "12m", "1,2,7,8,9", "3,4,8b,11", "15,16", "6,22", "18,26", "17,23,24,25,27,28")
+    $all = @([regex]::Matches([IO.File]::ReadAllText($PSCommandPath, $enc), '(?m)^if \(Begin-Sec "([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    $listed = @($groups | ForEach-Object { $_ -split "," })
+    $groups += @($all | Where-Object { $listed -notcontains $_ })
+    $bad = @($listed | Where-Object { $all -notcontains $_ }) + @($listed | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($bad.Count) { Write-Host "分组表与测试节不一致：$($bad -join ', ')" -ForegroundColor Red; exit 1 }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("erc-par-" + [guid]::NewGuid().ToString("N").Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+    $queue = [System.Collections.Generic.Queue[string]]::new(); $groups | ForEach-Object { $queue.Enqueue($_) }
+    $live = @(); $n = 0; $sum = @{ pass = 0; fail = 0; opt = 0 }; $broken = @()
+    while ($queue.Count -or $live.Count) {
+        while ($queue.Count -and $live.Count -lt $Jobs) {
+            $g = $queue.Dequeue(); $n++; $f = Join-Path $tmp "$n.txt"
+            $p = Start-Process -FilePath $shell -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $PSCommandPath + '"'), "-Section", $g) -WindowStyle Hidden -PassThru -RedirectStandardOutput $f -RedirectStandardError "$f.err"
+            $null = $p.Handle  # keeps ExitCode readable after the process ends
+            $live += [pscustomobject]@{ G = $g; P = $p; F = $f }
+        }
+        Start-Sleep -Milliseconds 200
+        foreach ($j in @($live | Where-Object { $_.P.HasExited })) {
+            $j.P.WaitForExit()
+            $txt = [IO.File]::ReadAllText($j.F, $enc); $err = [IO.File]::ReadAllText("$($j.F).err", $enc).Trim()
+            $m = [regex]::Match($txt, 'passed: (\d+)  failed: (\d+)  optional: (\d+)')
+            Write-Host $txt.TrimEnd()
+            if ($m.Success) { $sum.pass += [int]$m.Groups[1].Value; $sum.fail += [int]$m.Groups[2].Value; $sum.opt += [int]$m.Groups[3].Value }
+            if (-not $m.Success -or ($j.P.ExitCode -ne 0 -and $m.Groups[2].Value -eq "0")) { $broken += $j.G; Write-Host "  FAIL group [$($j.G)] stopped early (exit $($j.P.ExitCode)) $err" -ForegroundColor Red }
+            $live = @($live | Where-Object { $_ -ne $j })
+        }
+    }
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    $exp = $man0.expected_tests + $sum.opt; $got = $sum.pass + $sum.fail + 1  # +1: this count check, as in a serial full run
+    if ($got -eq $exp) { $sum.pass++ } else { $sum.fail++; Write-Host "  FAIL parallel run count $got, expected $exp (manifest $($man0.expected_tests) + optional $($sum.opt))" -ForegroundColor Red }
+    Write-Host ("parallel ({0} groups, {1} jobs)  passed: {2}  failed: {3}  optional: {4}  elapsed: {5:N2}s" -f $groups.Count, $Jobs, $sum.pass, $sum.fail, $sum.opt, $script:TotalSw.Elapsed.TotalSeconds)
+    [Console]::OutputEncoding = $prevConsoleEnc
+    if ($sum.fail -or $broken.Count) { exit 1 }
+    exit 0
+}
 $script:pass = 0; $script:fail = 0
 $script:prevOdk = $env:ERC_OPENDOCKIT; $env:ERC_OPENDOCKIT = "off"  # stdlib-only tests must not depend on a local OpenDocKit install
 
@@ -79,6 +121,26 @@ function Hook([string]$Script, [hashtable]$Data) {
     $out = $json | & $py -X utf8 (Join-Path $payload ".claude\hooks\$Script") 2>$null
     return (HookRc $out $LASTEXITCODE)
 }
+
+# paper sections 12, 12m, 12f and 12p each work on their own fresh vault, so they can run alone or in parallel
+function New-PaperVault {
+    if ($script:v12 -and (Test-Path $script:v12)) { Remove-Item -LiteralPath $script:v12 -Recurse -Force -ErrorAction SilentlyContinue }
+    $script:v12 = New-Vault
+    $script:rcPaper = Run-Install $script:v12 @("-Platform","all","-WithHooks")
+    $script:dr = Join-Path $script:v12 "01-Research-Projects\demo\paper"; New-Item -ItemType Directory -Force $script:dr | Out-Null
+    foreach ($s in "raw","processed") { New-Item -ItemType Directory -Force (Join-Path $script:v12 "03-Data\$s") | Out-Null }
+    $script:pt = Join-Path $v12 ".claude\scripts\paper_tools.py"
+    $script:mock = Join-Path $v12 "mock.json"
+    $mockObj = [ordered]@{ "title:example study of tax salience" = @(@{doi="10.9999/example.001"; title="Example Study of Tax Salience"; year=2009; venue="Example Journal"; authors=@("A. Author")}) ;
+        "doi:10.0/wrong" = @(@{doi="10.0/wrong"; title="Some Other Paper"; year=2001; venue="X"; authors=@()}) }
+    [IO.File]::WriteAllText($mock, ($mockObj | ConvertTo-Json -Depth 6), $enc)
+}
+function PT([string[]]$A) { $ErrorActionPreference = "Continue"; $env:ERC_CROSSREF_MOCK = $mock; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+    try { $o = ((& $py -X utf8 $pt --vault $v12 @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev; Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue } }
+function Hint([string]$P) { $j = @{prompt=$P} | ConvertTo-Json -Compress; $b = $enc.GetBytes($j)
+    $psi = New-Object Diagnostics.ProcessStartInfo $py, ("`"" + (Join-Path $v12 ".claude\hooks\routing_hint.py") + "`""); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.StandardOutputEncoding = $enc
+    $pr = [Diagnostics.Process]::Start($psi); $pr.StandardInput.BaseStream.Write($b, 0, $b.Length); $pr.StandardInput.Close(); $o = $pr.StandardOutput.ReadToEnd(); $pr.WaitForExit(); return $o }
+function MapBlock([string]$File) { $t = [IO.File]::ReadAllText($File, $enc).Replace("`r`n","`n"); $m = [regex]::Match($t, "(?s)<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->"); return $m.Value }
 
 Write-Host "Host: $($PSVersionTable.PSVersion)  python: $(& $py --version)"
 
@@ -156,6 +218,8 @@ Ok ((Get-ChildItem -LiteralPath $v4 -Force).Count -eq 0) "WhatIf left vault empt
 # --- 5. -Update: replace in place + backup, never leave .new/.bak beside files ---
 }
 if (Begin-Sec "5" "-Update") {
+if ($v -and (Test-Path $v)) { Remove-Item -LiteralPath $v -Recurse -Force -ErrorAction SilentlyContinue }
+$v = New-Vault; $null = Run-Install $v
 $skill = Join-Path $v ".claude\skills\research-question\SKILL.md"
 [IO.File]::AppendAllText($skill, "`nLOCAL EDIT`n", $enc)
 $shaClaude5 = Get-Sha (Join-Path $v "CLAUDE.local.md")
@@ -678,15 +742,8 @@ Ok ($sk -match "\.agents/scripts/orchestrator\.py" -and $sk -notmatch "\.claude/
 # --- 12. paper architecture (paper_tools, stages S8-S12, validate_paper) -------------
 }
 if (Begin-Sec "12" "paper architecture") {
-$v12 = New-Vault
-Ok ((Run-Install $v12 @("-Platform","all","-WithHooks")) -eq 0 -and (Run-Check $v12) -eq 0) "install + checker pass with paper files"
-$pt = Join-Path $v12 ".claude\scripts\paper_tools.py"
-$mock = Join-Path $v12 "mock.json"
-$mockObj = [ordered]@{ "title:example study of tax salience" = @(@{doi="10.9999/example.001"; title="Example Study of Tax Salience"; year=2009; venue="Example Journal"; authors=@("A. Author")}) ;
-    "doi:10.0/wrong" = @(@{doi="10.0/wrong"; title="Some Other Paper"; year=2001; venue="X"; authors=@()}) }
-[IO.File]::WriteAllText($mock, ($mockObj | ConvertTo-Json -Depth 6), $enc)
-function PT([string[]]$A) { $ErrorActionPreference = "Continue"; $env:ERC_CROSSREF_MOCK = $mock; $prev = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
-    try { $o = ((& $py -X utf8 $pt --vault $v12 @A 2>&1) -join "`n"); return "$o|rc=$LASTEXITCODE" } finally { [Console]::OutputEncoding = $prev; Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue } }
+New-PaperVault
+Ok ($rcPaper -eq 0 -and (Run-Check $v12) -eq 0) "install + checker pass with paper files"
 Ok ((PT @("cite","add","--key","author2009","--title","Example Study of Tax Salience","--year","2009")) -match "verified") "cite add: matching Crossref record -> verified"
 Ok ((PT @("cite","add","--key","bad1","--title","Example Study of Tax Salience","--year","2009","--doi","10.0/wrong")) -match "mismatch") "cite add: DOI pointing to another title -> mismatch"
 Ok ((PT @("cite","add","--key","ghostpaper","--title","Totally Invented Paper","--year","2015")) -match "unverified") "cite add: unknown work -> unverified"
@@ -941,9 +998,6 @@ $stj.stage = "S10"; $stj.stages.S10.status = "in_progress"; foreach ($i in 1..9)
 $null = O12 @("artifact","01-Research-Projects\demo\paper\bad.md")
 Ok ((O12 @("verify")) -match "不在引文表中|rc=1") "S10 verify fails for a draft with unknown citation key"
 # routing
-function Hint([string]$P) { $j = @{prompt=$P} | ConvertTo-Json -Compress; $b = $enc.GetBytes($j)
-    $psi = New-Object Diagnostics.ProcessStartInfo $py, ("`"" + (Join-Path $v12 ".claude\hooks\routing_hint.py") + "`""); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.StandardOutputEncoding = $enc
-    $pr = [Diagnostics.Process]::Start($psi); $pr.StandardInput.BaseStream.Write($b, 0, $b.Length); $pr.StandardInput.Close(); $o = $pr.StandardOutput.ReadToEnd(); $pr.WaitForExit(); return $o }
 Ok ((Hint "把大纲写成论文初稿") -match "paper-draft") "routing: draft request -> paper-draft"
 Ok ((Hint "各节改完了，帮我做一次全文统稿") -match "paper-refine") "routing: 统稿 -> paper-refine"
 Ok ((Hint "帮我重写引言") -match "paper-draft") "routing: rewrite the introduction -> paper-draft"
@@ -957,11 +1011,13 @@ Ok ((Hint "按审稿意见修改稿件") -match "paper-refine") "routing: revise
 Ok ((Test-Path (Join-Path $v12 ".agents\skills\paper-draft\SKILL.md")) -and (Test-Path (Join-Path $v12 ".agents\agents\paper-writer-agent.md"))) "agy gets paper skills and agent"
 Ok ((Get-Item (Join-Path $v12 "AGENTS.md")).Length -le $man0.agents_md_limit) "AGENTS.md still within manifest.agents_md_limit"
 
-# two maps: folder map + wikilink map, embedded in CLAUDE.local.md and AGENTS.md
+}
+if (Begin-Sec "12m" "folder map + wikilink map") {
+# two maps, embedded in CLAUDE.local.md and AGENTS.md
+New-PaperVault
 $lintPy = Join-Path $v12 ".claude\scripts\wiki_lint.py"
 $builderPy = Join-Path $pkg "tools\build_platform.py"
 function LM([string[]]$A) { $ErrorActionPreference = "Continue"; return ((& $py -X utf8 $lintPy @A 2>&1) -join "`n") + "|rc=$LASTEXITCODE" }
-function MapBlock([string]$File) { $t = [IO.File]::ReadAllText($File, $enc).Replace("`r`n","`n"); $m = [regex]::Match($t, "(?s)<!-- ERC:MAP:BEGIN.*?<!-- ERC:MAP:END -->"); return $m.Value }
 Ok ((Test-Path (Join-Path $v12 "Meta\folder-map.md")) -and (Test-Path (Join-Path $v12 "Meta\link-map.md"))) "install generates folder-map and link-map"
 $cb = MapBlock (Join-Path $v12 "CLAUDE.local.md"); $ab = MapBlock (Join-Path $v12 "AGENTS.md")
 Ok ($cb -match "文件夹地图" -and $cb -match "双链地图" -and $cb -notmatch "尚未生成") "CLAUDE.local.md carries both maps (generated, not placeholder)"
@@ -1007,7 +1063,10 @@ New-Item -ItemType Directory -Force (Join-Path $v12 "06-Theories") | Out-Null
 Ok ((LM @("lint","--vault",$v12)) -match "duplicate") "lint warns about duplicate page names"
 Remove-Item (Join-Path $v12 "06-Theories\alpha.md") -Force
 
-# 12d. table-prose sync ({{res:id:sig}}, significance wording) and manuscript layout (format check)
+}
+if (Begin-Sec "12f" "manuscript format, lint, diff, build") {
+New-PaperVault
+# table-prose sync ({{res:id:sig}}, significance wording) and manuscript layout (format check)
 $sgCsv = Join-Path $v12 "03-Data\processed\sg.csv"; [IO.File]::WriteAllText($sgCsv, "row,m1,m2`ndid,0.1234***,0.05`nN,28002,28002`n", $enc)
 $null = PT @("results","import","03-Data\processed\sg.csv","--prefix","sg")
 $sgD = Join-Path $dr "sg.md"; $sgOut = Join-Path $v12 "_erc-tmp\sg.rendered.md"
@@ -1129,7 +1188,10 @@ Ok ((PT @("data","status","03-Data/raw/dg.csv")) -match "已诊断.*主键、缺
 Ok ((PT @("data","status")) -match "已变化[\s\S]*rc=1") "data status: changed content asks for a new diagnosis"
 Remove-Item -LiteralPath $dgD, $dgR -Force
 
-# language polish: scan lists tells; check proves protected content is unchanged
+}
+if (Begin-Sec "12p" "polish, translation and quote evidence") {
+New-PaperVault
+# scan lists tells; check proves protected content is unchanged
 $pd = Join-Path $v12 "01-Research-Projects\demo\paper"
 New-Item -ItemType Directory -Force $pd | Out-Null
 $orig = Join-Path $pd "p0.md"; $good = Join-Path $pd "p1.md"; $bad = Join-Path $pd "p2.md"
@@ -1186,7 +1248,7 @@ Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue
 if (Begin-Sec "13" "architecture & spine upgrades") {
 # 13a. checker verifies every shipped skill (count read from payload, not hardcoded)
 $nSk13 = @(Get-ChildItem (Join-Path $payload ".claude\skills") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "SKILL.md") }).Count
-$chkText = ((& $shell -NoProfile -File $checker -VaultPath $v12 2>&1) -join "`n")
+$chkText = ((& $shell -NoProfile -File $checker -VaultPath $v10 2>&1) -join "`n")
 Ok ($LASTEXITCODE -eq 0 -and $chkText -match "\b$nSk13 skills") "checker reports and validates every shipped skill"
 # 13b. pure agy & codex installs generate folder-map / link-map via .agents/scripts/wiki_lint.py
 Ok ((Test-Path (Join-Path $v10b "Meta\folder-map.md")) -and (Test-Path (Join-Path $v10b "Meta\link-map.md"))) "agy-only install generates both maps"
@@ -1510,6 +1572,11 @@ Ok ($sj16Txt -match 'py -3 .*protect_raw\.py' -and ([regex]::Matches($sj16Txt, '
 $shaPy3 = Get-Sha $sj16
 & $py -X utf8 $mhPy $sj16 (Join-Path $payload ".claude\settings.hooks.json") --python-cmd "py -3" *> $null
 Ok ((Get-Sha $sj16) -eq $shaPy3) "merge_hooks 'py -3' prefix is idempotent"
+$tail16 = '(?s)session_context\.py\\" \|\| echo .{0,3}\[ERC 警告\]'
+$old16 = [regex]::Replace($sj16Txt, ' \|\| echo [^"]*', '')
+[IO.File]::WriteAllText($sj16, $old16, $enc)
+& $py -X utf8 $mhPy $sj16 (Join-Path $payload ".claude\settings.hooks.json") --python-cmd "py -3" *> $null
+Ok ($sj16Txt -match $tail16 -and $old16 -notmatch $tail16 -and ([IO.File]::ReadAllText($sj16, $enc)) -ceq $sj16Txt) "merge_hooks adds the 'Python did not start' warning to an older SessionStart hook, once"
 $origAg = [IO.File]::ReadAllText((Join-Path $v16 "AGENTS.md"), $enc)
 [IO.File]::WriteAllText((Join-Path $v16 "AGENTS.md"), ("x" * 20000) + "`n" + $origAg, $enc)
 [IO.File]::AppendAllText((Join-Path $v16 "CLAUDE.local.md"), "`n- trigger sync`n", $enc)
@@ -1941,7 +2008,6 @@ New-Item -ItemType Directory -Force (Join-Path $v21 "01-Research-Projects\demo21
 [IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\paper\draft_v2.docx"), "old", $enc)
 [IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\paper\protected_v2.md"), "keep", $enc)
 [IO.File]::WriteAllText((Join-Path $v21 "01-Research-Projects\demo21\results-ledger.json"), '{"entries":{"r1":{"source":"01-Research-Projects/demo21/paper/protected_v2.md"}}}', $enc)
-[Console]::OutputEncoding = $enc  # Chinese JSON breaks under a non-UTF-8 console code page
 $clOut = ((& $py -X utf8 $orc21 --vault $v21 cleanup --json) -join "`n") | ConvertFrom-Json
 $clPaths = @($clOut.items | ForEach-Object { $_.path })
 Ok (($clPaths -contains "_erc-tmp/") -and ($clPaths -contains "01-Research-Projects/demo21/paper/draft_v2.docx") -and ($clPaths -notcontains "01-Research-Projects/demo21/paper/protected_v2.md") -and (Test-Path (Join-Path $v21 "_erc-tmp\scratch.tmp"))) "orchestrator cleanup audits redundant files read-only and skips ledger-protected paths"
@@ -2702,8 +2768,40 @@ Ok ($dry26 -match "共 2 个库" -and $dry26 -match "\.claude/rules/paper-writin
 $run26 = (& $py -X utf8 $cli26 update-all --root $r26 2>&1) -join "`n"; $rc26 = $LASTEXITCODE
 Ok ($rc26 -eq 1 -and $run26 -match "失败 1 个：.*a-broken" -and (Get-Sha $old26) -eq (Get-Sha (Join-Path $payload ".claude\rules\code-and-data.md"))) "update-all continues past a failing vault and updates unedited program files"
 Ok ($run26 -match "\.claude/rules/paper-writing\.md" -and [IO.File]::ReadAllText($mine26, $enc) -match "MINE26") "update-all keeps and lists program files the researcher edited"
+$s26 = Join-Path $r26 "shared"; New-Item -ItemType Directory $s26 | Out-Null
+$t26 = Join-Path $r26 "t.py"
+[IO.File]::WriteAllText($t26, @'
+import io, os, sys, contextlib, shutil
+sys.path.insert(0, sys.argv[1])
+import erc_cli as c
+root = sys.argv[2]
+c.shutil.which = lambda n: n if n in ("claude", "agy", "py") else None
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    for n in ("one", "two"):
+        os.makedirs(os.path.join(root, n))
+        c.main(["install", "--vault", os.path.join(root, n), "--platform", "auto", "--with-hooks"])
+    solo = buf.getvalue().count("built agy")
+    p = os.path.join(root, "two", ".agents", "scripts", "wiki_lint.py")
+    os.remove(p)
+    rc = c.main(["update-all", "--root", root])
+print(rc, solo, buf.getvalue().count("built agy") - solo, os.path.isfile(p), c.STAGES)
+'@, $enc)
+$o26 = (& $py -X utf8 $t26 (Join-Path $pkg "tools") $s26 2>&1) -join "`n"
+Ok ($o26 -match "(?m)^0 2 1 True None\s*$") "update-all generates the agy tree once for all vaults and still restores a missing file (got $o26)"
 [Console]::OutputEncoding = $prevOE26
 foreach ($d in $v26, $h26, $r26) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# --- 28. repository tools: usage report, blind comparison, module split -------
+if (Begin-Sec "28" "usage report, blind comparison, paper_tools module split") {
+$ErrorActionPreference = "Continue"
+$o28 = (& $py -X utf8 -c "import sys; sys.path.insert(0, sys.argv[1]); import paper_tools, paper_tools_core; print(paper_tools is paper_tools_core, callable(paper_tools.main), 'urllib.request' in sys.modules)" (Join-Path $payload ".claude\scripts") 2>&1) -join ""
+Ok ($o28 -match "^True True False") "import paper_tools returns the cached core module and loads no network code (got $o28)"
+$u28 = (& $py -X utf8 (Join-Path $pkg "tools\usage_report.py") --selftest 2>&1) -join ""
+Ok ($LASTEXITCODE -eq 0 -and $u28 -match "selftest ok") "usage_report counts each call once and separates idle, model-switch and compaction rebuilds (got $u28)"
+$b28 = (& $py -X utf8 (Join-Path $pkg "tools\blind_eval.py") --selftest 2>&1) -join ""
+Ok ($LASTEXITCODE -eq 0 -and $b28 -match "selftest ok") "blind_eval hides which file is which until scores exist and applies the sign test (got $b28)"
 }
 
 # --- 27. an empty results ledger is not a pass -------
@@ -2756,5 +2854,6 @@ if ($null -eq $script:prevOdk) { Remove-Item Env:ERC_OPENDOCKIT -ErrorAction Sil
 # --- cleanup + summary ----------------------------------------------------------
 foreach ($d in $v,$vx,$v3,$v4,$v5,$v6,$v6b,$v6c,$v10,$v10b,$v10c,$v11,$v11b,$v11c,$v12,$v13,$v14,$v15,$v16,$v17,$v18,$v19,$v20) { if ($d -and (Test-Path $d) -and $d.StartsWith([IO.Path]::GetTempPath())) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
 Write-Host ""
-Write-Host ("passed: {0}  failed: {1}  elapsed: {2:N2}s" -f $script:pass, $script:fail, $script:TotalSw.Elapsed.TotalSeconds) -ForegroundColor $(if ($script:fail) { "Red" } else { "Green" })
+Write-Host ("passed: {0}  failed: {1}  optional: {2}  elapsed: {3:N2}s" -f $script:pass, $script:fail, $script:optional, $script:TotalSw.Elapsed.TotalSeconds) -ForegroundColor $(if ($script:fail) { "Red" } else { "Green" })
+[Console]::OutputEncoding = $prevConsoleEnc
 if ($script:fail) { exit 1 }

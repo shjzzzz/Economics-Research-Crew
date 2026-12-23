@@ -1,6 +1,6 @@
 {
   "_comment": "Single source of truth for Economics Research Crew installer and checkers (used by Install-EconomicsResearchCrew.ps1, Test-EconomicsResearchCrew.ps1 and tools/erc_cli.py).",
-  "expected_tests": 948,
+  "expected_tests": 953,
   "agents_md_limit": 24000,
   "agents": [
     "literature-agent",
@@ -109,6 +109,7 @@
     ".claude/scripts/wiki_lint.py",
     ".claude/scripts/orchestrator.py",
     ".claude/scripts/paper_tools.py",
+    ".claude/scripts/paper_tools_core.py",
     ".claude/scripts/refmgr.py",
     ".claude/scripts/kb_search.py",
     ".claude/scripts/evolve.py",
@@ -136,6 +137,7 @@
     ".agents/scripts/wiki_lint.py",
     ".agents/scripts/orchestrator.py",
     ".agents/scripts/paper_tools.py",
+    ".agents/scripts/paper_tools_core.py",
     ".agents/scripts/refmgr.py",
     ".agents/scripts/kb_search.py",
     ".agents/scripts/evolve.py",

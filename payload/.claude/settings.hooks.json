@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_context.py\"",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_context.py\" || echo '[ERC 警告] 本库 hook 的 Python 启动失败：原始数据保护和写作检查都没有运行。请先修好 Python（检查 py -3 或 python3 能否运行），再改动数据或稿件。'",
             "timeout": 10
           }
         ]
