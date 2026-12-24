@@ -8,7 +8,7 @@ Economics Research Crew installer source (not a research vault), built with zero
 - `payload/Meta/` — static research standards, philosophy, style guide, and vault templates
 - `payload/Templates/` — Markdown, plot-style (`erc.mplstyle`/`erc_theme.R`/`erc_graph.do`), and venue templates
 - `tools/` — `manifest.json`, `build_platform.py` (Claude → agy/Codex/Gemini adapter), `erc_cli.py`, `check_upstreams.py`, `upstreams/`, `usage_report.py` (where usage goes), `blind_eval.py` (does a workflow beat a plain prompt)
-- `docs/` — `USAGE.md` (operations manual) and `anthropic-engineering-harness.md` (design rationale); read on demand, not preloaded
+- `docs/` — `USAGE.md` (operations manual) and `anthropic-engineering-harness.md` (design rationale); read on demand, not preloaded; `docs/SECURITY.md` is the threat model — read it before adding or removing a guard, hook or permission rule
 - `tests/` — `run.ps1` (PS regression suite), `repo_lint.py`, `evals/run_evals.py`
 - `Install-EconomicsResearchCrew.ps1` / `Test-EconomicsResearchCrew.ps1` / `install.sh` — cross-platform installers and checkers
 
