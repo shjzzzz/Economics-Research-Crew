@@ -196,7 +196,7 @@ def design_hint(prompt, cwd=None):
         iv = "工具变量另读 `%s/skills/causal-inference-audit/references/iv-design.md`（找文献 IV、筛选、不合适则构造）。" % base
     return ("[design] 研究设计与实证回归必须先参考：`%s/skills/causal-inference-audit/references/design-playbook.md`，以及 %s。"
             "动手前读取（本会话已读过的不重读），并在回复开头用一句话告诉研究者参考了哪些文件；不适用时说明原因。"
-            "回归须含有文献出处的控制变量（可按问题增删）和二维及以上固定效应，坏控制除外（手册第 0 节）。代码写完先由另一个子代理审查再执行。" % (base, tpl) + iv)
+            "回归默认含文献出处的控制变量（可按问题增删）和二维及以上固定效应，坏控制除外（手册第 0 节）。研究者指定了设计、样本或规格时按研究者的来。" % (base, tpl) + iv)
 
 
 def econ_refs(prompt):
@@ -214,7 +214,7 @@ def econ_refs(prompt):
     if not picked:
         picked = ["data-discipline.md", "stata-recipes.md"]
     paths = ["%s/skills/econometric-analysis/references/%s" % (base, f) for f in picked[:3]]
-    return ("[econ] 按需加载计量参考：%s。护栏：实质性口径先 ASK，脚本头写 DECISIONS LOG（未确认项标 [HUMAN: please confirm]），断言主键唯一并声明合并基数（禁 m:m），不静默切换估计量。"
+    return ("[econ] 按需加载计量参考：%s。研究者指定的直接执行；脚本头写 DECISIONS LOG（推断项标 [HUMAN: please confirm]），断言主键唯一并声明合并基数。"
             % "、".join(paths))
 
 

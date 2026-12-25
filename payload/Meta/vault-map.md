@@ -42,7 +42,7 @@ moc: 04-MOC
      - `PROJECT.md`：项目入口页（进 `Meta/index.md` 与双链图）。
      - `STATE.json`：阶段机读状态（仅由 `orchestrator.py` 维护）。
      - `results-ledger.json`、`spec-ledger.json`：该项目独占的结果登记簿与规格账本（仅由 `paper_tools.py` 维护，与同主题其他项目物理隔离；老项目未迁移时自动只读回退 `Meta/`）。
-     - `analysis-plan.md`、`analysis-log.md`：预设分析计划与执行日志。
+     - `analysis-plan.md`、`analysis-log.md`：分析计划与执行日志。
      - `code/{stata,python,R}/`：该项目脚本（`01_clean` 起编号）；`data/`：程序导出的项目分析样本与中间数据；`output/{tables,figures,logs}/`：结果表、图与运行日志。新建脚本由 `route_code` 自动归入这里。
      - `paper/`：该项目全部论文产物（`outline.md`、`draft.md`、`versions/`、`worklog-vN.md`、`reviews.json`、`polished.md`、`final.md`、`rebuttal-matrix.md`、`ai-disclosure.md`）。项目内部手稿与版本快照不进入全库双链图，避免多项目并行时的重名与孤立页噪音。
    - `03-Data/processed/_shared/<数据集>/` + `03-Data/metadata/`：只放多项目共用的清洗底库（附数据卡，由结果账本记录 SHA256 防漂移）；项目专属数据放项目的 `data/`。
