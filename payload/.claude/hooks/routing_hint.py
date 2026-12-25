@@ -99,7 +99,7 @@ def plot_hint(prompt):
     elif use_py and not use_r:
         tpl = "`Templates/plot-style/erc.mplstyle`（`plt.style.use(\"Templates/plot-style/erc.mplstyle\")`）"
     else:
-        tpl = "Python 用 `Templates/plot-style/erc.mplstyle`，R 用 `Templates/plot-style/erc_theme.R`"
+        tpl = "默认用 Python 的 `Templates/plot-style/erc.mplstyle`（指定 R 时用与之对齐的 `erc_theme.R`）"
     return ("[plot] 自动调用默认绘图模板与 Skill：%s，并遵循 `%s/skills/scientific-visualization/SKILL.md`"
             "（四面黑框+朝内刻度、无网格、Times New Roman+宋体、10.5pt/9.5pt 五号对齐、蓝/红/绿/紫实线+几何形、误差棒横向微错位 dodge、无边框图内图例、图题置图下）。"
             % (tpl, base))
