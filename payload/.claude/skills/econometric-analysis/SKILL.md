@@ -13,6 +13,7 @@ task_type: open-ended
 
 ## 2. 前置与四级决策纪律
 - 所有实证回归默认带有文献出处的控制变量（可按问题增删并写理由）和二维及以上固定效应；坏控制不放，不适用时说明原因。细则见设计手册第 0 节。
+- 分析代码写完先不运行：另派子代理只读审查通过后再执行，见 `references/code-review-before-run.md`。
 - 研究设计与识别相关回归前读 `.claude/skills/causal-inference-audit/references/design-playbook.md` 和 `Templates/causal/` 中对应设计的模板。
 - 读 `analysis-plan.md`、数据卡（`03-Data/metadata/`，缺则按 `Templates/dataset-card.md` 建）和既有脚本。涉及因果而计划未冻结时可提醒研究者。
 - **计划外的新增分析先过必要性审查**（`Meta/research-standards.md` 第 7 节四问），通过后再写代码，并在 `analysis-plan.md` 第 9 节记一行；冻结计划内的分析和识别必需的诊断直接做。
