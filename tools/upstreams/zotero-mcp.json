@@ -1,0 +1,46 @@
+{
+  "_comment": "Upstream design-pattern tracker for 54yyyu/zotero-mcp (MIT; the plugin/ directory is AGPL-3.0). ERC documents its zotero-cli as an optional read path the researcher installs; no code or skill text is copied.",
+  "name": "zotero-mcp",
+  "label": "Zotero MCP / zotero-cli",
+  "repo": "54yyyu/zotero-mcp",
+  "url": "https://github.com/54yyyu/zotero-mcp",
+  "license": "MIT",
+  "policy": "design-pattern-only; ERC neither installs nor vendors it; reads are optional, library writes ask; the MCP server and the AGPL plugin are excluded",
+  "last_audited_tag": "",
+  "last_audited_sha": "896282dfdf8bf8b5e8b3921f278ee7ba68edfc1c",
+  "last_audited_date": "2026-12-25",
+  "last_audit_note": "2026-12-25: reviewed per reviews/zotero-mcp-2026-12-25.md",
+  "adopted_patterns": [
+    {
+      "id": "cli-over-mcp-read-path",
+      "adopted": "2026-12-25",
+      "tests": [
+        "zotero routing hint names the optional zotero-cli read path"
+      ]
+    },
+    {
+      "id": "confirm-library-writes",
+      "adopted": "2026-12-25",
+      "tests": [
+        "zotero-cli library writes and authorize-local ask",
+        "zotero-cli reads and dry runs are not prompted"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "mcp_server",
+      "keywords": [
+        "mcp serve"
+      ],
+      "reason": "tool schemas stay in context; Claude Code has a shell"
+    },
+    {
+      "id": "agent_plugin",
+      "keywords": [
+        "chat panel"
+      ],
+      "reason": "AGPL-3.0, out of ERC scope"
+    }
+  ]
+}

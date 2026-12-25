@@ -103,6 +103,7 @@ claude
 |---|---|---|
 | `session_context.py` | SessionStart（含 startup / resume / compact；agy 新会话同样生效） | 零 LLM 额度注入当前活跃项目阶段、缺口数、未填 `Meta/purpose.md` 提示，以及 `Meta/memory/` 中 frontmatter 标 `inject: true` 的文件（默认 `MEMORY.md`、`rules.md`）的有效内容（≤3 KB；空模板时静默） |
 | `protect_raw.py` | PreToolUse（Write/Edit/Bash/PowerShell） | 弹窗请研究者确认后才覆盖/修改 `03-Data/raw` 与 `02-Literature/_sources` 中已存在文件（允许 Write 新建导入） |
+| `routing_hint.py`（`[design]` 行） | UserPromptSubmit | 提到研究设计、回归、DID、RD、合成控制（或在 S4/S5 说“继续”）时，要求先读设计手册和对应模板并向研究者说明；只提示，不拦截 |
 | `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 派 Agent 不拦截，只记录到 run ledger；直接编辑 `citation-map.json`、`results-ledger.json`，以及 `cite confirm`、`results confirm|waive`、`cite zotero-note --yes`，弹窗由研究者放行或拒绝 |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
@@ -131,6 +132,7 @@ claude
    - 核验规则：标题规范化后须完全一致，并核对第一作者姓氏与年份；Crossref 不可用时注明“暂不可用”而不判为不存在；`cite retraction` 按 DOI 重查撤稿（撤稿与恢复先后无法确定时记为 disputed），已撤稿文献在 `cite check` 中报错。
    - 人工确认：`paper_tools.py cite confirm --key k --note "…"`（只能由研究者自己执行；也用于说明为何仍引用已撤稿文献）；导出 BibTeX：`cite bib -o paper/citations.bib`。
    - 随机抽查（S9、S12）：`cite sample --n 3`、`results sample --n 2`，打印 seed 可复现，研究者对照原文核对。
+   - **zotero-cli（可选，省上下文）**：`uv tool install zotero-mcp-server` 后在 Zotero 打开 *编辑 → 设置 → 高级 → 允许此计算机上的其他应用程序与 Zotero 通信*，运行 `zotero-mcp install-skill --target claude-user`，Claude Code 用 Skill + CLI 读库，不需要配置常驻 MCP。用 `zotero-cli --json get recent --limit 1` 验证；报 `No such command` 是命中了同名的其他包，改用完整路径。系统代理下手动测本地端口要加 `curl --noproxy '*'`。研究库内改库命令与 `authorize-local` 会弹窗确认；库外没有这层拦截。
    - **EndNote / Zotero 互通**（引文表仍是唯一依据，导入条目一律 `unverified`，中文条目为 `manual`）：
      - 导入：EndNote 选 *Reference Manager (RIS)* 或 BibTeX 导出，Zotero 选 RIS / BibTeX / CSL JSON 导出，然后 `paper_tools.py cite import 文件 [--dry-run] [--attach] [--pdf-dir DIR]`；同一 DOI 或同标题同年份自动跳过重复，`--replace` 才覆盖；GBK 编码的导出文件自动识别。
      - 每条新条目自动生成 `02-Literature/<key>.md` 文献笔记（含 `cite_key`、摘要、`verification: unverified`），并登记到 `Meta/index.md` 与 `Meta/log.md`；`--attach` 把 PDF **复制**到 `02-Literature/_sources/` 并写入 `sha256`（EndNote 的 PDF 在 `库名.Data/PDF`，用 `--pdf-dir` 指向它；Zotero 导出时勾选 *Export Files* 即可按相对路径找到）。
