@@ -19,6 +19,9 @@ task_type: open-ended
 - **委派**：长篇文献检索、逐篇抽取与矩阵比对可派出 `literature-agent`（按 `Templates/handoff.md` 交接）。
 1. **界定检索协议**：明确主题、时间跨度、语种、纳入/排除标准，记录检索日期、数据库与检索词。
 2. **多源检索与分级筛选**：遵循 `.claude/skills/literature-review/references/preferred-sources.md` 的优先顺序——先查本地知识库与本机 Zotero，再按 **arXiv（前沿预印本，可走官方 Atom API，重点关注 `econ.GN`/`econ.EM`/`econ.TH`/`q-fin.EC`/`cs.AI`/`cs.LG`/`stat.ML`/`math.OC`，须标明未经同行评审并核查是否已正式发表）→ Google Scholar → ScienceDirect（`sciencedirect.com`）→ CNKI（中国知网）** 检索，并辅以权威工作论文（NBER/CEPR/IZA/SSRN）与一手官方源，明确区分已发表、预印本、工作论文与政策报告。某条检索路线长时间没有新增核心文献时，可调整检索词或换库（项目内可运行 `orchestrator.py replan` 留痕）。
+   - **Zotero**：自动用 `zotero-cli` 查重和读取（只读）；写入库先问研究者。细则见 `preferred-sources.md`。
+   - **来源取舍**：优先重要期刊论文与工作论文，不用硕博学位论文；默认近五年，经典高被引文献可放宽年份并说明理由。
+   - **知网**：默认 `playwright-cli` 有头 Edge，按 `references/cnki-playwright.md` 检索、下载并归位到项目文件夹。
    - **检索失败回退**：遇 403、JS 动态页或数据库受限时，可改用有头浏览器 `playwright-cli open --headed --browser=msedge <URL>`（或 `--browser=chrome`；未安装先 `npm install -g @playwright/cli@latest`）。遇登录墙或验证码交研究者处理，不绕过；下载的 PDF 同一轮用 `orchestrator.py intake` 归位。
 3. **逐篇方法论抽取**（只看摘要难以下结论）：研究问题、理论机制、数据与样本、变量定义、识别策略与估计量、核心定量结果（含量级）、稳健性与局限；读不到全文时显式标注“仅摘要/未获全文”。
 4. **按争论簇构建矩阵**（直接服务 S8 `/paper-outline`）：
