@@ -900,6 +900,19 @@ $ErrorActionPreference = "Continue"; & $py -c "import matplotlib" 2>$null; $mplO
 if ($mplOk) { & $py -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt, sys; plt.style.use(sys.argv[1])" (Join-Path $psd "erc.mplstyle") 2>$null; $mplRc = $LASTEXITCODE }
 $ErrorActionPreference = "Stop"
 Ok ($mplRc -eq 0) "erc.mplstyle loads in matplotlib (skipped when matplotlib is not installed)"
+$ErrorActionPreference = "Continue"
+$rs = Get-Command Rscript -ErrorAction SilentlyContinue; if ($rs) { & $rs.Source -e "library(ggplot2)" *> $null }
+$rFontRc = 0
+if ($rs -and $LASTEXITCODE -eq 0) {
+    $rDir = Join-Path ([IO.Path]::GetTempPath()) ("erc-r-" + [guid]::NewGuid().ToString("N").Substring(0, 8)); New-Item -ItemType Directory $rDir | Out-Null
+    $rBase = $rDir.Replace("\", "/")
+    [IO.File]::WriteAllText((Join-Path $rDir "p.R"), ("source('" + (Join-Path $psd "erc_theme.R").Replace("\", "/") + "', encoding='UTF-8')`nsave_erc(ggplot(data.frame(x=1:3,y=1:3), aes(x,y)) + geom_line() + labs(x='价格'), '$rBase/p')`n"), (New-Object Text.UTF8Encoding $false))
+    & $rs.Source --encoding=UTF-8 (Join-Path $rDir "p.R") *> $null
+    & $py (Join-Path $PSScriptRoot "check_pdf_font.py") (Join-Path $rDir "p.pdf") SimSun; $rFontRc = $LASTEXITCODE
+    Remove-Item -Recurse -Force $rDir
+}
+$ErrorActionPreference = "Stop"
+Ok ($rFontRc -eq 0) "erc_theme.R keeps Chinese in the PDF by embedding SimSun (skipped without R and ggplot2)"
 Remove-Item -Recurse -Force $lv -ErrorAction SilentlyContinue
 Ok ((PT @("questions",$d1)) -match "rc=1") "unanswered researcher question detected"
 Ok ((PT @("results","render",$d1,"-o",(Join-Path $dr "r.md"))) -match "rc=0" -and ([IO.File]::ReadAllText((Join-Path $dr "r.md"), $enc) -match "系数为 -0\.123，")) "render fills placeholders with requested decimals"
@@ -2239,7 +2252,7 @@ Ok ($nec21 -match "识别设计成立所必需的诊断" -and $nec21 -match "审
 $mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplstyle"), $enc)
 $rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)
 $sgr21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_graph.do"), $enc)
-Ok ($mpl21 -match "lines\.linewidth:\s*1\.4" -and $mpl21 -match "lines\.markersize:\s*4\.5" -and $mpl21 -match "image\.cmap:\s*viridis" -and $mpl21 -match "svg\.fonttype:\s*none" -and $rth21 -match "linewidth = 0\.50" -and $rth21 -match "linewidth = 0\.28" -and $rth21 -match "c\(16, 15, 17, 18, 1, 0\)" -and $sgr21 -match 'global erc_shapes\s+"O S T D Oh Sh"' -and $sgr21 -match "msize\(medsmall\)" -and $sgr21 -match "lwidth\(medthick\)") "plot styles enforce K-Dense publication visual hierarchy across matplotlib, ggplot2 and Stata"
+Ok ($mpl21 -match "lines\.linewidth:\s*1\.4" -and $mpl21 -match "lines\.markersize:\s*4\.5" -and $mpl21 -match "image\.cmap:\s*viridis" -and $mpl21 -match "svg\.fonttype:\s*none" -and $rth21 -match "linewidth = 0\.66" -and $rth21 -match "linewidth = 0\.35" -and $rth21 -match "c\(16, 15, 17, 18, 6, 1\)" -and $rth21 -match "theme_set\(theme_erc\(\)\)" -and $rth21 -match "legend_best_erc" -and $sgr21 -match 'global erc_shapes\s+"O S T D Oh Sh"' -and $sgr21 -match "msize\(medsmall\)" -and $sgr21 -match "lwidth\(medthick\)") "plot styles enforce K-Dense publication visual hierarchy across matplotlib, ggplot2 and Stata"
 # 16. Guiding philosophy (Kant's Three Critiques + Kahneman Dual-System & Prospect Theory)
 $phil21 = Join-Path $v21 "Meta\philosophy.md"
 $philTxt21 = if (Test-Path $phil21) { [IO.File]::ReadAllText($phil21, $enc) } else { "" }
