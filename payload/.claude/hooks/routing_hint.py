@@ -128,7 +128,7 @@ def lit_sources_hint(prompt):
         return ""
     base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
     return ("[lit-sources] 文献优先检索顺序：本地库/Zotero → arXiv（官方 Atom API 前沿预印本，须标明未同行评审）→ Google Scholar → ScienceDirect → CNKI；优先重要期刊与工作论文，不要硕博论文；默认近五年，经典高被引可放宽；自动用 zotero-cli 查重与读取（只读，写入先问）；详见 `%s/skills/literature-review/references/preferred-sources.md`。"
-            % base) + ("知网用有头 Edge（playwright-cli），下载与归位见同目录 `cnki-playwright.md`；登录与验证码由研究者处理。" if re.search(r"知网|CNKI", prompt, re.I) else "")
+            % base) + ("知网用有头 Edge（playwright-cli）、默认高级检索，下载与归位见同目录 `cnki-playwright.md`；登录与验证码由研究者处理。" if re.search(r"知网|CNKI", prompt, re.I) else "")
 
 
 DESIGN_CUE = re.compile(
