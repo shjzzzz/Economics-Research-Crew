@@ -22,7 +22,7 @@ effort: medium
 - 不改 `03-Data/raw` 与 `02-Literature/_sources`；受限数据与 PII 不进 git/复现包，不打印个体记录。
 - **四级决策与 `DECISIONS LOG`**：观测单位、处理定义、聚类层级、合并基数与不可逆样本删减须先确认（ASK）；脚本顶部写 `DECISIONS LOG`，未获确认的推断标 `[HUMAN: please confirm]`；**不静默切换估计量**。
 - **样本与合并先过关再回归**：断言主键唯一（`isid` / `duplicated().sum()==0` / `!anyDuplicated`），声明合并基数（默认不用 `m:m`；研究者批准并在 `DECISIONS LOG` 写明原因后可用）并核对未匹配计数，列样本瀑布，核对处理组与对照组入样条件一致且缺失不被当成 0。
-- 结果不显著时照实写；分组或交互结果同时给净效应和组间差异检验，并给出经济量级。
+- 结果不支持设想时照实写，并按 `redesign-when-unsupported.md` 给出新思路、执行、评估，不以“不支持”收尾；分组或交互结果同时给净效应和组间差异检验，并给出经济量级。
 - 写代码前查本机帮助核实命令与默认值，并按语言/任务按需查阅 `.claude/skills/econometric-analysis/references/`（`data-discipline`/`stata-recipes`/`r-recipes`/`python-recipes`/`tables-export`）。数据处理常用 Python，回归优先 Stata，没有再用 R；表格由代码直出，不手抄数字。
 - 代码跑通不等于识别成立；因果判断见 `/causal-inference-audit`。
 

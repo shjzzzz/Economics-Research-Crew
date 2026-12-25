@@ -1251,6 +1251,7 @@ Ok ((Hint "用大模型给年报文本打标签，做成回归变量") -match "S
 Ok ((Hint "帮我从这张论文图里提取图中数据") -match "thu-digitizer") "routing: digitize request -> thu-digitizer"
 Ok ((Hint "帮我做一张期刊配图，多子图带误差棒") -match "scientific-visualization") "routing: figure request -> scientific-visualization"
 Ok ((Hint "帮我检查DID识别是否成立") -notmatch "scientific-visualization") "routing: plot route does not shadow causal audit"
+Ok ((Hint "基准回归结果不显著，和我的想法相反") -match "redesign-when-unsupported" -and (Hint "帮我润色摘要") -notmatch "redesign-when-unsupported") "routing: results against the idea -> redesign reference, silent otherwise"
 Remove-Item Env:\ERC_CROSSREF_MOCK -ErrorAction SilentlyContinue
 
 # --- 13. architecture, wiki isolation & argument spine upgrades ---------------
@@ -1944,6 +1945,17 @@ $poJ = Join-Path $evo "tools\upstreams\paper-orchestra.json"; $poSha0 = Get-Sha 
 $noRev = ((& $py -X utf8 $evoUp mark-audited --repo paper-orchestra --sha deadbeef12 2>&1) -join "`n"); $rcNoRev = $LASTEXITCODE
 [Console]::OutputEncoding = $prevEnc
 Ok ($rcBad -eq 1 -and $bad -match $deadAnchor -and $rcNoRev -ne 0 -and $noRev -match "reviews/paper-orchestra" -and (Get-Sha $poJ) -eq $poSha0) "verify fails on a dead test anchor; mark-audited refuses without a review naming the new SHA"
+$ErrorActionPreference = "Continue"
+& git -C $evo init -q 2>$null; & git -C $evo add tools 2>$null
+& git -C $evo -c user.name=t -c user.email=t@example.invalid -c core.autocrlf=false commit -qm base 2>$null
+$agP = Join-Path $evo "tools\upstreams\agentero.json"
+$agJ = [IO.File]::ReadAllText($agP, $enc) | ConvertFrom-Json; $agJ.adopted_patterns = @()
+[IO.File]::WriteAllText($agP, ($agJ | ConvertTo-Json -Depth 8), $enc)
+$prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
+$gone = ((& $py -X utf8 $evoUp verify 2>&1) -join "`n"); $rcGone = $LASTEXITCODE
+[Console]::OutputEncoding = $prevEnc
+$ErrorActionPreference = "Stop"
+Ok ($rcGone -eq 1 -and $gone -match "rate-limit-backoff") "verify fails when an upstream record loses a pattern that HEAD had"
 Remove-Item -Recurse -Force $evo -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $vGit -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v19 -Recurse -Force -ErrorAction SilentlyContinue

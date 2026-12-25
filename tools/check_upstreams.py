@@ -30,6 +30,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -149,6 +150,23 @@ def test_corpus():
     return "\n".join(texts), ids
 
 
+def pattern_ids(m):
+    return {p["id"] for k, v in m.items() if k.endswith("_patterns") and isinstance(v, list)
+            for p in v if isinstance(p, dict) and p.get("id")}
+
+
+def dropped_ids(path, m):
+    """Ids recorded in HEAD but gone from the working copy: a record was overwritten instead of extended."""
+    rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+    try:
+        old = subprocess.run(["git", "-C", ROOT, "show", "HEAD:" + rel], capture_output=True)
+        if old.returncode:
+            return set()  # new file, or not a git checkout
+        return pattern_ids(json.loads(old.stdout.decode("utf-8-sig"))) - pattern_ids(m)
+    except (OSError, ValueError):
+        return set()
+
+
 def cmd_verify(a):
     """Offline consistency check of the evolution layer."""
     corpus, scen = test_corpus()
@@ -158,6 +176,9 @@ def cmd_verify(a):
         for k in ("repo", "license", "policy", "last_audited_sha"):
             if not m.get(k):
                 errors.append("%s：清单缺少 %s" % (name, k))
+        gone = dropped_ids(path, m)
+        if gone:
+            errors.append("%s：比 HEAD 少了记录 %s（只能追加或在各 *_patterns 间移动）" % (name, "、".join(sorted(gone))))
         stats = {"adopted": 0, "tested": 0, "untested": 0}
         for p in m.get("adopted_patterns", []):
             stats["adopted"] += 1
