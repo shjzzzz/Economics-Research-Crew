@@ -1244,6 +1244,9 @@ $eOk = PT @("cite","evidence",$ed,"--file",$ej)
 [IO.File]::WriteAllText($ej, $eRec.Replace("QQ", "the reform raises investment by 12 percent"), $enc)
 $eBad = PT @("cite","evidence",$ed,"--file",$ej,"--strict")
 Ok ($eOk -match "rc=0" -and $eOk -match "没有原文依据：另一研究" -and $eOk -notmatch "依据 1（" -and $eBad -match "没有找到这段摘录" -and $eBad -match "rc=1") "cite evidence finds a real quote across line breaks and reports a missing quote and an uncovered sentence"
+[IO.File]::WriteAllText($ej, $eRec.Replace("QQ", "").Replace("supported", "no_fulltext"), $enc)
+$eNo = PT @("cite","evidence",$ed,"--file",$ej,"--strict")
+Ok ($eNo -match "依据 1（a2020）：没拿到全文" -and $eNo -notmatch "摘录太短|没有原文依据：已有研究" -and $eNo -match "rc=1") "cite evidence reports a sentence whose full text was never obtained as unchecked, not as a bad quote"
 Ok ((Hint "用大模型给年报文本打标签，做成回归变量") -match "Skill .{0,2}/text-as-data" -and (Hint "把这篇论文的摘要翻译成英文") -match "Skill .{0,2}/paper-polish" -and (Hint "核对原文，看这条引文是否支持这句话") -match "citation-auditor") "routing: text labelling, translation and quote checking reach their skills without a slash command"
 Ok ((Hint "帮我从这张论文图里提取图中数据") -match "thu-digitizer") "routing: digitize request -> thu-digitizer"
 Ok ((Hint "帮我做一张期刊配图，多子图带误差棒") -match "scientific-visualization") "routing: figure request -> scientific-visualization"

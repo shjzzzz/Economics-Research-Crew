@@ -12,6 +12,14 @@
   "last_audit_note": "2026-12-19: reviewed per reviews/agentero-2026-12-19.md",
   "adopted_patterns": [
     {
+      "id": "claim-check-no-fulltext-verdict",
+      "adopted": "2026-12-25",
+      "note": "citation-evidence.json accepts verdict no_fulltext: the sentence is reported as unchecked instead of failing the quote check. Targeted docs review (reviews/agentero-2026-12-25.md); the audit baseline above is unchanged.",
+      "tests": [
+        "cite evidence reports a sentence whose full text was never obtained as unchecked"
+      ]
+    },
+    {
       "id": "rate-limit-backoff",
       "adopted": "2026-12-19",
       "note": "Crossref 429/503 answers are retried twice after Retry-After (at most 10 s each).",
