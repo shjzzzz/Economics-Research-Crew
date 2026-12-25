@@ -37,6 +37,7 @@ task_type: open-ended
 ### 3.2 期刊返修
 1. **结构化分诊**：先将原始审稿意见（保密文件，不提交公开仓库）用 `PT review triage <reviews.txt> --out paper/triage.json` 解析为原子条目（`R1.1`, `R1.2`…），逐条填写分类（`misunderstanding` / `real_flaw` / `requested_experiment` / `clarification` / `disagreement`）、`severity`、`effort` 与 `topic`（标为 `misunderstanding` 时给出原文定位锚点 `evidence_anchor`，`--validate` 会检查），再运行 `PT review triage --validate paper/triage.json --matrix paper/rebuttal-triage.md` 校验并生成多人同提自动升级的 Must / Should / Brief 优先级矩阵。
 2. **矩阵回应与三件套对账**：按 `Templates/rebuttal-matrix.md` 建 `paper/rebuttal-matrix.md`，回应每条实质性审稿意见前先运行 `python .claude/scripts/kb_search.py context '<审稿意见关键词>' --section rebuttal --vault .` 联合核查规格账本（是否已跑过对应稳健性）与库内文献依据，再把意见归为：改稿；需新分析（进 `Meta/review-queue.md`）；有证据地反驳。改稿、回复信与证据三者一致；交稿前运行 `PT triad check --clean <Clean稿> --tracked <修订稿.docx> --response <回复信>` 对账三件套。`.docx` 意见用 `pandoc <文件> -t gfm --wrap=none` 读；要在原件上改用 `officecli`，改前另存。
+3. **漏改排查**（交稿前）：逐条对照矩阵，“已改稿”的要在修订稿 diff 里找到对应改动；同一改动联动查摘要、引言、结论、表注图注、脚注、附录和回复信里引用的页码与表号。回复信承诺了而稿里没有的、稿里改了而信里没交代的，都列出。`triad check` 只核对两稿一致与回复条目非空，不能代替这一步。合并意见、一信多问要拆开逐问核对。
 - 项目内部 `analysis-log.md` 中对分析计划的偏离记录供研究者内部调整；编辑或审稿人问到、或期刊政策要求说明时，在回复信或期刊指定位置如实说明。
 
 ## 4. 收尾与 Word

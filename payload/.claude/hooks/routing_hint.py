@@ -184,7 +184,7 @@ def design_hint(prompt, cwd=None):
         iv = "工具变量另读 `%s/skills/causal-inference-audit/references/iv-design.md`（找文献 IV、筛选、不合适则构造）。" % base
     return ("[design] 研究设计与实证回归必须先参考：`%s/skills/causal-inference-audit/references/design-playbook.md`，以及 %s。"
             "动手前读取（本会话已读过的不重读），并在回复开头用一句话告诉研究者参考了哪些文件；不适用时说明原因。"
-            "回归须含有文献出处的控制变量（可按问题增删）和二维及以上固定效应，坏控制除外（手册第 0 节）。" % (base, tpl) + iv)
+            "回归须含有文献出处的控制变量（可按问题增删）和二维及以上固定效应，坏控制除外（手册第 0 节）。代码写完先由另一个子代理审查再执行。" % (base, tpl) + iv)
 
 
 def econ_refs(prompt):
