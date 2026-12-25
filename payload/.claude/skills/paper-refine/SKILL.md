@@ -32,7 +32,7 @@ task_type: open-ended
 4. 对照原清单复评（尽量同一审稿人），`PT refine record --version vN --carried-fatal a --carried-major b --new-fatal c --new-major d --minor m --scores … [--metrics …]`。脚本按 **KEEP / REVERT / TIE** 给出回归判定：客观指标退步时通常宜 `revert`，“读起来更顺”不是理由；回退就从采用版重改。
 5. Fatal 与 Major 归零，或几轮下来没有增益时，可以停步。`PT refine status` 看轨迹；可复用的改稿教训用 `python .claude/scripts/evolve.py lesson append --skill paper-refine --scope recurring --issue "…" --rec "…"` 沉淀至 `Meta/memory/lessons.md`。
 
-**表图与正文数字同源**：表图更新后 `results refresh`（或 `import`）→ `render` → `results check`，重读所有用到它的句子（含摘要、引言、结论）。
+**表图与正文数字同源**：表图更新后 `results refresh`（或 `import`）→ `render` → `results check`，重读所有用到它的句子（含摘要、引言、结论），连同脚注、表注和图注一起改解释（`.claude/skills/paper-draft/references/figure-table-sync.md`）。
 
 ### 3.2 期刊返修
 1. **结构化分诊**：先将原始审稿意见（保密文件，不提交公开仓库）用 `PT review triage <reviews.txt> --out paper/triage.json` 解析为原子条目（`R1.1`, `R1.2`…），逐条填写分类（`misunderstanding` / `real_flaw` / `requested_experiment` / `clarification` / `disagreement`）、`severity`、`effort` 与 `topic`（标为 `misunderstanding` 时给出原文定位锚点 `evidence_anchor`，`--validate` 会检查），再运行 `PT review triage --validate paper/triage.json --matrix paper/rebuttal-triage.md` 校验并生成多人同提自动升级的 Must / Should / Brief 优先级矩阵。

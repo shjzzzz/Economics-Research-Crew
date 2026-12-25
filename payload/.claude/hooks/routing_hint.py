@@ -120,6 +120,18 @@ def zotero_hint(prompt):
             % base)
 
 
+SYNC_CUE = re.compile(r"(?:图表|表格|表\s*\d+|图\s*\d+|回归结果|基准结果).{0,12}(?:更新|改了|改动|变了|重跑|重做|换了|调整)"
+                      r"|(?:更新|改了|重跑|重做|换了|调整).{0,8}(?:图表|表格|表\s*\d+|图\s*\d+|回归结果)|results\s+refresh|脚注.{0,8}同步|同步.{0,8}(?:正文|脚注)")
+
+
+def sync_hint(prompt):
+    """[sync] a changed table or figure must be re-explained in the text, footnotes and notes."""
+    if not SYNC_CUE.search(prompt):
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    return ("[sync] 图表有更新：按 `%s/skills/paper-draft/references/figure-table-sync.md` 同步正文、脚注、表注图注、摘要与结论的数字和解释；结论翻转先问研究者。" % base)
+
+
 def lit_sources_hint(prompt):
     """[lit-sources] preferred literature retrieval stack (Local/Zotero -> arXiv -> Google Scholar -> ScienceDirect -> CNKI)."""
     cmd = re.match(r"/([\w-]+)", prompt)
@@ -474,6 +486,10 @@ def full_hint(prompt, cwd=None):
         pass
     try:
         parts.append(zotero_hint(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(sync_hint(prompt))
     except Exception:
         pass
     try:
