@@ -2,6 +2,10 @@
 
 > 适用于 S2/S9 文献调研、前沿追踪与引文核查。始终坚持**先本地、后外部**，严格区分**预印本（arXiv 等，未经同行评审）**与**正式同行评审发表成果（ScienceDirect、CNKI 等）**。
 
+## 来源取舍（默认）
+- **优先**：经济学重要期刊（中文如《经济研究》《管理世界》《经济学（季刊）》《中国工业经济》《数量经济技术经济研究》《金融研究》《财政研究》，英文为综合顶刊与相应领域顶刊），其次是有影响的工作论文（NBER、CEPR、IZA、SSRN、arXiv 等，标明未同行评审，有正式发表版就用正式版）。
+- **不要**：硕士、博士学位论文不进检索结果、候选清单和引文。研究者点名要某篇时例外。
+
 ## 1. 检索优先级（默认顺序）
 1. **本地知识库与文献库（Tier 0）**：先查 ERC 本地 Wiki（`python .claude/scripts/kb_search.py search/orient`）与本机 Zotero 只读 API（见 `zotero-local-rag.md`），避免重复检索与重复建卡。
 2. **arXiv（前沿预印本与开放获取首选入口）**：`https://arxiv.org/`，免费全文与官方程序化 Atom API（`https://export.arxiv.org/api/query`），适合第一时间追踪 AI for Economics、计算经济学、机器学习因果推断、行为经济学与多智能体机制设计前沿。
@@ -40,5 +44,6 @@ for e in root.findall("a:entry", ns):
 - **PDF 落地与分段读**：下载的 PDF 同一轮走 `orchestrator.py intake` 归入 `02-Literature/_sources/`，再用 `wiki_lint.py inspect <PDF> --extract --out _erc-tmp/<名>.md` 分段阅读。
 
 ## 3. Google Scholar / ScienceDirect / CNKI 访问与合规回退
+- **知网默认用有头 Edge**：打开、检索、下载与文件归位见 `cnki-playwright.md`。
 - **元数据优先**：英文正式发表文献的 DOI 与书目信息优先经 Crossref / OpenAlex 核验；中文文献以 CNKI 原始页面与下载原文核对为准（入库状态为 `manual`，由研究者核对后 `cite confirm`）。
 - **反爬与登录墙边界**：遇到 JS 动态渲染或访问受限时，可改用有头浏览器 `playwright-cli open --headed --browser=msedge <URL>`；**遇到登录墙、机构认证或验证码（CAPTCHA）一律交由研究者亲自处理，绝不绕过**。

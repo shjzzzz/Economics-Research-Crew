@@ -106,7 +106,7 @@ def plot_hint(prompt):
 
 
 ZOTERO_CUE = re.compile(r"\bzotero\b|23119", re.I)
-LIT_SOURCE_CUE = re.compile(r"\barXiv\b|Google\s*Scholar|谷歌学术|ScienceDirect|\bCNKI\b|中国知网|找文献|文献检索|文献综述|梳理.{0,12}文献", re.I)
+LIT_SOURCE_CUE = re.compile(r"\barXiv\b|Google\s*Scholar|谷歌学术|ScienceDirect|\bCNKI\b|中国知网|找文献|查文献|知网|文献检索|文献综述|梳理.{0,12}文献", re.I)
 
 
 def zotero_hint(prompt):
@@ -127,8 +127,8 @@ def lit_sources_hint(prompt):
     if not is_lit:
         return ""
     base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
-    return ("[lit-sources] 文献优先检索顺序：本地库/Zotero → arXiv（官方 Atom API 前沿预印本，须标明未同行评审）→ Google Scholar → ScienceDirect → CNKI；详见 `%s/skills/literature-review/references/preferred-sources.md`。"
-            % base)
+    return ("[lit-sources] 文献优先检索顺序：本地库/Zotero → arXiv（官方 Atom API 前沿预印本，须标明未同行评审）→ Google Scholar → ScienceDirect → CNKI；优先重要期刊与工作论文，不要硕博论文；详见 `%s/skills/literature-review/references/preferred-sources.md`。"
+            % base) + ("知网用有头 Edge（playwright-cli），下载与归位见同目录 `cnki-playwright.md`；登录与验证码由研究者处理。" if re.search(r"知网|CNKI", prompt, re.I) else "")
 
 
 DESIGN_CUE = re.compile(
