@@ -45,6 +45,7 @@ task_type: open-ended
 ## 3. 要留意的事
 - **引文**：文献、作者、年份和括号默认不删（研究者批准后可改），不虚构；缺文献写 `⟦问：需要引用…⟧`。带数字、比较或因果的引文句，在稿件同目录的 `citation-evidence.json` 记一条依据（`claim` 稿件原句、`key`、`quote` 原文摘录、`source` 文本文件路径、`locator` 页码或表号、`verdict` 为 supported/partial/contradicts，没拿到全文记 no_fulltext），再运行 `python .claude/scripts/paper_tools.py cite evidence <稿件>` 核对摘录真在原文里；来源是 PDF 时先用 `wiki_lint.py inspect --extract --out` 提取文本。读不到原文就如实标未核实。
 - **比例要有分母依据**：比例和份额写来源报告过的，或来源计数能证明分母就是句子所指整体的；否则给计数并标 `⟦问：分母⟧`。
+- **图表更新后**按 `references/figure-table-sync.md` 同步正文、脚注与表注图注的解释。
 - **表图与正文数字同源**：同一数字用同一登记 id（表用 `results import <表.csv> --prefix t2`，图的作图数据同样登记），不手抄；已有稿件里的手写数字用 `results link <稿件>` 生成对照表，核对后 `--apply` 换成占位符；表图更新后 `results refresh`，按提示重读受影响的判断。
 - **措辞与证据相称**：相关不写成因果；证据不足写 `⟦问：…⟧`。
 
