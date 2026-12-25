@@ -19,6 +19,7 @@ task_type: open-ended
 
 ## 3. 流程与委派
 - **委派**：复杂识别诊断与替代设计比对可派出 `causal-inference-agent`（按 `Templates/handoff.md` 交接）。
+- **选型与范例**：DID（标准/强度/连续/异质性）、RD、合成控制的选型表、GitHub 工具清单、研究设计段落模板见 `references/design-playbook.md`；可运行代码在 `Templates/causal/`。
 - **写作衔接**：实证部分的展开顺序见 `.claude/skills/paper-draft/references/empirics.md`。
 1. **锁定目标 Estimand**：明确处理变量 $D$、结果变量 $Y$、观测单位、时间点、目标人群与估计量（ATT / ATE / LATE / 局部弹性）。
 2. **识别核查**（逐条给出制度/数据依据）：

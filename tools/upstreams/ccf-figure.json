@@ -1,0 +1,30 @@
+{
+  "_comment": "Upstream design-pattern tracker for Deepshare-Official/CCF-Figure (MIT). ERC rewrites the figure-design discipline for economics papers as a Level-3 reference; the upstream skill itself is only installed on the researcher's machine, not vendored.",
+  "name": "ccf-figure",
+  "label": "CCF-Figure",
+  "repo": "Deepshare-Official/CCF-Figure",
+  "url": "https://github.com/Deepshare-Official/CCF-Figure",
+  "license": "MIT",
+  "policy": "design-pattern-only; native rewrite for economics; CS/AI paper typology and prompt text are not copied into ERC",
+  "last_audited_tag": "",
+  "last_audited_sha": "37f46a77ba620b2c1e7b722f41b80809f8d958ff",
+  "last_audited_date": "2026-12-25",
+  "last_audit_note": "2026-12-25: reviewed per reviews/ccf-figure-2026-12-25.md",
+  "adopted_patterns": [
+    {
+      "id": "type-first-figure-structure",
+      "adopted": "2026-12-25",
+      "tests": [],
+      "untested": "prose-only Level-3 reference; no automated assertion"
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "cs_typology_and_prompts",
+      "keywords": [
+        "Embodied AI"
+      ],
+      "reason": "CS/AI-specific; ERC is economics"
+    }
+  ]
+}

@@ -4,6 +4,8 @@ ask the researcher in the permission prompt ("ask"), who approves or declines.
 
 Matcher: Agent|Task|Bash|PowerShell|Write|Edit|MultiEdit
 
+0. `zotero-cli` commands that change the library or its index, and `zotero-mcp authorize-local`, ask.
+
 1. `paper_tools.py cite confirm ...`, `results confirm|waive ...` and `cite zotero-note --yes` ask: they record
    that the researcher checked the source or the number personally, or write to the Zotero cloud library.
 2. Direct Write/Edit of citation-map.json or results-ledger.json asks: normally use paper_tools.py.
@@ -25,6 +27,20 @@ PROTECTED_FILE = re.compile(r"(?:^|/)(?:citation-map\.json|results-ledger\.json)
 ZNOTE_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+zotero-note\b.*--yes\b")
 CONFIRM_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"cite\s+confirm\b")
 RESULT_HUMAN_CMD = re.compile(r"paper_tools\.py[\"']?\s+" + _CLI_OPTS + r"results\s+(?:confirm|waive)\b")
+
+# zotero-cli (54yyyu/zotero-mcp): subcommands that write to the library or (re)build its index; reads pass
+ZCLI_WRITE = re.compile(
+    r"zotero-cli(?:\.exe)?[\"']?\s+(?:(?:--json|--verbose|-v)\s+)*"
+    r"(?:(?:add|edit|attach|delete|batch)\b|(?:annotations|ann)\s+(?:create|update|delete|batch)\b"
+    r"|(?:notes|n)\s+(?:create|update|delete)\b|(?:collections|coll)\s+(?:create|update|manage)\b"
+    r"|duplicates\s+merge\b|db\s+(?:update|batch-import)\b)"
+    r"|zotero-mcp(?:\.exe)?[\"']?\s+authorize-local\b", re.I)
+
+
+def zotero_writes(cmd):
+    """True when any part of the command line writes; --help and --dry-run parts only preview."""
+    return any(ZCLI_WRITE.search(part) and not re.search(r"\s--(?:help|dry-run)\b", part)
+               for part in re.split(r"&&|\|\||[;|\n]", cmd))
 
 
 def ask(msg):
@@ -58,7 +74,9 @@ def main():
         if tool in ("Bash", "PowerShell"):
             cmd = ti.get("command", "") or ""
             reason = None
-            if ZNOTE_CMD.search(cmd):
+            if zotero_writes(cmd):
+                reason = "这会改动 Zotero 文献库或其索引（可能同步到其他设备，删除批注不可恢复），或授予写权限。请确认改动范围。"
+            elif ZNOTE_CMD.search(cmd):
                 reason = "这会向 Zotero 云端库写入一条新笔记（不可由本工具撤销）。请确认研究者同意回写，且已预览过内容。"
             elif CONFIRM_CMD.search(cmd):
                 reason = "这是研究者对引文来源的人工核验：只有研究者亲自核对原文后才应确认。请确认 --note 如实反映了核对方式。"

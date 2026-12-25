@@ -116,6 +116,7 @@ def zotero_hint(prompt):
     base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
     return ("[zotero] 本地 Zotero 只读检索与 ERC RAG/Wiki 桥接见 `%s/skills/literature-review/references/zotero-local-rag.md`："
             "默认只读（不改 Zotero 原库），长 PDF 先 `wiki_lint.py inspect --out` 再分段读，确认入库走 `paper_tools.py cite zotero --item <KEY> --notes --attach` 并由 `kb_search.py` 纳入本地 RAG。"
+            "已装 zotero-mcp 时也可用 `zotero-cli --json` 读取，改库须先经研究者确认。"
             % base)
 
 
@@ -128,6 +129,46 @@ def lit_sources_hint(prompt):
     base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
     return ("[lit-sources] 文献优先检索顺序：本地库/Zotero → arXiv（官方 Atom API 前沿预印本，须标明未同行评审）→ Google Scholar → ScienceDirect → CNKI；详见 `%s/skills/literature-review/references/preferred-sources.md`。"
             % base)
+
+
+DESIGN_CUE = re.compile(
+    r"研究设计|识别策略|因果识别|实证(?:分析|设计|部分|回归|研究)|回归|双重差分|倍差|事件研究|断点|合成控制|平行趋势"
+    r"|(?<![A-Za-z])(?:DID|DiD|did_|RDD?|SDID|SCM)(?![A-Za-z&])|reghdfe|feols|csdid|rdrobust|sdid")
+DESIGN_CONCEPT = re.compile(r"^\s*(?:什么是|何为|解释一下|what is)", re.I)
+DESIGN_RESUME = re.compile(r"继续|下一步|接着|开始跑|跑一下")
+DESIGN_KINDS = [  # (pattern, template stem); the plain DID row applies only when no DID variant matched
+    (r"连续(?:型)?\s*(?:DID|双重差分|处理)|处理剂量|剂量.?反应|contdid", "did_continuous"),
+    (r"强度\s*(?:DID|双重差分)|处理强度|暴露(?:强度|程度)|intensity", "did_intensity"),
+    (r"分批|交错|渐进(?:式)?\s*(?:DID|双重差分|政策|试点)|多期\s*(?:DID|双重差分)|异质性(?:处理效应|稳健|\s*DID|\s*双重差分)|staggered|csdid", "did_staggered"),
+    (r"断点|(?<![A-Za-z])RDD?(?![A-Za-z&])|rdrobust", "rd"),
+    (r"合成控制|合成双重差分|(?<![A-Za-z])(?:SDID|SCM)(?![A-Za-z])|synth", "synth"),
+]
+
+
+def design_hint(prompt, cwd=None):
+    """[design] research design / regression work must consult the design playbook and the matching template."""
+    cmd = re.match(r"/([\w-]+)", prompt)
+    wanted = bool(cmd and cmd.group(1) in ("causal-inference-audit", "econometric-analysis", "robustness-audit"))
+    if not wanted and not cmd and not DESIGN_CONCEPT.search(prompt):
+        wanted = bool(DESIGN_CUE.search(prompt))
+        if not wanted and cwd and DESIGN_RESUME.search(prompt):
+            active = _active_state(cwd)
+            wanted = bool(active and active[2] in ("S4", "S5"))
+    if not wanted:
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    stems = [s for p, s in DESIGN_KINDS if re.search(p, prompt, re.I)]
+    if not any(s.startswith("did_") for s in stems) and re.search(r"双重差分|倍差|(?<![A-Za-z])(?:DID|DiD)(?![A-Za-z])", prompt):
+        stems.insert(0, "did_standard")
+    stata, r = bool(re.search(r"stata|reghdfe|\.do\b", prompt, re.I)), bool(PLOT_R_CUE.search(prompt))
+    exts = ["do"] if stata and not r else ["R"] if r and not stata else ["R", "do"]
+    files = ["Templates/causal/%s.%s" % (s, e) for s in stems[:3] for e in exts
+             if not (s == "did_continuous" and e == "do")]
+    if stems and not files:
+        files = ["Templates/causal/%s.R" % s for s in stems[:3]]
+    tpl = "、".join("`%s`" % f for f in files) if files else "`Templates/causal/` 中与设计对应的模板（选型见手册第 1 节）"
+    return ("[design] 研究设计与实证回归必须先参考：`%s/skills/causal-inference-audit/references/design-playbook.md`，以及 %s。"
+            "动手前读取（本会话已读过的不重读），并在回复开头用一句话告诉研究者参考了哪些文件；不适用时说明原因。" % (base, tpl))
 
 
 def econ_refs(prompt):
@@ -415,6 +456,10 @@ def hint(prompt, cwd=None):
 
 def full_hint(prompt, cwd=None):
     parts = [hint(prompt, cwd=cwd)]
+    try:
+        parts.append(design_hint(prompt, cwd=cwd))
+    except Exception:
+        pass
     try:
         parts.append(econ_refs(prompt))
     except Exception:

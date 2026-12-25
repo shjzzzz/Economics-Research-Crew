@@ -974,6 +974,13 @@ Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py results verify -
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1 --yes"}) -match "rc=ask") "zotero-note --yes (write to Zotero) is blocked (exit 2)"
 Ok (-not ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite zotero-note k --user 1"}) -match "rc=ask")) "zotero-note preview (no --yes) is not blocked"
 Ok ((G2 "Bash" @{command="python .claude/scripts/paper_tools.py cite list"}) -match "^\|rc=0") "cite list not prompted"
+Ok ((G2 "Bash" @{command="zotero-cli --json add doi 10.1/x"}) -match "rc=ask" -and (G2 "PowerShell" @{command="~/.local/bin/zotero-cli.exe notes create --item-key A --text t"}) -match "rc=ask" -and (G2 "Bash" @{command="zotero-cli ann batch --file p --dry-run && zotero-cli ann batch --file p"}) -match "rc=ask" -and (G2 "Bash" @{command="zotero-mcp authorize-local"}) -match "rc=ask") "zotero-cli library writes and authorize-local ask"
+Ok ((G2 "Bash" @{command="zotero-cli --json search tax -n 5"}) -match "^\|rc=0" -and (G2 "Bash" @{command="zotero-cli notes list --item-key A; zotero-cli annotations batch --file p --dry-run"}) -match "^\|rc=0") "zotero-cli reads and dry runs are not prompted"
+$zHint = & $py -X utf8 -c "import sys; sys.path.insert(0, sys.argv[1]); import routing_hint as r; print(r.zotero_hint('zotero'))" (Join-Path $v12 ".claude\hooks")
+Ok (($zHint -join " ") -match "zotero-cli --json") "zotero routing hint names the optional zotero-cli read path"
+Ok ((Test-Path (Join-Path $v12 "Templates\causal\did_standard.R")) -and (Test-Path (Join-Path $v12 ".claude\skills\causal-inference-audit\references\design-playbook.md"))) "causal design playbook and templates are installed"
+$dPy = "import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.path.insert(0, sys.argv[1]); import routing_hint as r; a = r.design_hint(chr(0x8fde)+chr(0x7eed)+'DID stata'); b = r.design_hint('use rdrobust in stata'); c = r.design_hint('R&D spending'); d = r.design_hint('staggered DID reghdfe'); print(int('design-playbook.md' in a and 'did_continuous.R' in a and 'did_standard' not in a and 'rd.do' in b and 'rd.R' not in b and c == '' and 'did_staggered.do' in d))"
+Ok ((& $py -X utf8 -c $dPy (Join-Path $v12 ".claude\hooks")) -eq "1") "design hint names the playbook and the templates matching the design and language"
 function VP([string]$File) { $ErrorActionPreference = "Continue"
     $json = @{tool_name="Write"; tool_input=@{file_path=$File}; cwd=$v12} | ConvertTo-Json -Depth 5 -Compress
     $out = $json | & $py (Join-Path $v12 ".claude\hooks\validate_paper.py") 2>&1; return "$(($out -join ' '))|rc=$LASTEXITCODE" }

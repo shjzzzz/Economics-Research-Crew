@@ -10,6 +10,8 @@ task_type: outcome-gradable
 
 # Scientific Visualization
 
+研究框架图、机制图、识别路线图等概念示意图见 `references/research-framework-figure.md`。
+
 ## 经济学论文配图（默认 `Templates/plot-style/`）
 
 经济学、管理学、社会学论文的配图默认用 `Templates/plot-style/` 下的 Python (`erc.mplstyle`) 与 R (`erc_theme.R`) 模板：`plt.style.use("Templates/plot-style/erc.mplstyle")` 或 `source("Templates/plot-style/erc_theme.R")`。目标期刊明确要求 Nature/Science 开放轴规格时，再改用 `.claude/skills/scientific-visualization/assets/nature.mplstyle`。

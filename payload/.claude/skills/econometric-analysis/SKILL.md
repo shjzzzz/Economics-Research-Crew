@@ -12,6 +12,7 @@ task_type: open-ended
 得到可复现、可追溯、样本干净的结果。步骤和方法按任务取舍，第 5 节的保护保持不变。
 
 ## 2. 前置与四级决策纪律
+- 研究设计与识别相关回归前读 `.claude/skills/causal-inference-audit/references/design-playbook.md` 和 `Templates/causal/` 中对应设计的模板。
 - 读 `analysis-plan.md`、数据卡（`03-Data/metadata/`，缺则按 `Templates/dataset-card.md` 建）和既有脚本。涉及因果而计划未冻结时可提醒研究者。
 - **计划外的新增分析先过必要性审查**（`Meta/research-standards.md` 第 7 节四问），通过后再写代码，并在 `analysis-plan.md` 第 9 节记一行；冻结计划内的分析和识别必需的诊断直接做。
 - 写代码前查本机帮助或官方文档（Stata `help`/`which`，R `?`/`args()`/`packageVersion()`，Python `help()`/`inspect.signature()`），核实默认值、缺失、singleton 与聚类口径；优先内置向量化做法。命令、包与版本记入 `analysis-log.md`。

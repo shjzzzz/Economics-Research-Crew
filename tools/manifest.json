@@ -1,6 +1,6 @@
 {
   "_comment": "Single source of truth for Economics Research Crew installer and checkers (used by Install-EconomicsResearchCrew.ps1, Test-EconomicsResearchCrew.ps1 and tools/erc_cli.py).",
-  "expected_tests": 953,
+  "expected_tests": 958,
   "agents_md_limit": 24000,
   "agents": [
     "literature-agent",
@@ -131,7 +131,21 @@
     "Templates/REVIEW.md",
     "Templates/plot-style/erc.mplstyle",
     "Templates/plot-style/erc_theme.R",
-    "Templates/plot-style/erc_graph.do"
+    "Templates/plot-style/erc_graph.do",
+    "Templates/causal/did.py",
+    "Templates/causal/rd.py",
+    "Templates/causal/synth.py",
+    "Templates/causal/did_standard.R",
+    "Templates/causal/did_standard.do",
+    "Templates/causal/did_intensity.R",
+    "Templates/causal/did_intensity.do",
+    "Templates/causal/did_continuous.R",
+    "Templates/causal/did_staggered.R",
+    "Templates/causal/did_staggered.do",
+    "Templates/causal/rd.R",
+    "Templates/causal/rd.do",
+    "Templates/causal/synth.R",
+    "Templates/causal/synth.do"
   ],
   "agents_required": [
     ".agents/scripts/wiki_lint.py",
