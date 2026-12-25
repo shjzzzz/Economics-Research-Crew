@@ -106,6 +106,9 @@ def context(raw, agy):
             with open(purpose, encoding="utf-8-sig", errors="replace") as fh:
                 if PURPOSE_PLACEHOLDER in fh.read():
                     lines.append("[ERC] Meta/purpose.md 仍为初始模板，尚未填写研究方向（方向由研究者填写；研究者可说“新库4问建档”逐题填写方向/项目/文风/重复任务）。")
+        ledger = os.path.join(vault, "Meta", "spec-ledger.json")
+        if not ap and os.path.isfile(ledger) and orc.rjson(ledger).get("entries") and orc.hint_once(vault, "intake"):
+            lines.append("[ERC 可选] 账本已有回归规格，但没有进行中的项目。需要的话可由我反向采访建档（问题、估计量、识别、主规格）；不需要就忽略，本库只提示这一次。")
         src = data.get("source") or "startup"
         git_marker = os.path.join(vault, ".git")
         if os.path.isfile(git_marker):

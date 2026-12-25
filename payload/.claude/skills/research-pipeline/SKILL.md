@@ -48,4 +48,5 @@ task_type: open-ended
 **结项**：经同意把主要发现写入 `08-Research-Notes/`，更新 `Meta/index.md`、`Meta/log.md` 与地图；可运行 `python .claude/scripts/evolve.py report` 看哪些规则反复出问题，由研究者决定改不改。删规则、合并规则优先于加规则。
 
 ## 5. 提醒
+- 建档与补设计卡都是可选的。研究者要做时反向采访，一次一个项目，写入 `PROJECT.md` 与 `analysis-plan.md`（问题、估计量、识别策略与主规格、什么结果会推翻结论、预期贡献）；已有大量规格的项目从账本整理出现行主规格，注明事后补记。
 关卡由研究者表态；有未解决的 Fatal 时如实说明；机读文件通常经命令维护。

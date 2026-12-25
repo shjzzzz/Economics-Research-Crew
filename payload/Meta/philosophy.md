@@ -45,7 +45,7 @@ Economics Research Crew（ERC）不是工具与提示词的堆砌，而是一套
 - **损失厌恶（Loss Aversion）的非对称防护**：
   - 不可逆的学术损失（毁损原始数据、引入致命识别缺陷、编造一条引文）的负效用远大于边际润色增益。因此 ERC 在 `protect_raw`、`refine record`（新增 Fatal 即使总分上升也宜回退）与复现核验中实行非对称防护。
 - **参照点依赖（Reference Dependence）与框架效应（Framing）**：
-  - 所有改进与返修以冻结基线（`v0`、`analysis-plan.md`、`STATE.json`）为参照点做可衡量对照（`triad check`、`polish check`）；
+  - 所有改进与返修以基线（`v0`、`STATE.json`）为参照点做可衡量对照（`triad check`、`polish check`）；
   - 稿件以正面推进为主，并校准对数点换算与显著性表述，防止小概率噪声被过度加权为确定性结论。
 
 ---

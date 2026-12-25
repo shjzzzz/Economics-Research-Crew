@@ -29,7 +29,7 @@ ivreghdfe y x_exog (endog = z), absorb(unit_id year) cluster(cluster_var) first
 - 有效 F 分级判断：
   - `F >= 100`：常规 2SLS 推断通常可靠；
   - `10 <= F < 100`：常规 t 统计量偏误，补充 Anderson-Rubin / CLR 置信集（`condivreg` / `rivtest`）或 Lee et al. (2022) tF 调整；
-  - `F < 10`：弱工具变量，默认不做常规 2SLS 因果推断；研究者批准后可报告，注明弱工具与稳健区间。
+  - `F < 10`：弱工具变量，同时给 AR 稳健区间供参考。
 
 ### 1.3 断点回归（RDD）
 默认不目测带宽，采用 Calonico-Cattaneo-Titiunik MSE 最优带宽并报告 `[h/2, h, 2h]` 敏感性：
@@ -47,7 +47,7 @@ foreach mult in 0.5 1 2 {
 ### 1.4 聚类推断分级（按聚类数 G）
 - `G >= 50`：`vce(cluster cl)`（常规 CR1）可行；
 - `30 <= G < 50`：做小样本自由度校正或用 `boottest` 交叉验证；
-- `G < 30`（或处理集中在少数聚类）：**默认使用野靴法（Wild Cluster Bootstrap）**，换用其他推断先经研究者同意：
+- `G < 30`（或处理集中在少数聚类）：**默认使用野靴法（Wild Cluster Bootstrap）**；研究者可指定其他推断：
   ```stata
   reghdfe y treat_post, absorb(unit_id year) vce(cluster state_id)
   boottest treat_post, cluster(state_id) boottype(wild) weight(rademacher) reps(9999) seed(20240101)

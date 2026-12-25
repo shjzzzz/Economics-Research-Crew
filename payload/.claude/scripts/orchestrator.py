@@ -188,6 +188,19 @@ def active_project(vault):
     return newest_project(vault, active_only=True)
 
 
+def hint_once(vault, key):
+    """True the first time an optional hint is due in this vault; remembered in Meta/.erc-hints.json."""
+    path = os.path.join(vault, "Meta", ".erc-hints.json")
+    try:
+        shown = rjson(path) if os.path.isfile(path) else []
+        if key in shown:
+            return False
+        wjson(path, shown + [key])
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def stage_index(cfg, sid):
     for i, s in enumerate(cfg["stages"]):
         if s["id"] == sid:

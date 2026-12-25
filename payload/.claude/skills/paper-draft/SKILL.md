@@ -43,6 +43,7 @@ task_type: open-ended
 - 常见顺序：先写主体，再写稳健性与机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版参考见 `references/top-journal-writing.md` §7。写某一节前可读 `references/` 下对应的文件：`intro.md`、`abstract.md`、`theory.md`、`empirics.md`、`robustness.md`（稳健性、机制、异质性）、`results-tables-figures.md`（结果、表、图的解释，按经济学、管理学、社会学口径）、`conclusion.md`；目标是社会学刊时另读 `theory-sociology.md`。
 
 ## 3. 要留意的事
+- 开写正文前若还没有独立审查记录，提一句可以先做模拟审稿与识别审查（`/academic-review`、`causal-inference-agent`）；研究者不需要就直接写，意见不改变其设计选择。
 - **引文**：文献、作者、年份和括号默认不删（研究者批准后可改），不虚构；缺文献写 `⟦问：需要引用…⟧`。带数字、比较或因果的引文句，在稿件同目录的 `citation-evidence.json` 记一条依据（`claim` 稿件原句、`key`、`quote` 原文摘录、`source` 文本文件路径、`locator` 页码或表号、`verdict` 为 supported/partial/contradicts，没拿到全文记 no_fulltext），再运行 `python .claude/scripts/paper_tools.py cite evidence <稿件>` 核对摘录真在原文里；来源是 PDF 时先用 `wiki_lint.py inspect --extract --out` 提取文本。读不到原文就如实标未核实。
 - **比例要有分母依据**：比例和份额写来源报告过的，或来源计数能证明分母就是句子所指整体的；否则给计数并标 `⟦问：分母⟧`。
 - **图表更新后**按 `references/figure-table-sync.md` 同步正文、脚注与表注图注的解释。

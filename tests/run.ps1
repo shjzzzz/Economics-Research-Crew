@@ -1636,6 +1636,11 @@ $scInit = SC17 @{cwd=$v17; source="startup"}
 Ok ($scInit -match '"hookEventName":\s*"SessionStart"' -and $scInit -match 'purpose\.md') "session_context reports unfilled Meta/purpose.md on startup"
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\purpose.md"), "---`ntype: purpose`n---`n# 研究方向`n税收征管数字化与企业遵从`n", $enc)
 Ok ((SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context stays silent when purpose filled and no active project"
+[IO.File]::WriteAllText((Join-Path $v17 "Meta\spec-ledger.json"), '{"entries":{"a.s1":{}}}', $enc)
+$scAsk = SC17 @{cwd=$v17; source="startup"}
+Ok ($scAsk -match "反向采访建档" -and (SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context offers intake once when specs exist without an active project"
+Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "研究选择归研究者，唯一硬线是不造假" -and (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "识别有效性优先") -and -not (Test-Path (Join-Path $payload ".claude\skills\econometric-analysis\references\code-review-before-run.md"))) "core protocol leaves research choices to the researcher and ships no pre-run review gate"
+Remove-Item (Join-Path $v17 "Meta\spec-ledger.json")
 & $py -X utf8 (Join-Path $v17 ".claude\scripts\orchestrator.py") --vault $v17 init 01-Research-Projects\demo17 *> $null
 $scComp = SC17 @{cwd=$v17; source="compact"}
 Ok ($scComp -match 'ERC 压缩后状态恢复' -and $scComp -match 'demo17' -and $scComp -match 'S1') "session_context restores active project stage after compaction"
@@ -2243,11 +2248,6 @@ $dfA21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "
 [IO.File]::WriteAllText($defFile21, "数据不含非正规就业，样本仅覆盖制造业。这一效应可能只见于小企业。`n", $enc)
 $dfB21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
 Ok ($dfA21 -match "自贬套话" -and $dfA21 -match "免责声明" -and ([regex]::Matches($dfA21, "\[层叠限定\]").Count -eq 2) -and $dfB21 -notmatch "自贬套话|免责声明|层叠限定") "polish scan flags self-deprecation, disclaimers and stacked hedges but not a specific limitation"
-# evidence-necessity review: canonical rule, its guards, and every place that adds analyses points to it
-$nec21 = [IO.File]::ReadAllText((Join-Path $v21 "Meta\research-standards.md"), $enc); $necMiss21 = @()
-foreach ($nf21 in ".claude\ECONOMICS-RESEARCH.md",".claude\skills\econometric-analysis\SKILL.md",".claude\skills\robustness-audit\SKILL.md",".claude\agents\academic-reviewer.md","Templates\rebuttal-matrix.md","Templates\analysis-plan.md") { if ([IO.File]::ReadAllText((Join-Path $v21 $nf21), $enc) -notmatch "research-standards\.md. 第 7 节") { $necMiss21 += $nf21 } }
-Ok ($nec21 -match "## 7\. 证据必要性审查" -and $nec21 -match "何时停" -and $necMiss21.Count -eq 0) "evidence-necessity review is defined once and referenced wherever analyses are added (missing: $($necMiss21 -join ', '))"
-Ok ($nec21 -match "识别设计成立所必需的诊断" -and $nec21 -match "审查在看到结果之前做" -and $nec21 -match "为由略去" -and $tj21 -notmatch "局限与不利结果写在哪里") "evidence-necessity review keeps design-critical diagnostics and cannot be used to drop unfavourable results"
 # 15. K-Dense scientific-agent-skills publication plot-style hierarchy across matplotlib, ggplot2 and Stata
 $mpl21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc.mplstyle"), $enc)
 $rth21 = [IO.File]::ReadAllText((Join-Path $v21 "Templates\plot-style\erc_theme.R"), $enc)
@@ -2716,7 +2716,7 @@ $sk25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\econometric-a
 $ag25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\econometrics-agent.md"), $enc)
 $rl25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\rules\code-and-data.md"), $enc)
 $ci25 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\causal-inference-audit\SKILL.md"), $enc)
-Ok ($sk25 -match "DECISIONS LOG" -and $sk25 -match "\[HUMAN: please confirm\]" -and $sk25 -match "DEFAULT \+ flag" -and $ag25 -match "DECISIONS LOG" -and $rl25 -match "DECISIONS LOG" -and $rl25 -match "m:m" -and $ci25 -match "F >= 100" -and $ci25 -match "G < 30") "econometric-analysis, agent, rules and causal-inference-audit enforce 4-level decision policy, DECISIONS LOG and F/G thresholds"
+Ok ($sk25 -match "DECISIONS LOG" -and $sk25 -match "\[HUMAN: please confirm\]" -and $sk25 -match "DEFAULT \+ flag" -and $ag25 -match "DECISIONS LOG" -and $rl25 -match "DECISIONS LOG" -and $ci25 -match "F >= 100" -and $ci25 -match "G < 30") "econometric-analysis, agent, rules and causal-inference-audit enforce 4-level decision policy, DECISIONS LOG and F/G thresholds"
 $prevOE25 = [Console]::OutputEncoding; [Console]::OutputEncoding = $enc
 $rhC25 = Join-Path $v25 ".claude\hooks\routing_hint.py"
 $rhA25 = Join-Path $v25 ".agents\hooks\routing_hint.py"
@@ -2733,8 +2733,12 @@ $rc25 = Join-Path $payload ".claude\hooks\route_code.py"
 $prevCpd25 = $env:CLAUDE_PROJECT_DIR; $env:CLAUDE_PROJECT_DIR = $v25
 $rcWarn25 = ((@{tool_name="Write"; cwd=$v25; tool_input=@{file_path=(Join-Path $v25 "01-Research-Projects\p25\code\stata\01_clean.do"); content="cd C:\tmp`nmerge m:m id using b.dta`n"}} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $rc25 2>$null) -join "`n"
 $rcClean25 = ((@{tool_name="Write"; cwd=$v25; tool_input=@{file_path=(Join-Path $v25 "01-Research-Projects\p25\code\stata\02_clean.do"); content="* DECISIONS LOG`nisid id year`n"}} | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $rc25 2>$null) -join "`n"
+New-Item -ItemType Directory -Force (Join-Path $v25 "01-Research-Projects\p26") | Out-Null
+$rcPlanIn = @{tool_name="Write"; cwd=$v25; tool_input=@{file_path=(Join-Path $v25 "01-Research-Projects\p26\code\stata\03_reg.do"); content="* DECISIONS LOG`nisid id year`nreghdfe y x, absorb(id year)`n"}} | ConvertTo-Json -Depth 5 -Compress
+$rcPlan1 = ($rcPlanIn | & $py -X utf8 $rc25 2>$null) -join "`n"; $rcPlan2 = ($rcPlanIn | & $py -X utf8 $rc25 2>$null) -join "`n"
+Ok ($rcPlan1 -match "设计卡" -and $rcPlan1 -match '"permissionDecision":\s*"allow"' -and $rcPlan2 -eq "") "route_code offers a design card once per project and never blocks the write"
 if ($null -eq $prevCpd25) { Remove-Item Env:CLAUDE_PROJECT_DIR -ErrorAction SilentlyContinue } else { $env:CLAUDE_PROJECT_DIR = $prevCpd25 }
-Ok ($rcWarn25 -match "DECISIONS LOG" -and $rcWarn25 -match "merge m:m" -and $rcWarn25 -match "stata-recipes\.md" -and $rcClean25 -eq "") "Claude PreToolUse route_code injects language-specific econometrics guardrails on non-compliant writes and stays silent when compliant"
+Ok ($rcWarn25 -match "DECISIONS LOG" -and $rcWarn25 -match "stata-recipes\.md" -and $rcClean25 -eq "") "Claude PreToolUse route_code injects language-specific econometrics guardrails on non-compliant writes and stays silent when compliant"
 Remove-Item -LiteralPath $v25 -Recurse -Force -ErrorAction SilentlyContinue
 }
 

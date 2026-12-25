@@ -29,7 +29,6 @@ ECON_RECIPE = {"stata": "stata-recipes.md", "R": "r-recipes.md", "python": "pyth
 EXEMPT_TOP = {"thesis", "meta", "templates", "03-data", "11-archive"}
 PROJECTS = "01-Research-Projects"
 CODE = "09-Code"
-STATA_MM_RE = re.compile(r"(?im)^\s*merge\s+m:m\b")
 STATA_CD_RE = re.compile(r"(?im)^\s*cd\s+\S")
 PY_GEO_OP_RE = re.compile(r"\b(?:geopandas|sjoin|sjoin_nearest)\b|\.(?:buffer|distance|area)\b")
 PY_GEO_CRS_RE = re.compile(r"\bto_crs\s*\(")
@@ -45,8 +44,6 @@ def econ_guard(lang, content):
     if "DECISIONS LOG" not in content:
         warns.append("脚本头缺少 DECISIONS LOG（未获确认的推断须标 [HUMAN: please confirm]）")
     if lang == "stata":
-        if STATA_MM_RE.search(content):
-            warns.append("检测到 merge m:m（默认不用多对多合并：先明确观测单位并聚合一侧；研究者批准后可用，并在 DECISIONS LOG 写明原因）")
         if STATA_CD_RE.search(content):
             warns.append("检测到 cd 切换目录（改用项目根路径宏以保证可复现）")
     extra_refs = [".claude/skills/econometric-analysis/references/data-discipline.md"]
@@ -135,6 +132,23 @@ def route(parts, lang, vault):
     return [PROJECTS, project, "code", lang, parts[-1]]
 
 
+REGRESSION_RE = re.compile(r"(?im)\b(?:reghdfe|ivreghdfe|ivreg2?|xtreg|areg|csdid|rdrobust|feols|fepois|felm|PanelOLS|IV2SLS)\b|\bsmf\.(?:ols|logit)\b|^\s*reg(?:ress)?\s")
+
+
+def plan_hint(vault, parts, content):
+    """One optional line per project when a regression script is written before any analysis plan exists."""
+    if len(parts) < 3 or parts[0] != PROJECTS or not REGRESSION_RE.search(content):
+        return ""
+    pdir = os.path.join(vault, PROJECTS, parts[1])
+    if not os.path.isdir(pdir) or glob.glob(os.path.join(glob.escape(pdir), "**", "analysis-plan.md"), recursive=True):
+        return ""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+    import orchestrator as orc
+    if not orc.hint_once(vault, "plan:" + parts[1]):
+        return ""
+    return "（可选）项目 %s 还没有 analysis-plan.md，需要时可补一张设计卡；脚本照常写入，本项目只提示这一次。" % parts[1]
+
+
 def main():
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig", "replace"))
@@ -163,7 +177,8 @@ def main():
             return
         if target is None:
             return
-        guard = econ_guard(lang, ti.get("content") or "")
+        guard = " ".join(x for x in (econ_guard(lang, ti.get("content") or ""),
+                                     plan_hint(vault, target, ti.get("content") or "")) if x)
         if target == parts:
             if guard:
                 out_json({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",

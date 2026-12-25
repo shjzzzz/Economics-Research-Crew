@@ -27,7 +27,7 @@ fitstat(m_iv, ~ ivf1 + ivwald1)
 # 有效 F < 100 时使用 ivDiag 或 ivmodel 报告弱工具稳健区间（AR / tF）
 # ivDiag::ivDiag(data = df, Y = "y", D = "endog", Z = "z", controls = c("x1"), cl = "unit_id")
 ```
-- `F >= 100`：常规 2SLS 推断可靠；`10 <= F < 100`：报告 AR 置信集或 tF 调整；`F < 10`：默认不以常规 2SLS 下因果结论；研究者批准后可报告，注明弱工具与稳健区间。
+- `F >= 100`：常规 2SLS 推断可靠；`10 <= F < 100`：报告 AR 置信集或 tF 调整；`F < 10`：同时给 AR 稳健区间供参考，注明弱工具与稳健区间。
 
 ### 1.3 断点回归（RDD）
 ```r
