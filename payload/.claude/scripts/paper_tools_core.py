@@ -5096,6 +5096,9 @@ def evidence_findings(vault, draft, ledger):
             out.append(tag + "：缺页码、表号或段落位置")
         if r.get("verdict") in ("partial", "contradicts"):
             out.append(tag + "：%s，不能照原句引用" % ("原文只支持一部分" if r["verdict"] == "partial" else "原文结论相反"))
+        if r.get("verdict") == "no_fulltext":
+            out.append(tag + "：没拿到全文，这句还没核对；补到全文后再核，或改写成不依赖该文的说法")
+            continue
         q = _norm_quote(quote)
         if len(q) < 10:
             out.append(tag + "：摘录太短，无法核对")

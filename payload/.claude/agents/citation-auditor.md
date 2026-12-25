@@ -32,4 +32,4 @@ effort: medium
 - **Unverified（待核）**：库内缺少原文与带定位锚点的卡片，无法核实（不猜、不放行）。
 - **Verified（通过）**：已对照原文或带页码/段落锚点的卡片确认相符。
 
-返回：已读来源清单、问题清单（含稿件位置、原文摘录 vs 稿件表述、偏差类型与改写建议）、未核实清单；另附可直接存为 `citation-evidence.json` 的 JSON 列表（`claim`、`key`、`quote`、`source`、`locator`、`verdict`），由主控写入并运行 `paper_tools.py cite evidence` 核对摘录。摘录逐字照抄原文，不改写。
+返回：已读来源清单、问题清单（含稿件位置、原文摘录 vs 稿件表述、偏差类型与改写建议）、未核实清单；另附可直接存为 `citation-evidence.json` 的 JSON 列表（`claim`、`key`、`quote`、`source`、`locator`、`verdict`：supported/partial/contradicts/no_fulltext），由主控写入并运行 `paper_tools.py cite evidence` 核对摘录。摘录逐字照抄原文，不改写；没拿到全文记 `no_fulltext`，不要用摘要判成支持或相反。
