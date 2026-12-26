@@ -2,6 +2,7 @@
 """PostToolUse (Write/Edit) and Stop hook: remind when a manuscript's data description lacks processing details,
 or when its results sections read out tables without talking to the literature. Other reminders shown to the researcher:
 - IV results without the first-stage F or the instrument tests;
+- in-text citations not written as Name（year） inside a sentence or （Name，year） at its end;
 - design equations without numbers, or table and figure notes that do not say which equation was estimated;
 - a regression script gains estimates while the project already has some: is the new regression necessary?
 - Stop: an instrument-test table that contains a failed test;
@@ -10,6 +11,7 @@ or when its results sections read out tables without talking to the literature. 
 - PostToolUse on 01-Research-Projects/<project>/paper/*.md: tells Claude and the researcher which details look missing.
 - Stop: the same for each project's newest .docx/.md manuscript touched in the last 30 minutes (Word files are written by scripts).
 Never blocks. Each manuscript is reported once per set of missing items (Meta/.erc-data-hints.json), so it does not nag.
+PostToolUse also hands Claude the rules that fit the section or program just written (scripts/rule_memory.py).
 Checks are keyword based (scripts/data_section.py). Pure standard library, fails open.
 """
 import glob
@@ -28,7 +30,8 @@ REF = ".claude/skills/%s.md"
 KINDS = {"": ("数据说明提醒", "“按程序补全数据说明”", "paper-draft/references/data-description"),
          "#results": ("结果写作提醒", "“让结果与文献对话”", "paper-draft/references/results-dialogue"),
          "#eq": ("公式编号提醒", "“给公式编号并写进图表注”", "paper-draft/references/empirics"),
-         "#iv": ("工具变量提醒", "“补齐工具变量的 F 统计量和合格检验”", "causal-inference-audit/references/iv-design")}
+         "#iv": ("工具变量提醒", "“补齐工具变量的 F 统计量和合格检验”", "causal-inference-audit/references/iv-design"),
+         "#cite": ("引文格式提醒", "“统一文内引文格式”", "paper-draft/references/top-journal-writing")}
 
 
 CODE = re.compile(r"/01-research-projects/[^/]+/code/.*\.(?:do|r|py)$", re.I)
@@ -65,6 +68,25 @@ def added_estimates(data, path):
     root = code[:code.lower().index("/code/") + 5]
     others = [p for ext in ("do", "R", "r", "py") for p in glob.glob(os.path.join(glob.escape(root), "**", "*." + ext), recursive=True)]
     return added if any(os.path.abspath(p) != os.path.abspath(path) and EST.search(_text(p)) for p in others[:200]) else 0
+
+
+def rule_note(vault, data, path):
+    """[rules] line for the section or program just written; each rule once per session (scripts/rule_memory.py)."""
+    import rule_memory as rm
+    rel = os.path.relpath(path, vault).replace("\\", "/")
+    ti = data.get("tool_input") or {}
+    new = "\n".join(e.get("new_string") or "" for e in ti.get("edits") or [ti]) or ti.get("content") or ""
+    if CODE.search("/" + rel):
+        scenes = ["程序"] + [s for s in rm.scenes_of(new) if s == "工具变量"]
+    elif in_paper(vault, path):
+        heads = re.findall(r"(?m)^#{1,4}\s+(.+)$", new)
+        if not heads and new:
+            whole = _text(path)
+            heads = re.findall(r"(?m)^#{1,4}\s+(.+)$", whole[:max(whole.find(new[:80]), 0)])[-1:]
+        scenes = ["写作"] + rm.scenes_of("\n".join(heads))
+    else:
+        return ""
+    return rm.recall(vault, scenes, data.get("session_id"), rel.split("/")[1])
 
 
 def seen_file(vault):
@@ -155,7 +177,7 @@ def news(vault, paths):
     for p in paths:
         rel = os.path.relpath(p, vault).replace("\\", "/")
         for tag, check in (("", data_section.audit), ("#results", data_section.dialogue), ("#eq", data_section.equations),
-                           ("#iv", data_section.iv_report)):
+                           ("#iv", data_section.iv_report), ("#cite", data_section.cite_forms)):
             try:
                 r = check(p)
             except Exception:  # one unreadable file (open in Word, damaged) must not silence the others
@@ -186,6 +208,11 @@ def main():
     else:
         fp = (data.get("tool_input") or {}).get("file_path") or ""
         fp = fp if os.path.isabs(fp) else os.path.join(cwd, fp)
+        if data.get("session_id") and os.path.isfile(fp):
+            try:
+                RULES.append(rule_note(vault, data, fp))
+            except Exception:
+                pass
         if CODE.search(fp.replace("\\", "/")) and os.path.isfile(fp):
             n = added_estimates(data, fp)
             rel = os.path.relpath(fp, vault).replace("\\", "/")
@@ -212,9 +239,14 @@ def main():
          % "、".join(REF % KINDS[t][2] for t in KINDS if t in tags))
 
 
+RULES = []  # [rules] text waiting for the next output
+
+
 def emit(shown, context=None):
     """systemMessage is shown to the researcher; additionalContext goes to Claude."""
-    out = {"systemMessage": shown}
+    out = {"systemMessage": shown} if shown else {}
+    context = "\n".join(x for x in [context] + RULES if x)
+    RULES.clear()
     if context:
         out["hookSpecificOutput"] = {"hookEventName": "PostToolUse", "additionalContext": context}
     sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -223,6 +255,8 @@ def emit(shown, context=None):
 if __name__ == "__main__":
     try:
         main()
+        if any(RULES):
+            emit(None)
     except Exception:
         pass
     sys.exit(0)

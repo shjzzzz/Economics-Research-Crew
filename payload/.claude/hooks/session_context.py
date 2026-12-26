@@ -142,6 +142,12 @@ def context(raw, agy):
         if not ap and os.path.isfile(ledger) and orc.rjson(ledger).get("entries") and orc.hint_once(vault, "intake"):
             lines.append("[ERC 可选] 账本已有回归规格，但没有进行中的项目。需要的话可由我反向采访建档（问题、估计量、识别、主规格）；不需要就忽略，本库只提示这一次。")
         src = data.get("source") or "startup"
+        if src in ("compact", "clear") and data.get("session_id"):
+            try:
+                import rule_memory
+                rule_memory.forget(vault, data["session_id"])  # rules shown before are no longer in the context
+            except Exception:
+                pass
         git_marker = os.path.join(vault, ".git")
         if os.path.isfile(git_marker):
             lines.append("[ERC Worktree 隔离环境] 当前位于独立 git worktree 分支；完成后运行 `/verify` 与 `orchestrator.py pr-brief`，再用 `gh pr create --draft` 提交评审（merge 先经研究者批准）。")

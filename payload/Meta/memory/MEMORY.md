@@ -15,6 +15,7 @@ updated: YYYY-MM-DD
 |---|---|---|---|
 | [[user]] | 研究者本人：阶段、技能熟练度、反馈口吻的个人差异 | 研究方向 → [[purpose]]；通用协作准则 → [[collaboration-protocol]] | researcher |
 | [[rules]] | 稳定的工作习惯与工具偏好 | 写作规范 → [[style-guide]]；证据标准 → [[research-standards]]；单次纠正 → [[constraints]] | researcher |
+| [[writing-rules]] | 研究者的写作与设计规则：说出长期要求时自动记入，写到相应部分时自动调出 | ERC 自带规则 → Skill 与 `.claude/rules/` | ai-append |
 | [[environment]] | 本机软件、路径、系统坑 | 密钥、密码、token（lint 拦截） | ai-append |
 | [[lessons]] | 可跨项目复用的已验证教训 | 单项目走不通的路径 → [[decisions]] | ai-append |
 | [[submissions]] | 投稿去向、结果、审稿要点与材料位置 | 审稿意见全文 → 项目目录 | researcher |

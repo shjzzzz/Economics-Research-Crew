@@ -2170,6 +2170,31 @@ $ivh1 = ((@{prompt="工具变量检验没有通过怎么办"; cwd=$v21} | Conver
 Ok ($ivh1 -match "\[iv\].*iv-remedies\.md" -and $ivh2 -notmatch "\[iv\]" -and $ivR21 -match "不改检验值" -and $ivR21 -match "换设计" -and $ivR21 -match "不把不合格的 IV 写成合格") "failed instrument tests trigger the full remedy list, without faking a pass"
 $slh = ((@{prompt="跑一个内生转换模型的回归"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rh21v) -join " "
 Ok ($slh -match "Templates/causal/selection\." -and $ivh1 -match "Heckman" -and $ivR21 -match "不能用来洗白失败的工具变量" -and $ivR21 -match "仍然需要排除变量" -and (Test-Path (Join-Path $v21 "Templates\causal\selection.do"))) "selection and switching models are offered as remedies, with an exclusion variable required"
+# in-text citation form
+$ciP21 = Join-Path $pd21 "paper\cite21.md"; $ciIn21 = @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; tool_input=@{file_path=$ciP21}}
+[IO.File]::WriteAllText($ciP21, "# 一、引言`n（陈卫等，2026）发现支出下降。人均支出下降，Deaton和Paxson（1998）。已有解释（甲乙（2015））不足（Chen 2020）。`n# 参考文献`n陈卫，2026。`n", $enc)
+$ci1 = DH21 $ciIn21; $ci2 = (& $py -X utf8 (Join-Path $v21 ".claude\scripts\paper_tools.py") --vault $v21 format check $ciP21 2>&1) -join "`n"
+Ok ($ci1 -match "引文格式提醒.*括号只放年份.*陈卫等，2026.*作者和年份都放进括号.*Deaton和Paxson（1998）.*括号套括号.*要有逗号.*Chen 2020" -and $ci1 -notmatch '"decision"' -and $ci2 -match "cite21\.md:2 文内引文格式") "non-standard in-text citations are reminded and listed by format check"
+[IO.File]::WriteAllText($ciP21, "# 一、引言`nDeaton和Paxson（1998）发现支出下降，与陈卫等（2026）一致。做法参照甲乙（2015）。规模越大支出越低（Deaton和Paxson，1998；陈卫等，2026）。改革始于某年（见第三部分，2018年起）。Chen et al. (2020) find a decline (Chen and Li, 2019).`n", $enc)
+Ok ((& $py -X utf8 $ds21p $ciP21 --cites) -match "没有发现问题") "standard narrative and sentence-end citations pass in Chinese and English"
+Remove-Item $ciP21
+$mg21 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md"), $enc); $mgv21 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\SKILL.md"), $enc)
+Ok ($mg21 -match "优先横向合并或纵向合并" -and $mg21 -match "合并只改排版，不改数字" -and $mgv21 -match "sharey=True" -and $mgv21 -match "sharex=True") "related tables and figures are merged side by side or stacked, by shared axis or columns"
+# rule memory: standing rules are kept and come back where they apply
+$rmF21 = Join-Path $v21 "Meta\memory\writing-rules.md"; $rmO21 = [IO.File]::ReadAllText($rmF21, $enc); $rmS21 = Join-Path $v21 ".claude\scripts\rule_memory.py"
+function RH21([string]$P, [string]$S) { ((@{hook_event_name="UserPromptSubmit"; prompt=$P; cwd=$v21; session_id=$S} | ConvertTo-Json -Compress) | & $py -X utf8 $rh21v) -join "`n" }
+$rm1 = RH21 "补充：合并图表可以优先选择纵向合并" "rs1"; $rm2 = RH21 "补充：合并图表可以优先选择纵向合并" "rs1"; $rmT21 = [IO.File]::ReadAllText($rmF21, $enc)
+Ok ($rm1 -match '"systemMessage".*规则已记入记忆.*R1' -and $rm2 -notmatch "规则已记入" -and $rmT21 -match "\| R1 \| [\d-]+ \| 图表 \| 合并图表可以优先选择纵向合并 \| 全库 \|") "a standing rule in the prompt is kept once, tagged with its scene, and the researcher is told"
+$null = RH21 "第三段以后都不要改" "rs1"; $null = RH21 "为什么默认用聚类标准误？" "rs1"; $null = RH21 "记住我的邮箱密码是 abc12345" "rs1"
+Ok ([IO.File]::ReadAllText($rmF21, $enc) -eq $rmT21) "one-off edits, questions and secrets never enter the rule memory"
+$rm3 = RH21 "把图表画出来" "rs2"; $rm4 = RH21 "把图表画出来" "rs2"; $rm5 = RH21 "写引言部分" "rs2"
+$null = (@{hook_event_name="SessionStart"; source="compact"; session_id="rs2"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 (Join-Path $v21 ".claude\hooks\session_context.py"); $rm6 = RH21 "把图表画出来" "rs2"
+Ok ($rm3 -match "\[rules\].*：R1 合并图表.*B\d+ " -and $rm3 -notmatch "第一阶段 F、有效 F" -and $rm4 -notmatch "R1 合并" -and $rm5 -match "引言从疑问" -and $rm5 -notmatch "R1 合并" -and $rm6 -match "R1 合并") "rules come back by scene, the researcher's first, once per session and again after a compaction"
+$rmp21 = Join-Path $pd21 "paper\rule21.md"; [IO.File]::WriteAllText($rmp21, "# 五、工具变量估计`n略。`n", $enc)
+$rm7 = DH21 @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; session_id="rs3"; tool_input=@{file_path=$rmp21; content="# 五、工具变量估计`n略。`n"}}
+$rm8 = (& $py -X utf8 $rmS21 --vault $v21 edit R1 "合并图表优先横向") -join ""; $rm9 = (& $py -X utf8 $rmS21 --vault $v21 list) -join ""; $rm10 = (& $py -X utf8 $rmS21 --vault $v21 remove R1) -join ""
+Ok ($rm7 -match "additionalContext.*\[rules\].*第一阶段 F、有效 F" -and $rm7 -notmatch "systemMessage" -and $rm8 -match "已改写 R1" -and $rm9 -match "R1 .*合并图表优先横向" -and $rm10 -match "已删除 R1" -and [IO.File]::ReadAllText($rmF21, $enc) -notmatch "\| R1 ") "writing a section brings its rules to Claude; rules can be listed, edited and removed"
+[IO.File]::WriteAllText($rmF21, $rmO21, $enc); Remove-Item $rmp21
 # regression necessity, table/text sync and polish delivery reminders reach the researcher
 $cd21 = Join-Path $pd21 "code\stata"; New-Item -ItemType Directory -Force $cd21, (Join-Path $pd21 "output\tables") | Out-Null
 $f1 = Join-Path $cd21 "90_first21.do"; $f2 = Join-Path $cd21 "91_more21.do"

@@ -14,7 +14,8 @@ effort: medium
 - 阶段：S10（S11 再次派出）
 - 实现 Skill：`/paper-draft`、`/paper-refine`
 - 输入：交接单给路径、目标期刊与可选的段落证据包 `ref`（由主会话通过 `kb_search.py context --section ...` 生成，只传 `路径#行号`，执笔前按 `ref` 回读原文核对），以下二选一
-  - **登记模式**：`paper/outline.md`、`Meta/citation-map.json`、`results-ledger.json`，正文写 `[@key]` 与 `{{res:id}}`
+  - **规则记忆**：动笔前运行 `python .claude/scripts/rule_memory.py recall --scene 写作 --scene <本节场景，如 引言、数据、设计、结果、图表>`，研究者自定的（R 开头）优先
+  - **登记模式**：`paper/outline.md`、`Meta/citation-map.json`、`results-ledger.json`，正文写 `[@key]`（作者在句中时写“作者[-@key]”）与 `{{res:id}}`
   - **直接改稿**：已有稿件 + 结果 CSV/日志 + 参考文献表，正文写作者—年份与真实数字
 - 输出：指定的稿件文件与返回说明
 - 写入：指定的 `paper/` 文件

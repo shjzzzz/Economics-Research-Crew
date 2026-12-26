@@ -20,6 +20,8 @@ context ("this request maps to /skill; invoke it first"). It never blocks.
   A bare "continue / go ahead" uses the active project's current stage (pipeline-stages.json) instead of trigger words.
 - Also a PostToolUse hook on the Skill tool: the same [step] line each time a project Skill is loaded, so one step
   leads to the next without the researcher naming it.
+- Rule memory (scripts/rule_memory.py): a standing rule in the prompt is appended to Meta/memory/writing-rules.md and the
+  researcher is told; a [rules] line brings back the rules the step needs, each once per session.
 - Fails open (exit 0, no output) on any error.
 
 Also runs as an Antigravity (agy) PreInvocation hook: input has
@@ -556,6 +558,46 @@ def hint(prompt, cwd=None):
     return msg
 
 
+def rule_memory_lines(prompt, cwd=None, session=None, skill=None):
+    """(shown to the researcher, [rules] context): standing rules in the prompt are kept, rules this step needs come back."""
+    sys.path.insert(0, os.path.join(_base_dir(), "scripts"))
+    import rule_memory as rm
+    vault = rm.find_vault(cwd)
+    if not vault:
+        return "", ""
+    active = _active_state(cwd)
+    project = active[0] if active else None
+    if skill:
+        scenes = rm.SKILL_SCENES.get(skill, [])
+        return "", rm.recall(vault, scenes + [s for s in rm.scenes_of(prompt) if s not in scenes], session, project) if scenes else ""
+    saved, ctx = [], []
+    try:
+        saved = rm.capture(vault, prompt, project)
+    except OSError:
+        pass
+    shown = ""
+    if saved:
+        shown = "[规则已记入记忆] " + "；".join("%s（%s）%s" % (i, scope, r) for i, r, scope in saved) + "。写到相应部分会自动调出；不需要就说“删除规则 %s”。" % saved[0][0]
+        ctx.append("[rules] 已自动记入 `Meta/memory/writing-rules.md`：%s。本次就照做；场景或表述不准时用 `rule_memory.py edit` 改好，与旧规则冲突时删旧留新，只是一次性要求就 `remove`。" % "、".join(i for i, _r, _s in saved))
+    elif re.search(r"(?:删除|删掉|忘掉|撤销|取消|修改|改写).{0,6}规则\s*R?\d+|(?:列出|查看|有哪些).{0,8}规则", prompt, re.I):
+        ctx.append("[rules] 研究者的规则记忆用 `python %s/scripts/rule_memory.py list|edit|remove` 查看和修改。" % os.path.basename(_base_dir()))
+    elif rm.maybe_rule(prompt):
+        ctx.append("[rules] 这句若是长期适用的要求（不只针对眼前这一处），用 `python %s/scripts/rule_memory.py add \"<规则>\" --scene <场景>` 记下并告诉研究者；一次性要求不记。" % os.path.basename(_base_dir()))
+    if not DESIGN_CONCEPT.search(prompt):
+        scenes = rm.scenes_of(prompt)
+        cmd = re.match(r"/([\w-]+)", prompt)
+        if cmd:
+            scenes = rm.SKILL_SCENES.get(cmd.group(1), []) + scenes
+        elif not scenes and active and ADVANCE_CUE.search(prompt):  # a bare "continue": the current stage says what is needed
+            st = next((s for s in _json(os.path.join(_base_dir(), "pipeline-stages.json")).get("stages", []) if s["id"] == active[2]), {})
+            scenes = rm.scenes_of(st.get("name", "") + st.get("gate", ""))
+            scenes += ["写作"] if rm.WRITING.search(st.get("name", "")) else []
+        if rm.WRITING.search(prompt) and (scenes or re.search(r"论文|正文|全文|稿", prompt)):
+            scenes = ["写作"] + scenes
+        ctx.append(rm.recall(vault, list(dict.fromkeys(scenes)), session, project))
+    return shown, "\n".join(c for c in ctx if c)
+
+
 def full_hint(prompt, cwd=None):
     parts = [hint(prompt, cwd=cwd)]
     try:
@@ -620,16 +662,37 @@ def main():
         data = json.loads(raw)
         cwd = data.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
         if data.get("hook_event_name") == "PostToolUse":  # a project Skill was just loaded
-            line = step_line(((data.get("tool_input") or {}).get("skill") or "").lstrip("/")) if data.get("tool_name") == "Skill" else ""
+            ti = data.get("tool_input") or {}
+            skill = (ti.get("skill") or "").lstrip("/")
+            line = step_line(skill) if data.get("tool_name") == "Skill" else ""
+            if data.get("tool_name") == "Skill":
+                try:
+                    line = "\n".join(x for x in (line, rule_memory_lines(str(ti.get("args") or ""), cwd, data.get("session_id"), skill)[1]) if x)
+                except Exception:
+                    pass
             if line:
                 sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": line}}, ensure_ascii=False) + "\n")
             return 0
         if data.get("hookEventName") == "PreInvocation":  # Antigravity
-            msg = full_hint((data.get("lastUserInput") or "").strip(), cwd=cwd) if data.get("invocationNum", 0) == 0 else ""
+            text = (data.get("lastUserInput") or "").strip() if data.get("invocationNum", 0) == 0 else ""
+            msg = full_hint(text, cwd=cwd) if text else ""
+            try:
+                msg = "\n".join(x for x in (msg,) + rule_memory_lines(text, cwd, data.get("conversationId")) if x) if text else ""
+            except Exception:
+                pass
             out = {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]} if msg else {}
             sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
             return 0
-        msg = full_hint((data.get("prompt") or "").strip(), cwd=cwd)
+        prompt = (data.get("prompt") or "").strip()
+        msg = full_hint(prompt, cwd=cwd)
+        try:
+            shown, rules = rule_memory_lines(prompt, cwd, data.get("session_id"))
+            msg = "\n".join(x for x in (msg, rules) if x)
+            if shown:  # JSON output is the only way to show the researcher a line
+                sys.stdout.write(json.dumps({"systemMessage": shown, "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}, ensure_ascii=False) + "\n")
+                return 0
+        except Exception:
+            pass
     except Exception:
         if agy:
             sys.stdout.write("{}\n")  # agy expects JSON even when we have nothing to add

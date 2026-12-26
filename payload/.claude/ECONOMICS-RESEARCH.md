@@ -29,7 +29,7 @@
 其余（结构、步骤、顺序、轮次、措辞）由你按任务判断；下文与各 Skill 是可参考的经验，不是规程。
 
 <important if="起草、修改或审阅论文稿件（S8–S12）">
-- **同源绑定**：登记模式用 `[@key]`、`{{res:id}}`、`<!-- claim: Cn -->`，`cite/results check` 才能核对；直接改稿用结果表与作者—年份。结论写法与报告范围由研究者决定；引用的数字与实际输出一致。
+- **同源绑定**：登记模式用 `[@key]`、`{{res:id}}`、`<!-- claim: Cn -->`，`cite/results check` 才能核对；直接改稿用结果表与作者—年份：句中 Name（year），句末（Name，year）。结论写法与报告范围由研究者决定；引用的数字与实际输出一致。
 - **数据与变量处理写详尽**：同行只看数据节和附录就能重做样本与变量；核心变量的定义与测量有文献依据；细节取自程序和输出，查不到的列给研究者（`.claude/skills/paper-draft/references/data-description.md`）。
 - **按学科专家的思维与语言写**：先定主学科（经济学、管理学、社会学、法学），按 `.claude/skills/paper-draft/references/expert-voice.md` 想清问题、推理与反驳再动笔，不套统一模板。
 - 疑点放返回报告；理论节的关键推导常在正文，求导过程放附录。AI 使用如实披露。
@@ -69,8 +69,10 @@ Skill 与 Agent 数量不写死，可按功能自由增配（`.claude/skills/`�
 阶段可跳过或倒退；`STATE.json` 与 `Meta/run-ledger.jsonl` 通常经 `orchestrator.py` 维护，引文表与结果账本经 `paper_tools.py` 维护（手改后两者会先询问）。
 
 ## 3. 上下文纪律
-查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`，读文档正文可先 `wiki_lint.py inspect <文件> --extract --out _erc-tmp/<名>.md` 再分段读，大台账、PDF 或大表不必整份读；子代理传路径、回摘要最省上下文。
+查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`，读文档正文可先 `wiki_lint.py inspect <文件> --extract --out _erc-tmp/<名>.md` 再分段读，大文件不必整份读；子代理传路径、回摘要。
 
-**现行清单**：项目根的 `CURRENT.md`（模板 `Templates/current-state.md`，不超过 60 行）写明现行设计、文件、主程序、已放弃的方案和下一步，会话开始时自动载入。它与旧记忆、日志、旧稿不一致时以它为准。换设计、换主程序、定稿或收工时整页覆盖更新；没有就用 `orchestrator.py current --init --project <项目>` 建一份，由你按实际文件填写，拿不准的写“待确认”。旧程序、旧稿默认不进搜索（库根 `.ignore`），要查时直接给路径。
+**现行清单**：项目根的 `CURRENT.md`（模板 `Templates/current-state.md`，不超过 60 行）写明现行设计、文件、主程序、已放弃的方案和下一步，开场自动载入。它与旧记忆、日志、旧稿不一致时以它为准。换设计、换主程序、定稿或收工时整页覆盖更新；没有就用 `orchestrator.py current --init --project <项目>` 建一份，按实际文件填写，拿不准的写“待确认”。旧稿、旧程序不进搜索（库根 `.ignore`），查时给路径。
 
-换任务或换大节时，先用 `paper_tools.py handoff <稿件> --section <节> --next <下一节> --write` 写交接，再清空会话或新开会话；中途不换模型，要换就在新会话里换。
+**规则记忆**：动笔、跑数前用 `rule_memory.py recall --scene <场景>` 调出长期规则。
+
+换任务或换大节时，先用 `paper_tools.py handoff <稿件> --section <节> --next <下一节> --write` 写交接，再清空或新开会话；中途不换模型。
