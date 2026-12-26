@@ -2138,6 +2138,70 @@ Ok ($dr21 -match "结果写作提醒" -and $dr21 -match "没有与文献对话�
 [IO.File]::WriteAllText($dd21, $body21 + "略。`n# 四、基准结果`n两种解释在非医疗消费上分叉（乙，2019）。$long21c`n", $enc)
 Ok ((& $py -X utf8 (Join-Path $v21 ".claude\scripts\data_section.py") $dd21 --results --json | ConvertFrom-Json).missing.Count -eq 0 -and (DH21 $dIn21) -notmatch "结果写作提醒") "results that engage the literature stay silent"
 Remove-Item $dd21
+# design equations are numbered and the note of every estimated exhibit names its equation
+$eqP21 = Join-Path $pd21 "paper\eq21.md"; $ds21p = Join-Path $v21 ".claude\scripts\data_section.py"
+$fill21 = "本文用双重差分和固定效应做回归，标准误聚类到户。" * 70
+[IO.File]::WriteAllText($eqP21, "# 一、引言`n$fill21`n# 四、研究设计`n`$`$y=ax`$`$ （1）`n`n`$`$y=bz`$`$`n`n`$`$y=cw \tag{3}`$`$`n# 五、结果`n表1 基准结果`n注：（3）按公式（1）估计，控制固定效应。`n表2 机制`n注：括号内为标准误。`n图1 趋势`n注：资料来源为某调查。`n图2 动态效应`n注：按公式（7）估计，95%置信区间。`n图3 事件研究`n注：按公式（1）估计，竖线为置信区间。`n", $enc)
+$eq1 = DH21 @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; tool_input=@{file_path=$eqP21}}
+Ok ($eq1 -match "公式编号提醒" -and $eq1 -match "有 1 个独立公式没有编号" -and $eq1 -match "导出 Word 时会丢失" -and $eq1 -match "引用了不存在的公式：（7）" -and $eq1 -match "哪个公式：表2[^、]" -and $eq1 -match "置信区间水平（95% 或 90%）：图3[^、]" -and $eq1 -notmatch '"decision"') "unnumbered equations, dead equation references and notes without an equation are reminded; descriptive figures are not"
+[IO.File]::WriteAllText($eqP21, "# 一、引言`n$fill21`n# 四、研究设计`n`$`$y=ax`$`$ （1）`n`n`$`$`ny=bz`n`$`$ （2）`n# 五、结果`n表1 基准结果`n注：（3）第（1）—（3）列按公式（1）估计，第（4）列按公式（2）估计，括号内为标准误。`n", $enc)
+Ok ((& $py -X utf8 $ds21p $eqP21 --equations --json | ConvertFrom-Json).missing.Count -eq 0) "numbered equations named in every note stay silent"
+Remove-Item $eqP21
+# IV results carry the first-stage F and the instrument tests
+$ivP21 = Join-Path $pd21 "paper\iv21.md"; $ivIn21 = @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; tool_input=@{file_path=$ivP21}}
+$ivH21 = "# 一、引言`n$fill21`n# 五、结果`n本文以距离为工具变量，用2SLS估计。工具变量的第一阶段系数为正，工具变量满足排他性（甲，2015）。"
+[IO.File]::WriteAllText($ivP21, $ivH21, $enc); $iv1 = DH21 $ivIn21
+Ok ($iv1 -match "工具变量提醒.*第一阶段 F 统计量.*弱工具检验.*识别不足检验.*过度识别检验" -and $iv1 -notmatch "排他性的论证" -and $iv1 -match "iv-design\.md" -and $iv1 -notmatch '"decision"') "IV results without F statistic and instrument tests are reminded"
+[IO.File]::WriteAllText($ivP21, $ivH21 + "第一阶段KP rk Wald F为35.2，有效F为34.8，高于临界值23.1；识别不足检验的p值为0.000；恰好识别，无法做过度识别检验。", $enc)
+$ivA21 = [IO.File]::ReadAllText((Join-Path $payload "Templates\causal\iv.do"), $enc)
+$ivQ21 = ((@{prompt="用工具变量做回归"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 (Join-Path $v21 ".claude\hooks\routing_hint.py")) -join " "
+Ok ((& $py -X utf8 $ds21p $ivP21 --iv --json | ConvertFrom-Json).missing.Count -eq 0 -and $ivQ21 -match "Templates/causal/iv\.R" -and $ivQ21 -match "识别不足、过度识别" -and $ivA21 -match "weakivtest" -and $ivA21 -match "e\(idp\)" -and $ivA21 -match "e\(jp\)") "complete IV reporting stays silent; IV prompts point to the IV template and its tests"
+Remove-Item $ivP21
+$ivT21 = Join-Path $pd21 "output\tables\iv_tests.csv"; New-Item -ItemType Directory -Force (Split-Path $ivT21) | Out-Null
+$ivS21 = @{hook_event_name="Stop"; cwd=$v21}; $q21 = [string][char]34
+[IO.File]::WriteAllText($ivT21, ("~row_id~,~检验~,~数值~,~标准~,~判断~`n~t1~,~第一阶段 F（KP rk Wald F）~,~6.10~,~经验值 > 10~,~弱工具~`n~t3~,~识别不足（KP rk LM）p 值~,~0.020~,~< 0.10~,~通过~`n~t6~,~AR 检验 p 值~,~0.300~,~弱工具下仍有效~,~不显著~`n").Replace("~", $q21), $enc)
+$ivf1 = DH21 $ivS21; $ivf2 = DH21 $ivS21
+[IO.File]::WriteAllText($ivT21, ("~t1~,~第一阶段 F（KP rk Wald F）~,~35~,~经验值 > 10~,~通过~`n~t6~,~AR 检验 p 值~,~0.001~,~弱工具下仍有效~,~显著~`n").Replace("~", $q21), $enc)
+$ivf3 = DH21 $ivS21
+Ok ($ivf1 -match "工具变量未通过提醒.*第一阶段 F（KP rk Wald F） 不合格" -and $ivf1 -notmatch "识别不足（KP" -and $ivf2 -notmatch "未通过提醒" -and $ivf3 -notmatch "未通过提醒") "a failed instrument test in the output table is reported once; passing tables stay silent"
+Remove-Item $ivT21
+$ivR21 = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\causal-inference-audit\references\iv-remedies.md"), $enc); $rh21v = Join-Path $v21 ".claude\hooks\routing_hint.py"
+$ivh1 = ((@{prompt="工具变量检验没有通过怎么办"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rh21v) -join " "; $ivh2 = ((@{prompt="用工具变量做回归"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rh21v) -join " "
+Ok ($ivh1 -match "\[iv\].*iv-remedies\.md" -and $ivh2 -notmatch "\[iv\]" -and $ivR21 -match "不改检验值" -and $ivR21 -match "换设计" -and $ivR21 -match "不把不合格的 IV 写成合格") "failed instrument tests trigger the full remedy list, without faking a pass"
+$slh = ((@{prompt="跑一个内生转换模型的回归"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rh21v) -join " "
+Ok ($slh -match "Templates/causal/selection\." -and $ivh1 -match "Heckman" -and $ivR21 -match "不能用来洗白失败的工具变量" -and $ivR21 -match "仍然需要排除变量" -and (Test-Path (Join-Path $v21 "Templates\causal\selection.do"))) "selection and switching models are offered as remedies, with an exclusion variable required"
+# regression necessity, table/text sync and polish delivery reminders reach the researcher
+$cd21 = Join-Path $pd21 "code\stata"; New-Item -ItemType Directory -Force $cd21, (Join-Path $pd21 "output\tables") | Out-Null
+$f1 = Join-Path $cd21 "90_first21.do"; $f2 = Join-Path $cd21 "91_more21.do"
+$had21 = @(Get-ChildItem (Join-Path $pd21 "code") -Recurse -File | Where-Object { (Get-Content $_.FullName -Raw) -match "reghdfe|feols|regress" }).Count
+[IO.File]::WriteAllText($f1, "reghdfe y x, absorb(id year) cluster(id)`n", $enc)
+$n1 = DH21 @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; tool_input=@{file_path=$f1}}
+[IO.File]::WriteAllText($f2, "use a`nqui reghdfe y x z, absorb(id)`neststo m2: reghdfe y x w, absorb(id)`n", $enc)
+$in21n = @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; tool_input=@{file_path=$f2}}
+$n2 = DH21 $in21n; $n3 = DH21 $in21n
+Ok (($had21 -gt 0 -or $n1.Trim() -eq "") -and $n2 -match '"systemMessage".*新增回归提醒.*新增 2 处估计' -and $n2 -match "evidence-necessity" -and $n2 -notmatch '"decision"' -and $n3.Trim() -eq "") "added regressions remind the researcher to argue necessity once a day; a project's first regressions do not"
+$tb21 = Join-Path $pd21 "output\tables\t21new.csv"; [IO.File]::WriteAllText($tb21, "a", $enc); $dm21 = Join-Path $pd21 "paper\draft21sync.md"; [IO.File]::WriteAllText($dm21, "x", $enc)
+Get-ChildItem (Join-Path $pd21 "paper") -File | ForEach-Object { $_.LastWriteTime = (Get-Date).AddHours(-2) }
+$sy1 = DH21 @{hook_event_name="Stop"; cwd=$v21}; $sy2 = DH21 @{hook_event_name="Stop"; cwd=$v21}
+Ok ($sy1 -match "图表同步提醒.*t21new\.csv" -and $sy2 -notmatch "图表同步提醒") "tables newer than the manuscript remind the researcher to sync the text, once"
+$pb21 = Join-Path $pd21 "paper\pol21.md"; $pa21 = Join-Path $pd21 "paper\pol21_润色.md"
+[IO.File]::WriteAllText($pb21, "# 一`n首先，消费上升8.2%（张三，2018）。`n不变的一段。`n", $enc); [IO.File]::WriteAllText($pa21, "# 一`n消费上升8.2%（张三，2018）。`n不变的一段。`n", $enc)
+$pt21p = Join-Path $v21 ".claude\scripts\paper_tools.py"; $lk21 = DH21 @{hook_event_name="Stop"; cwd=$v21}; $h21p = [IO.File]::ReadAllText($pb21, $enc)
+& $py -X utf8 $pt21p polish report --before $pb21 --after $pa21 *> $null; $rcP1 = $LASTEXITCODE
+$cmpT21 = [IO.File]::ReadAllText((Join-Path $pd21 "paper\pol21_润色_修改对照表.md"), $enc)
+[IO.File]::WriteAllText($pa21, "# 一`n消费上升9.2%（张三，2018）。`n不变的一段。`n", $enc); & $py -X utf8 $pt21p polish report --before $pb21 --after $pa21 *> $null; $rcP2 = $LASTEXITCODE
+$aud21 = [IO.File]::ReadAllText((Join-Path $pd21 "paper\pol21_润色_一致性审计.md"), $enc)
+Ok ($lk21 -match "润色交付提醒.*修改对照表、一致性审计" -and $rcP1 -eq 0 -and $cmpT21 -match "改动 1 处" -and $rcP2 -eq 1 -and $aud21 -match "正文数字 .*不一致 \| 8\.2%? \| 9\.2" -and $h21p.Length -gt 10 -and [IO.File]::ReadAllText($pb21, $enc) -ceq $h21p) "polish report writes the comparison table and audit, catches a changed number, leaves the original alone; missing reports are reminded"
+$mkD21 = "import sys,zipfile`ndef mk(p,n,f,t):`n    P=lambda s:'<w:p><w:r><w:t>%s</w:t></w:r></w:p>'%s`n    x='<w:document>'+P('up %s percent'%n)+'<w:p><m:oMath><m:r><m:t>%s</m:t></m:r></m:oMath></w:p>'%f+('<w:tbl>'+P('0.031***')+'</w:tbl>' if t else '')+'</w:document>'`n    z=zipfile.ZipFile(p,'w'); z.writestr('word/document.xml',x); z.close()`nd=sys.argv[1]`nmk(d+'/pol21a.docx','8.2','y=x',1); mk(d+'/pol21b.docx','8.2','y=x',1); mk(d+'/pol21c.docx','8.2','y=z',0)"
+$dp21 = Join-Path $pd21 "paper"; $mkF21 = Join-Path $dp21 "pol21mk.py"; [IO.File]::WriteAllText($mkF21, $mkD21, $enc); & $py $mkF21 $dp21
+& $py -X utf8 $pt21p polish report --before "$dp21\pol21a.docx" --after "$dp21\pol21b.docx" *> $null; $rcD1 = $LASTEXITCODE
+& $py -X utf8 $pt21p polish report --before "$dp21\pol21a.docx" --after "$dp21\pol21c.docx" *> $null; $rcD2 = $LASTEXITCODE
+$audD21 = [IO.File]::ReadAllText("$dp21\pol21c_一致性审计.md", $enc)
+Ok ($rcD1 -eq 0 -and $rcD2 -eq 1 -and $audD21 -match "表格 .*不一致" -and $audD21 -match "公式 .*不一致 \| y=x \| y=z" -and $audD21 -match "显著性星号 .*不一致" -and $audD21 -match "正文数字 \| 2 \| 1") "polish report on Word files catches a lost table, stars and a changed formula"
+Remove-Item $f1, $f2, $tb21, $dm21, (Join-Path $pd21 "paper\pol21*")
+$rhN21 = Join-Path $v21 ".claude\hooks\routing_hint.py"
+$nd21 = ((@{prompt="再补几个稳健性检验"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rhN21) -join " "; $nd21b = ((@{prompt="解释一下这个回归"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $rhN21) -join " "
+Ok ($nd21 -match "\[need\].*evidence-necessity\.md" -and $nd21b -notmatch "\[need\]" -and [IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc) -match "论断优先于回归") "asking for more tests brings the necessity questions; claims before regressions is a top rule"
 $ap21c = [IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-plan.md"), $enc); $dt21c = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\data-description.md"), $enc); $cr21c = [IO.File]::ReadAllText((Join-Path $payload ".claude\rules\code-and-data.md"), $enc)
 Ok ($ap21c -match "文献依据（作者年份，页码或表号）" -and $dt21c -match "analysis-plan\.md" -and $dt21c -match "自创指标" -and $cr21c -match "变量处理当场记") "variable definitions carry their literature basis from the analysis plan through code to the data section"
 # 6. Anthropic harness: PreCompact -> CHECKPOINT.md -> SessionStart(compact) & doctor [--fix]

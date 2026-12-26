@@ -2835,6 +2835,70 @@ def cmd_polish_check(a):
     sys.exit(1 if errors else 0)
 
 
+def _docx_structure(path):
+    """Counts a polish must not change, plus the text of every formula."""
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        xml = z.read("word/document.xml").decode("utf-8", "replace")
+    xml = re.sub(r"<w:del\b[^>]*[^/]>.*?</w:del>", "", xml, flags=re.S)
+    count = {"表格": len(re.findall(r"<w:tbl>", xml)), "图片": len(re.findall(r"<w:drawing\b|<w:pict\b", xml)),
+             "脚注引用": len(re.findall(r"<w:footnoteReference\b", xml)), "尾注引用": len(re.findall(r"<w:endnoteReference\b", xml))}
+    return count, ["".join(re.findall(r"<m:t(?:\s[^>]*)?>([^<]*)</m:t>", f)) for f in re.findall(r"<m:oMath>(.*?)</m:oMath>", xml, re.S)]
+
+
+def cmd_polish_report(a):
+    """Write the before/after table and the fact-consistency audit next to the polished file; neither manuscript is touched."""
+    import data_section
+    if os.path.abspath(a.before) == os.path.abspath(a.after):
+        sys.exit("原稿与润色稿是同一个文件：先另存润色稿，不覆盖原稿。")
+    tb, ta = data_section.read(a.before), data_section.read(a.after)
+    pb, pa = ([x.strip() for x in t.splitlines() if x.strip()] for t in (tb, ta))
+    pairs = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, pb, pa, autojunk=False).get_opcodes():
+        if op != "equal":
+            pairs += (list(zip(pb[i1:i2], pa[j1:j2])) if i2 - i1 == j2 - j1
+                      else [("<br>".join(pb[i1:i2]) or "（新增）", "<br>".join(pa[j1:j2]) or "（删除）")])
+    cell = lambda s: s.replace("|", "\\|")
+    base = os.path.join(a.output or os.path.dirname(os.path.abspath(a.after)), os.path.splitext(os.path.basename(a.after))[0])
+    names = (os.path.basename(a.before), os.path.basename(a.after))
+    with open(base + "_修改对照表.md", "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# 修改前后对照表\n\n原稿：%s；润色稿：%s；改动 %d 处。\n\n| 序号 | 原文 | 修改稿 | 修改理由 |\n|---|---|---|---|\n" % (names + (len(pairs),)))
+        fh.writelines("| %d | %s | %s | ⟦填：理由⟧ |\n" % (n, cell(x), cell(y)) for n, (x, y) in enumerate(pairs, 1))
+    sb, sa = polish_signature(tb), polish_signature(ta)
+    rows, bad = [], 0
+    checks = [(k, sb[k], sa[k]) for k in ("正文数字", "引文键", "结果占位符", "主张标注", "否定词", "标题")]
+    checks.append(("显著性星号", *(re.findall(r"\d\)?\s*(\*{1,3})(?!\*)", t) for t in (tb, ta))))
+    fb, fa = (re.findall(r"\$\$?[^$\n]+\$\$?", t) for t in (tb, ta))
+    if all(p.lower().endswith(".docx") for p in (a.before, a.after)):
+        (cb, fb), (ca, fa) = _docx_structure(a.before), _docx_structure(a.after)
+        checks += [(k, [k] * cb[k], [k] * ca[k]) for k in cb]
+    checks.append(("公式", fb, fa))
+    if a.terms:
+        terms = [t.strip() for t in read_text(a.terms).splitlines() if t.strip()]
+        checks.append(("专业术语", *([t for t in terms for _ in range(txt.count(t))] for txt in (tb, ta))))
+    for k, x, y in checks:
+        gone, new = multiset_diff(x, y)
+        bad += bool(gone or new)
+        rows.append((k, len(x), len(y), "不一致" if gone or new else "一致", "、".join(gone[:12]) or "—", "、".join(new[:12]) or "—"))
+    lost = lost_citations(tb, ta)
+    bad += bool(lost)
+    rows.append(("作者—年份引文", len(author_year_cites(tb)), len(author_year_cites(ta)), "不一致" if lost else "一致", "；".join(lost[:12]) or "—", "—"))
+    (nb, ub), (na, ua) = _polarity_counts(tb), _polarity_counts(ta)
+    flip = sorted(set((nb - na) & (ua - ub)) | set((ub - ua) & (na - nb)))
+    bad += bool(flip)
+    rows.append(("数字方向", "—", "—", "不一致" if flip else "一致", "、".join(flip) or "—", "—"))
+    with open(base + "_一致性审计.md", "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# 事实一致性审计报告\n\n原稿：%s；润色稿：%s。结论：%s。\n\n| 项目 | 原稿 | 润色稿 | 结果 | 减少 | 新增 |\n|---|---|---|---|---|---|\n" % (
+            names + ("%d 项不一致，须先改稿" % bad if bad else "机器核对项全部一致",)))
+        fh.writelines("| %s |\n" % " | ".join(cell(str(c)) for c in r) for r in rows)
+        fh.write("\n限定语 %d → %d，强断言 %d → %d%s\n\n## 须通读确认（脚本查不出）\n- 因果关系与结论强度：⟦填⟧\n- 变量定义与样本口径：⟦填⟧\n- 参考文献与正文对应：⟦填⟧\n" % (
+            sb["限定语"], sa["限定语"], sb["强断言"], sa["强断言"],
+            "：语气可能变强，逐处确认。" if sa["限定语"] < sb["限定语"] or sa["强断言"] > sb["强断言"] else "。"))
+    stem = os.path.basename(base)
+    print("已写入 %s_修改对照表.md 与 %s_一致性审计.md：改动 %d 处，不一致 %d 项。" % (stem, stem, len(pairs), bad))
+    sys.exit(1 if bad else 0)
+
+
 # ------------------------------------------------------------------ manuscript layout: headings, brackets, stars, sections
 ATX_RE = re.compile(r" {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?(?:\s*\{[#.][^}]*\})?\s*$")
 HEAD_NUM_RE = re.compile(r"^(?:[（(]?[一二三四五六七八九十\d.]+[)）、.]?\s*)")
@@ -5430,6 +5494,10 @@ def main(argv=None):
     p = po.add_parser("check"); p.add_argument("--before", required=True); p.add_argument("--after", required=True)
     p.add_argument("--citations-approved", action="store_true", help="研究者已批准引文改动：引文变化只提示，不报错")
     p.set_defaults(f=cmd_polish_check)
+    p = po.add_parser("report", help="润色交付：生成修改对照表与事实一致性审计报告（.md 或 .docx）")
+    p.add_argument("--before", required=True); p.add_argument("--after", required=True)
+    p.add_argument("--terms", help="专业术语，每行一个"); p.add_argument("-o", "--output", help="输出目录，默认与润色稿同目录")
+    p.set_defaults(f=cmd_polish_report)
 
     tl = top.add_parser("translate").add_subparsers(dest="cmd", required=True)
     p = tl.add_parser("check"); p.add_argument("--source", required=True); p.add_argument("--target", required=True)

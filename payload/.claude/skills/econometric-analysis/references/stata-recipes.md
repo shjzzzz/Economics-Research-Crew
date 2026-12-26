@@ -22,6 +22,7 @@
 * 截面 / 普通面板 IV
 ivreg2 y x_exog (endog = z), cluster(cluster_var) first
 weakivtest   // Olea-Pflueger 有效 F 统计量
+* e(widstat)=KP rk Wald F，e(idp)=识别不足 p，e(jp)=Hansen J 的 p；整套检验见 Templates/causal/iv.do
 
 * 高维固定效应面板 IV
 ivreghdfe y x_exog (endog = z), absorb(unit_id year) cluster(cluster_var) first

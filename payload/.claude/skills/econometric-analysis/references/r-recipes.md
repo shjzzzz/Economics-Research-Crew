@@ -87,6 +87,7 @@ etable(m1, m2, tex = TRUE, file = "output/tables/tab_main.tex", style.tex = styl
 ```
 
 ## 3. 常见坑
+- 事件研究图默认 95% 置信区间，效果不理想可换 90%：`iplot(m, ci_level = 0.90)`；`did` 包在 `att_gt()`、`aggte()` 里写 `alp = 0.10`。同一张图水平一致并在图注写明。
 - 面板回归误用 `lm()` 而非 `fixest::feols()`（速度慢且聚类/高维 FE 易错）。
 - 忽略 `fixest` 默认自动剔除 singleton 的样本量变化，未在表注与 `analysis-log.md` 中核对 N。
 - 交错处理事件研究中未注明基期（默认 `-1`）或未检查样本构成变化（unbalanced horizons）。

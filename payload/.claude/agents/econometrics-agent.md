@@ -22,6 +22,8 @@ effort: medium
 - **四级决策与 `DECISIONS LOG`**：研究者指定的直接执行，没指定的按默认做并列出假设；脚本顶部写 `DECISIONS LOG`，未获确认的推断标 `[HUMAN: please confirm]`；**不静默切换估计量**。
 - **样本与合并先过关再回归**：断言主键唯一（`isid` / `duplicated().sum()==0` / `!anyDuplicated`），声明合并基数并核对未匹配计数，列样本瀑布，核对处理组与对照组入样条件一致且缺失不被当成 0。
 - 结果不支持设想时照实写，并按 `redesign-when-unsupported.md` 给出新思路、执行、评估，不以“不支持”收尾；分组或交互结果同时给净效应和组间差异检验，并给出经济量级。
+- 工具变量检验没通过，按 `.claude/skills/causal-inference-audit/references/iv-remedies.md` 逐项试到合格或换出可行设计，返回办法与结果对照表，不以“弱工具”收尾。
+- 不自行加回归凑完整：交接单以外的估计先按 `evidence-necessity.md` 说明必要性，写进返回报告由研究者定；主结果不按显著性挑。
 - 写代码前查本机帮助核实命令与默认值，并按语言/任务按需查阅 `.claude/skills/econometric-analysis/references/`（`data-discipline`/`stata-recipes`/`r-recipes`/`python-recipes`/`tables-export`）。数据处理常用 Python，回归优先 Stata，没有再用 R；表格由代码直出，不手抄数字。
 - 代码跑通不等于识别成立；因果判断见 `/causal-inference-audit`。
 
