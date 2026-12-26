@@ -45,7 +45,7 @@ task_type: open-ended
    - 每次跑回归前做变量审计并记入 `analysis-log.md`：各变量缺失率、主键重复、处理组与对照组逐期的样本数、进出样本与关键变量均值演化；结果出来后可先说它对理论与假说意味着什么，再进入下一个设定。
    - 变量口径、跨期问卷变化和单位与正文一致。
 3. **估计**：一个首选设定（设定可依据理论、识别与数据调整，用来证实或证伪假说），写明选择理由；其他设定全部入账并告诉研究者，论文报告哪些由研究者决定；主表由简到繁逐列展开；稳健性对准具体威胁；机制可考虑多条路径。
-4. **解读要点**：经济量级；对数用 `{{res:id:pct}}`；交互项同时给净效应和组间差值检验；不显著照实写，并按 `references/redesign-when-unsupported.md` 重设计、执行、评估，不停在“不支持”。写法见 `Meta/style-guide.md` §IV.10C；设计审查清单与实证部分的顺序见 `.claude/skills/paper-draft/references/empirics.md`。
+4. **解读要点**：经济量级；对数用 `{{res:id:pct}}`；交互项同时给净效应和组间差值检验；p < 0.10 即为显著、属有利结果；p ≥ 0.10 照实写，并按 `references/redesign-when-unsupported.md` 重设计、执行、评估，不停在“不支持”。写法见 `Meta/style-guide.md` §IV.10C；设计审查清单与实证部分的顺序见 `.claude/skills/paper-draft/references/empirics.md`。
 5. **入簿**：每个规格（含不报告的）`spec log`，写在分析计划里的可加 `--planned`（只是标记）；待引用数字 `results import <CSV> --prefix <项目.表号> --source <CSV> --script <脚本> --spec <规格id> --data <输入数据> --stars`（脚本读的每个数据文件都用一个 `--data` 登记，漏了会提示）。重跑前 `results refresh --mark`，跑完 `results refresh`；交审前 `results verify`、`spec summary`、`layout check`。
 6. **日志**：按 `Templates/analysis-log.md` 记录数据审计与关键参数调整。项目内部 `analysis-log.md` 供研究者核查与调整；稿件以正面论证为主，编辑或审稿人问到、或期刊政策要求说明时如实回答。
 

@@ -962,6 +962,8 @@ def cmd_cleanup(a):
     import trails
     vault = find_vault(a.vault) or os.getcwd()
     argv = ["cleanup", "--vault", vault]
+    if a.archive or a.restore:
+        return trails.main(argv + (["--archive"] + a.archive if a.archive else ["--restore", a.restore]))
     if a.json:
         argv.append("--json")
     trails.main(argv)
@@ -1560,6 +1562,7 @@ def main(argv=None):
     p = sub.add_parser("intake"); p.add_argument("--dry-run", action="store_true"); p.add_argument("--all", action="store_true"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_intake)
     p = sub.add_parser("cleanup"); p.add_argument("--json", action="store_true")
+    p.add_argument("--archive", nargs="+", metavar="PATH"); p.add_argument("--restore", metavar="MANIFEST")
     p.set_defaults(f=cmd_cleanup)
     p = sub.add_parser("checkpoint"); p.add_argument("--write", action="store_true"); p.add_argument("--reason", default="manual"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_checkpoint)

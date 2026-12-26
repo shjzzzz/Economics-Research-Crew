@@ -294,6 +294,18 @@ Ok ($domP -match "我的研究方向 DOM1" -and ([regex]::Matches($cp5, "DOM1"))
 # the same release is offered in incoming/ once: a second -Update with no payload change adds nothing
 Run-Install $vp @("-Update") | Out-Null; $oQ = (& $py -X utf8 $cli5 install --vault $vq --platform claude --update 2>&1 | Out-String)
 Ok (-not (Test-Path (Join-Path $vp "_erc-backups")) -and -not (Test-Path (Join-Path $vq "_erc-backups"))) "repeat -Update leaves no backup or incoming copies (PS and Python)"
+# program files a release retires: unedited -> removed, edited or not installed by ERC -> kept
+$ret5 = @()
+foreach ($vr in $vp, $vq) {
+    $rd5 = Join-Path $vr ".claude\skills\old-skill"; New-Item -ItemType Directory -Force $rd5 | Out-Null
+    foreach ($n in "gone.md","edited.md","mine.md") { [IO.File]::WriteAllText((Join-Path $rd5 $n), "x", $enc) }
+    $sf5 = Join-Path $vr ".erc-installed.json"; $sj5 = [IO.File]::ReadAllText($sf5, $enc) | ConvertFrom-Json
+    foreach ($n in "gone.md","edited.md") { $sj5.files | Add-Member -NotePropertyName ".claude/skills/old-skill/$n" -NotePropertyValue (Get-Sha (Join-Path $rd5 $n)).ToLower() }
+    [IO.File]::WriteAllText($sf5, ($sj5 | ConvertTo-Json -Depth 5), $enc); [IO.File]::WriteAllText((Join-Path $rd5 "edited.md"), "y", $enc)
+    if ($vr -eq $vp) { Run-Install $vr @("-Update") | Out-Null } else { & $py -X utf8 $cli5 install --vault $vr --platform claude --update *> $null }
+    $ret5 += (@(Get-ChildItem $rd5 | ForEach-Object { $_.Name } | Sort-Object) -join ",")
+}
+Ok ($ret5[0] -eq "edited.md,mine.md" -and $ret5[1] -eq $ret5[0]) "-Update removes retired program files only when unedited (PS and Python; got $($ret5 -join ' | '))"
 
 # --- 6. -WithHooks merge ------------------------------------------------------
 }
@@ -1191,6 +1203,8 @@ Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check: a
 Ok ((PT @("format","check",$fmD)) -match "错误 0，警告 0") "format check: an itemized note （1）资料来源…（3）legend is clean"
 [IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：${stdN}`n`n${tb}注：括号内为聚类稳健标准误。`n", $enc)
 $o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:9 首个表注显著性说明没有" -and $o -match "错误 0，警告 1") "format check: a first legend without （下同） before another table note is a warning"
+[IO.File]::WriteAllText($fmD, "# 题`n## 五、实证`n表 2 第(1)列见。`n`n${tb}注：括号内为聚类稳健标准误（下同）。${nxtN}`n`n${tb}注：括号内为聚类稳健标准误。`n`n${tb}注：括号内为95%置信区间。`n", $enc)
+$o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:15 括号说明与首个表注相同" -and $o -match "错误 0，警告 1") "format check: a repeated bracket explanation is a warning; a different one is not"
 [IO.File]::WriteAllText($fmD, "# 题`n## 一、引言`n政策使税负提高，在1%水平上显著。`n`n## 五、实证`n表 2 第(1)列的系数在1%水平上显著。`n`n## 六、机制`n机制变量在5%水平上显著。`n", $enc)
 $o = PT @("format","check",$fmD); Ok ($o -match "fm\.md:3 此段写了" -and $o -match "fm\.md:9 此段写了" -and $o -notmatch "fm\.md:6 " -and $o -match "错误 0") "format check: significance-level wording warns in the introduction or a paragraph citing no table, not where a table is explained"
 Remove-Item -LiteralPath $sgD, $fmD, $sgOut -Force -ErrorAction SilentlyContinue
@@ -2051,6 +2065,15 @@ New-Item -ItemType Directory -Force (Join-Path $v21 "01-Research-Projects\demo21
 $clOut = ((& $py -X utf8 $orc21 --vault $v21 cleanup --json) -join "`n") | ConvertFrom-Json
 $clPaths = @($clOut.items | ForEach-Object { $_.path })
 Ok (($clPaths -contains "_erc-tmp/") -and ($clPaths -contains "01-Research-Projects/demo21/paper/draft_v2.docx") -and ($clPaths -notcontains "01-Research-Projects/demo21/paper/protected_v2.md") -and (Test-Path (Join-Path $v21 "_erc-tmp\scratch.tmp"))) "orchestrator cleanup audits redundant files read-only and skips ledger-protected paths"
+$vd21 = Join-Path $v21 "01-Research-Projects\demo21\paper\versions"; New-Item -ItemType Directory -Force $vd21 | Out-Null
+1..5 | ForEach-Object { $f21 = Join-Path $vd21 ("draft-2026010{0}-120000.md" -f $_); [IO.File]::WriteAllText($f21, "v$_", $enc); (Get-Item $f21).LastWriteTime = [datetime]"2026-01-0$_" }
+$sub21 = Join-Path $vd21 "draft-投稿-20260101-110000.md"; [IO.File]::WriteAllText($sub21, "s", $enc); (Get-Item $sub21).LastWriteTime = [datetime]"2026-01-01"
+& $py -X utf8 $orc21 --vault $v21 cleanup --archive 01-Research-Projects/demo21/paper/versions *> $null; $arRc21 = $LASTEXITCODE
+$man21 = @(Get-ChildItem (Join-Path $v21 "11-Archive\demo21") -Recurse -Filter manifest.csv)[0]
+Ok ($arRc21 -eq 0 -and @(Get-ChildItem $vd21 -Filter "draft-2026*.md").Count -eq 3 -and (Test-Path $sub21) -and @(Import-Csv $man21.FullName -Encoding UTF8).Count -eq 2) "cleanup --archive keeps the newest 3 snapshots and milestones and writes a manifest"
+& $py -X utf8 $orc21 --vault $v21 cleanup --restore ($man21.FullName.Substring($v21.Length + 1)) *> $null
+$eap21 = $ErrorActionPreference; $ErrorActionPreference = "Continue"; & $py -X utf8 $orc21 --vault $v21 cleanup --archive 01-Research-Projects/demo21/paper/protected_v2.md *> $null; $prRc21 = $LASTEXITCODE; $ErrorActionPreference = $eap21
+Ok (@(Get-ChildItem $vd21 -Filter "draft-2026*.md").Count -eq 5 -and $prRc21 -ne 0 -and (Test-Path (Join-Path $v21 "01-Research-Projects\demo21\paper\protected_v2.md"))) "cleanup --restore moves files back; a ledger-protected file is refused"
 # 6. Anthropic harness: PreCompact -> CHECKPOINT.md -> SessionStart(compact) & doctor [--fix]
 $sc21 = Join-Path $v21 ".claude\hooks\session_context.py"
 $null = ((@{hook_event_name="PreCompact"; trigger="auto"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null)

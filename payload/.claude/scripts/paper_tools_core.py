@@ -2208,7 +2208,7 @@ def spec_summary(vault, project=None):
 
     def sig_share(rows):
         ps = [s["p"] for s in rows if isinstance(s.get("p"), (int, float))]
-        return (round(sum(p < 0.05 for p in ps) / len(ps), 3), len(ps)) if ps else (None, 0)
+        return (round(sum(p < 0.10 for p in ps) / len(ps), 3), len(ps)) if ps else (None, 0)
     share_all, n_all = sig_share(specs.values())
     share_rep, n_rep = sig_share(reported)
     rep = {"logged": len(specs), "reported": len(reported), "unreported": len(specs) - len(reported),
@@ -2230,7 +2230,7 @@ def cmd_spec_summary(a):
         return
     print("规格账本：共试 %d 个，报告 %d 个，未报告 %d 个；按用途 %s" % (
         rep["logged"], rep["reported"], rep["unreported"], rep["by_purpose"] or "{}"))
-    print("p<0.05 占比：全部 %s，已报告 %s" % (rep["sig_share_all"], rep["sig_share_reported"]))
+    print("p<0.10 占比：全部 %s，已报告 %s" % (rep["sig_share_all"], rep["sig_share_reported"]))
     print_findings([], warns)
 
 
@@ -2887,12 +2887,13 @@ def format_problems(vault, files):
     """(errors, warnings). Errors: prose set as a heading, stars in prose, significance in brackets, numbered citations, broken footnotes,
     footnote mark at line start, brackets in headings, non-canonical or repeated significance legend in table notes, → or 本节/第X节 in prose,
     merged reference entries.
-    Warnings: p values; a first legend without （下同） when later tables have notes; "在X%水平上显著" in
+    Warnings: p values; a bracket explanation repeated from the first table note; a first legend without （下同） when later tables have notes; "在X%水平上显著" in
     摘要/引言/结论 or in a paragraph that cites no table. Files are one manuscript, in the order given.
     Style and structure are left to the writer."""
     errors, warns = [], []
     blank = lambda mo: "\n" * mo.group(0).count("\n")
     sig_first, sig_gap = None, False  # [file, line, has （下同）]; a table row seen after it
+    bracket_first = None  # what the first table note says the brackets hold
     for f in files:
         rel = relpath(f, vault)
         if f.lower().endswith(".docx"):  # exported manuscript: converters can swallow the stars of the legend as emphasis marks
@@ -2956,6 +2957,12 @@ def format_problems(vault, files):
                 elif sig_first and not sig_first[2] and sig_gap:
                     warns.append("%s:%d 首个表注显著性说明没有“（下同）”而其后还有表注；改成“%s”" % (sig_first[0], sig_first[1], SIG_NOTE_NEXT))
                     sig_first[2] = True
+                br = re.search(r"括号内[^。；;]+", compact)
+                br = br and br.group(0).replace("（下同）", "")
+                if br and bracket_first is None:
+                    bracket_first = br
+                elif br and br == bracket_first:
+                    warns.append("%s:%d 括号说明与首个表注相同；只在首个表注写一次（加“（下同）”），这里删去：%s" % (rel, no, br[:30]))
             if not s or s.startswith(("|", ">", "!")) or NOTE_RE.match(s):
                 continue
             if re.fullmatch(r"\*\*[^*]+\*\*", s) and re.search(r"[。；！]", s):
