@@ -454,7 +454,7 @@ $post8b = HintPlain (@{hook_event_name="PostToolUse"; tool_name="Skill"; cwd=$v8
 Ok ($post8b -match '"additionalContext"' -and $post8b -match "/robustness-audit" -and (HintPlain (@{hook_event_name="PostToolUse"; tool_name="Skill"; cwd=$v8b; tool_input=@{skill="other:docx"}} | ConvertTo-Json -Compress)) -eq "") "loading a project Skill names the next step; other Skills stay silent"
 Remove-Item $v8b -Recurse -Force
 $tw8b = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\top-journal-writing.md"), $enc); $ec8b = [IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)
-Ok ($ec8b -match "全文写作的最高规则.*证伪检验.*除外" -and $tw8b -match "正面辩护主线逻辑" -and $tw8b -match "正文不写与移出结果相反的话" -and $tw8b -notmatch "主结果不显著或不利也是发现") "top writing rule: argue the main line, adverse results go to the appendix, falsification tests stay in the text"
+Ok ($ec8b -match "(?s)全文写作的最高规则.*证伪检验.*除外.*实证结果与文献对话" -and $tw8b -match "正面辩护主线逻辑" -and $tw8b -match "正文不写与移出结果相反的话" -and $tw8b -notmatch "主结果不显著或不利也是发现") "top writing rule: argue the main line, adverse results go to the appendix, falsification tests stay in the text"
 Ok ((Hint "补一下数据与变量说明") -match "\[routing\].*/paper-draft" -and (Hint "核对变量定义和测量") -match "\[routing\].*/codebook-audit") "data description routes to paper-draft, variable measurement to codebook-audit"
 
 # --- 9. wiki_lint ---------------------------------------------------------------
@@ -2131,6 +2131,12 @@ Ok ((DH21 $dIn21).Trim() -eq "" -and (& $py -X utf8 (Join-Path $v21 ".claude\scr
 [IO.File]::WriteAllText($dd21, $body21 + "本文使用某调查数据。`n", $enc)
 $ds21 = DH21 @{hook_event_name="Stop"; cwd=$v21}
 Ok ($ds21 -match "datadraft21" -and $ds21 -notmatch '"decision"' -and (DH21 @{hook_event_name="Stop"; cwd=$v21}).Trim() -eq "") "data_description on Stop reports the newest manuscript once without holding the session"
+$long21c = "参保家庭的非医疗消费上升约百分之八，主要来自原先储蓄率高的家庭，这说明预防性储蓄确实下降。" * 6
+[IO.File]::WriteAllText($dd21, $body21 + "略。`n# 四、基准结果`n表3第（1）列显示系数显著。$long21c`n第（2）列显示系数仍显著。$long21c`n回归结果表明结论成立。$long21c`n# 五、机制分析`n甲（2015）认为家庭不必再为看病存钱。$long21c`n", $enc)
+$dr21 = DH21 $dIn21
+Ok ($dr21 -match "结果写作提醒" -and $dr21 -match "没有与文献对话：四、基准结果[^、]" -and $dr21 -match "有 3 段以念表" -and $dr21 -match "results-dialogue\.md" -and $dr21 -notmatch '"decision"') "results sections without literature dialogue or read out column by column are reminded, never blocked"
+[IO.File]::WriteAllText($dd21, $body21 + "略。`n# 四、基准结果`n两种解释在非医疗消费上分叉（乙，2019）。$long21c`n", $enc)
+Ok ((& $py -X utf8 (Join-Path $v21 ".claude\scripts\data_section.py") $dd21 --results --json | ConvertFrom-Json).missing.Count -eq 0 -and (DH21 $dIn21) -notmatch "结果写作提醒") "results that engage the literature stay silent"
 Remove-Item $dd21
 $ap21c = [IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-plan.md"), $enc); $dt21c = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\data-description.md"), $enc); $cr21c = [IO.File]::ReadAllText((Join-Path $payload ".claude\rules\code-and-data.md"), $enc)
 Ok ($ap21c -match "文献依据（作者年份，页码或表号）" -and $dt21c -match "analysis-plan\.md" -and $dt21c -match "自创指标" -and $cr21c -match "变量处理当场记") "variable definitions carry their literature basis from the analysis plan through code to the data section"

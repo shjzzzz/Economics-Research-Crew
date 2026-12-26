@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PostToolUse (Write/Edit) and Stop hook: remind when a manuscript's data description lacks processing details.
+"""PostToolUse (Write/Edit) and Stop hook: remind when a manuscript's data description lacks processing details,
+or when its results sections read out tables without talking to the literature.
 
 - PostToolUse on 01-Research-Projects/<project>/paper/*.md: tells Claude and the researcher which details look missing.
 - Stop: the same for each project's newest .docx/.md manuscript touched in the last 30 minutes (Word files are written by scripts).
@@ -17,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
 SKIP = re.compile(r"^(?:~\$|\.|worklog-|handoff|outline|change-log|analysis-log|todo|exhibits|references|ai-disclosure)"
                   r"|封面|对照表|审计报告|论证|回复|response|cover", re.I)
-REF = ".claude/skills/paper-draft/references/data-description.md"
+REF = ".claude/skills/paper-draft/references/%s.md"
 
 
 def find_vault(start):
@@ -48,7 +49,7 @@ def recent(vault):
 
 
 def news(vault, paths):
-    """[(relative path, audit)] whose missing items differ from what was last reported."""
+    """[(relative path, "" or "#results", audit)] whose missing items differ from what was last reported."""
     import data_section
     sp = os.path.join(vault, "Meta", ".erc-data-hints.json")
     try:
@@ -58,15 +59,16 @@ def news(vault, paths):
         seen = {}
     out, dirty = [], False
     for p in paths:
-        r = data_section.audit(p)
-        if r is None:
-            continue
         rel = os.path.relpath(p, vault).replace("\\", "/")
-        keys = ",".join(k for k, _w in r["missing"])
-        if seen.get(rel, "") != keys:
-            seen[rel], dirty = keys, True
-            if keys:
-                out.append((rel, r))
+        for tag, check in (("", data_section.audit), ("#results", data_section.dialogue)):
+            r = check(p)
+            if r is None:
+                continue
+            keys = ",".join(k for k, _w in r["missing"])
+            if seen.get(rel + tag, "") != keys:
+                seen[rel + tag], dirty = keys, True
+                if keys:
+                    out.append((rel, tag, r))
     if dirty:
         with open(sp, "w", encoding="utf-8") as fh:
             json.dump(seen, fh, ensure_ascii=False, indent=1)
@@ -89,13 +91,17 @@ def main():
     rows = news(vault, paths)
     if not rows:
         return
-    msg = "\n".join("[数据说明提醒] %s%s 可能缺 %d 项：%s" % (
+    msg = "\n".join(("[结果写作提醒] %s：%s" % (rel, "；".join(w for _k, w in r["missing"]))) if tag else
+                    "[数据说明提醒] %s%s 可能缺 %d 项：%s" % (
         rel, "" if r["section"] else "（没有单独的数据或变量小节）", len(r["missing"]),
-        "；".join(w for _k, w in r["missing"])) for rel, r in rows[:3])
-    out = {"systemMessage": msg + "\n只按关键词判断；要补时可说“按程序补全数据说明”。"}
+        "；".join(w for _k, w in r["missing"])) for rel, tag, r in rows[:4])
+    tags = {tag for _rel, tag, _r in rows[:4]}
+    out = {"systemMessage": msg + "\n只按关键词判断；要改时可说" + "或".join(
+        s for t, s in (("", "“按程序补全数据说明”"), ("#results", "“让结果与文献对话”")) if t in tags) + "。"}
     if not stop:
         out["hookSpecificOutput"] = {"hookEventName": "PostToolUse", "additionalContext":
-                                     msg + "\n写法见 %s：细节从本项目的程序和输出里取，不凭记忆写；变量定义与测量的文献依据须读过原文方法部分再引；查不到的写 ⟦问：…⟧，并在回复里列给研究者。这是提醒，不影响继续写。" % REF}
+                                     msg + "\n写法见 %s：细节从本项目的程序和输出里取，不凭记忆写；文献（测量依据、对话对象及其估计值）须读过原文再引；查不到的写 ⟦问：…⟧，并在回复里列给研究者。这是提醒，不影响继续写。"
+                                     % "、".join(REF % s for t, s in (("", "data-description"), ("#results", "results-dialogue")) if t in tags)}
     sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8"))
 
 

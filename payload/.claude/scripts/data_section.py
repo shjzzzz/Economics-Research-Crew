@@ -2,6 +2,7 @@
 """Does a manuscript describe its data and variable processing in enough detail to be redone?
 
     python data_section.py <draft.md|draft.docx> [--json]
+    python data_section.py <draft.md|draft.docx> --results     # do the results talk to the literature?
 
 Looks in the data / variable / sample sections, the appendix, table notes and footnotes for the details a reader needs
 (references/data-description.md of the paper-draft skill). Keyword matching only: an item listed as missing is a
@@ -126,16 +127,57 @@ def audit(path):
                                          if (cond is None or cond.search(part)) and not rx.search(part)]}
 
 
+RESULT_HEAD = re.compile(r"结果|基准|机制|异质性|稳健性|进一步分析|拓展|效应|\b(?:results?|findings|mechanisms?|heterogene\w+|robustness)\b", re.I)
+NOT_RESULT = re.compile(r"理论|假说|假设|模型|设计|策略|数据|变量|文献|背景|结论|讨论|theor|hypothes|literature|design|data|conclu", re.I)
+TABLE_OPEN = re.compile(r"\s*(?:(?:由|从|如|根据)?\s*(?:附?表|图)\s*[A-Z]?\d|(?:表\s*\d+)?\s*第\s*[（(]?\d+[）)]?\s*列|(?:回归|估计|基准|实证)?结果(?:显示|表明)"
+                        r"|(?:Table|Figure|Column)\s*\(?\d)", re.I)
+
+
+def dialogue(path):
+    """Same shape as audit(): result sections without a citation, and paragraphs that open by reading out a table."""
+    text = read(path)
+    if len(text) < 1500 or len(EMPIRICAL.findall(text)) < 3:
+        return None
+    secs, on, sub, opens = [], 0, "", 0
+    for ln in text.splitlines():
+        h = _head(ln)
+        if h:
+            lvl, title = h
+            if APPENDIX.match(title):
+                break
+            if on and lvl <= on:
+                on = 0
+            if not on and RESULT_HEAD.search(title) and not NOT_RESULT.search(title):
+                on = lvl
+            if on:
+                secs.append([title, ""])
+        elif on and len(ln.strip()) >= 40 and not re.match(r"\s*(?:\||注|数据来源|资料来源|Notes?|Source)", ln):
+            secs[-1][1] += ln + "\n"
+            opens += bool(TABLE_OPEN.match(ln))
+    secs = [s for s in secs if len(s[1]) >= 200]
+    bare = [t for t, body in secs if not re.search(CITE, body)]
+    out = []
+    if bare:
+        out.append(("nocite:" + "|".join(bare), "这些结果小节没有与文献对话：" + "、".join(bare[:6])))
+    if opens >= 3:
+        out.append(("tableopen", "有 %d 段以念表或“结果显示”开头，可改从疑问或发现写起" % opens))
+    return {"section": True, "missing": out}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--results", action="store_true", help="check the results sections instead of the data description")
     a = ap.parse_args()
     if not os.path.isfile(a.file):
         sys.exit("找不到：%s" % a.file)
-    r = audit(a.file)
+    r = dialogue(a.file) if a.results else audit(a.file)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
+        return
+    if a.results and r is not None:
+        print("\n".join("- " + w for _k, w in r["missing"]) or "各结果小节都有引文；对话是否切题、可比仍须自己判断。")
         return
     if r is None:
         print("不像实证稿（篇幅短或没有回归内容），不检查数据说明。")

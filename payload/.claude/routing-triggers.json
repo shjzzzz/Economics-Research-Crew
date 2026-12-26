@@ -14,7 +14,7 @@
     "scientific-visualization": {"with": "取数只用已登记的结果", "then": "图更新后按 `figure-table-sync.md` 同步正文、图注与脚注"},
     "academic-review": {"with": "独立意见派 `academic-reviewer`；引文归因派 `citation-auditor`；命题派 `theory-verifier-agent`", "then": "按问题类型分派：识别 `/causal-inference-audit`，补跑 `/econometric-analysis`，文字 `/paper-refine`"},
     "paper-outline": {"with": "缺的文献用 `/literature-review` 补，缺的结果用 `/econometric-analysis` 补", "then": "研究者认可结构后接 `/paper-draft`"},
-    "paper-draft": {"with": "整节写作派 `paper-writer-agent`；数据节按 `data-description.md`；引文归因派 `citation-auditor`；图用 `/scientific-visualization`", "then": "一节写完用 `/verify` 核对引文与数字；全文写完接 `/paper-refine`"},
+    "paper-draft": {"with": "整节写作派 `paper-writer-agent`；结果节按 `results-dialogue.md` 与文献对话，缺对话文献派 `literature-agent`；数据节按 `data-description.md`；引文归因派 `citation-auditor`；图用 `/scientific-visualization`", "then": "一节写完用 `/verify` 核对引文与数字；全文写完接 `/paper-refine`"},
     "paper-refine": {"with": "审稿派 `academic-reviewer`，改稿派 `paper-writer-agent`，要补的分析用 `/econometric-analysis`", "then": "没有重大问题后接 `/paper-polish`"},
     "paper-polish": {"with": "论断与文献不符时派 `citation-auditor`", "then": "润色后用 `/verify`；准备投稿接 `/replication-package`"},
     "replication-package": {"with": "重跑核对派 `econometrics-agent`", "then": "打包后用 `/verify`，再请研究者做投稿前终检"},
@@ -180,6 +180,7 @@
       "skill": "paper-draft",
       "patterns": [
         "起草(论文|全文|初稿)",
+        "与(现有|已有|既有)?文献(的)?对话|(结果|实证)[^，。；]{0,10}(枯燥|没有灵魂|干巴|念表|流水账|写作|写法)|(写|改写|重写)[^，。；]{0,6}(结果|实证)(部分|一?节|小节|分析)",
         "数据(与变量|和变量)?(说明|描述|介绍)(部分|一?节|小节|怎么写|要|写)|(写|补|改)[^，。；]{0,6}数据(与变量|和变量)?(说明|描述|介绍)",
         "写初稿",
         "论文初稿",
