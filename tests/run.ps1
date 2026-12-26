@@ -1653,7 +1653,7 @@ Ok ((SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context stays s
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\spec-ledger.json"), '{"entries":{"a.s1":{}}}', $enc)
 $scAsk = SC17 @{cwd=$v17; source="startup"}
 Ok ($scAsk -match "反向采访建档" -and (SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context offers intake once when specs exist without an active project"
-Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "研究选择归研究者，唯一硬线是不造假" -and (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "识别有效性优先") -and -not (Test-Path (Join-Path $payload ".claude\skills\econometric-analysis\references\code-review-before-run.md"))) "core protocol leaves research choices to the researcher and ships no pre-run review gate"
+Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "研究选择归研究者，唯一硬线是不造假" -and (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "识别有效性优先[\s\S]*结果优先用图") -and -not (Test-Path (Join-Path $payload ".claude\skills\econometric-analysis\references\code-review-before-run.md"))) "core protocol leaves research choices to the researcher and ships no pre-run review gate"
 Remove-Item (Join-Path $v17 "Meta\spec-ledger.json")
 & $py -X utf8 (Join-Path $v17 ".claude\scripts\orchestrator.py") --vault $v17 init 01-Research-Projects\demo17 *> $null
 $scComp = SC17 @{cwd=$v17; source="compact"}
