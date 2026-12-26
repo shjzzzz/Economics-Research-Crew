@@ -41,7 +41,7 @@ task_type: open-ended
   | 任意长节隔离执笔 | `paper-writer-agent` | 单节篇幅较长或需隔离上下文保节奏；执笔中遇专业缺口回传升级清单由主控派驻上述代理 |
   | 核心节写完 / 成稿收口前 | `academic-reviewer` | 对高风险核心节（理论命题、主识别、主结果）或全稿做独立对抗审查（含理论边界与反例攻击） |
 - 写入项目的 `paper/draft.md`；改已有稿时 hook 自动备份。每写完一节按 `.claude/rules/paper-writing.md` 的“防上下文膨胀”生成 `paper/HANDOFF.md`。
-- 常见顺序：先写主体，再写稳健性与机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版参考见 `references/top-journal-writing.md` §7。写某一节前可读 `references/` 下对应的文件：`intro.md`、`abstract.md`、`theory.md`、`empirics.md`、`robustness.md`（稳健性、机制、异质性）、`results-tables-figures.md`（结果、表、图的解释，按经济学、管理学、社会学口径）、`conclusion.md`；目标是社会学刊时另读 `theory-sociology.md`。
+- 常见顺序：先写主体，再写稳健性与机制、结论与政策，最后写引言和摘要。理论、实证策略与结果的写法参考 `Meta/style-guide.md` §IV.10A、§IV.10B、§IV.10C。结果段前标 `<!-- claim: Cn -->`。排版参考见 `references/top-journal-writing.md` §7。写某一节前可读 `references/` 下对应的文件：`intro.md`、`abstract.md`、`theory.md`、`empirics.md`、`data-description.md`（数据、变量处理与样本筛选的细节清单）、`robustness.md`（稳健性、机制、异质性）、`results-tables-figures.md`（结果、表、图的解释，按经济学、管理学、社会学口径）、`conclusion.md`；目标是社会学刊时另读 `theory-sociology.md`。
 
 ## 3. 要留意的事
 - 开写正文前若还没有独立审查记录，提一句可以先做模拟审稿与识别审查（`/academic-review`、`causal-inference-agent`）；研究者不需要就直接写，意见不改变其设计选择。

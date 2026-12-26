@@ -415,7 +415,7 @@ Ok ((Hint "帮我梳理税收遵从的国内外文献，找出研究缺口") -ma
 Ok ((Hint "我的 DID 平行趋势成立吗") -match "/causal-inference-audit") "DID intent -> /causal-inference-audit"
 Ok ((Hint "我想完整做一个研究并推进") -match "/research-pipeline") "project intent -> /research-pipeline"
 Ok ((Hint "固定效应和随机效应的核心区别是什么") -eq "") "conceptual question -> no hint"
-$hSlash = Hint "/literature-review 税收遵从"; Ok ($hSlash -match "^\[lit-sources\][^\[]*$" -and $hSlash -notmatch "\[routing\]") "explicit slash command -> no [routing] hint (literature-review gets only its [lit-sources] line)"
+$hSlash = Hint "/literature-review 税收遵从"; Ok ($hSlash -match "\[lit-sources\]" -and $hSlash -match "\[step\] ``/literature-review``" -and $hSlash -notmatch "\[routing\]") "explicit slash command -> no [routing] hint (literature-review gets its [step] and [lit-sources] lines)"
 Ok ((Hint "帮我识别一下这段话的语气") -eq "") "bare word 识别 alone -> no causal hint"
 Ok ((Hint "把数据清洗一下再说") -match "/econometric-analysis") "data cleaning intent -> /econometric-analysis"
 Ok ((Hint "复现包的 README 怎么写") -notmatch "/econometric-analysis") "replication package request is not routed to econometric-analysis"
@@ -437,6 +437,25 @@ function HintPlain([string]$Json) {
 }
 Ok ((HintPlain (@{prompt="帮我梳理税收遵从的国内外文献"} | ConvertTo-Json -Compress)) -match "/literature-review") "Chinese prompt matches without -X utf8 (Claude host)"
 Ok ((HintPlain (@{hookEventName="PreInvocation"; invocationNum=0; lastUserInput="我的 DID 平行趋势成立吗"} | ConvertTo-Json -Compress)) -match "causal-inference-audit") "Chinese prompt matches without -X utf8 (agy host)"
+
+# Every step calls the right Skill/Agent: handoffs cover all Skills, a bare "continue" follows the stage, a loaded Skill names the next one
+$rt8b = [IO.File]::ReadAllText((Join-Path $payload ".claude\routing-triggers.json"), $enc) | ConvertFrom-Json
+$sk8b = @(Get-ChildItem (Join-Path $payload ".claude\skills") -Directory | ForEach-Object { $_.Name }); $ag8b = @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | ForEach-Object { $_.BaseName })
+$ho8b = @($rt8b.handoffs.PSObject.Properties); $txt8b = ($ho8b | ForEach-Object { $_.Value.with + $_.Value.then }) -join " "
+$badS8b = @([regex]::Matches($txt8b, '`/([a-z-]+)`') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $sk8b -notcontains $_ })
+$badA8b = @([regex]::Matches($txt8b, '`([a-z-]+-(?:agent|reviewer|auditor))`') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $ag8b -notcontains $_ })
+$noHo8b = @($sk8b | Where-Object { $_ -ne "verify" -and $ho8b.Name -notcontains $_ })
+Ok ($badS8b.Count -eq 0 -and $badA8b.Count -eq 0 -and $noHo8b.Count -eq 0) "every Skill except verify has a handoff and all handoff targets exist ($badS8b $badA8b $noHo8b)"
+$v8b = New-Vault; $p8b = Join-Path $v8b "01-Research-Projects\p8"; New-Item -ItemType Directory -Force (Join-Path $v8b "Meta"), $p8b | Out-Null
+[IO.File]::WriteAllText((Join-Path $p8b "STATE.json"), '{"project":"p8","active":true,"stage":"S5","updated":"2026-01-01"}', $enc)
+$go8b = HintPlain (@{prompt="按建议推进"; cwd=$v8b} | ConvertTo-Json -Compress); $go8b2 = HintPlain (@{prompt="继续"; cwd=$v8b} | ConvertTo-Json -Compress)
+Ok ($go8b -match "\[step\].*p8.*S5.*/econometric-analysis.*econometrics-agent" -and $go8b2 -match "\[step\].*S5" -and (HintPlain (@{prompt="继续"; cwd=$env:SystemRoot} | ConvertTo-Json -Compress)) -eq "") "a bare continue calls the active stage's Skill and Agent; silent outside a vault"
+$post8b = HintPlain (@{hook_event_name="PostToolUse"; tool_name="Skill"; cwd=$v8b; tool_input=@{skill="econometric-analysis"}} | ConvertTo-Json -Compress)
+Ok ($post8b -match '"additionalContext"' -and $post8b -match "/robustness-audit" -and (HintPlain (@{hook_event_name="PostToolUse"; tool_name="Skill"; cwd=$v8b; tool_input=@{skill="other:docx"}} | ConvertTo-Json -Compress)) -eq "") "loading a project Skill names the next step; other Skills stay silent"
+Remove-Item $v8b -Recurse -Force
+$tw8b = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\top-journal-writing.md"), $enc); $ec8b = [IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)
+Ok ($ec8b -match "全文写作的最高规则.*证伪检验.*除外" -and $tw8b -match "正面辩护主线逻辑" -and $tw8b -match "正文不写与移出结果相反的话" -and $tw8b -notmatch "主结果不显著或不利也是发现") "top writing rule: argue the main line, adverse results go to the appendix, falsification tests stay in the text"
+Ok ((Hint "补一下数据与变量说明") -match "\[routing\].*/paper-draft" -and (Hint "核对变量定义和测量") -match "\[routing\].*/codebook-audit") "data description routes to paper-draft, variable measurement to codebook-audit"
 
 # --- 9. wiki_lint ---------------------------------------------------------------
 }
@@ -2099,6 +2118,22 @@ $b421 = (& $py -X utf8 $kb21 search zqarchive21 --scope all --vault $v21 2>&1) -
 & $py -X utf8 $orc21 --vault $v21 cleanup --archive 01-Research-Projects/demo21/oldnote21.md *> $null
 $af21 = (& $py -X utf8 $kb21 search zqarchive21 --scope all --vault $v21 2>&1) -join "`n"
 Ok ($b421 -match "oldnote21" -and $af21 -notmatch "oldnote21") "a file moved by cleanup --archive leaves the search index"
+# 5c. data description: missing processing details are reported once, never block, and a full section stays silent
+$dh21 = Join-Path $v21 ".claude\hooks\data_description.py"; $dd21 = Join-Path $pd21 "paper\datadraft21.md"
+function DH21([hashtable]$In) { (($In | ConvertTo-Json -Depth 5 -Compress) | & $py -X utf8 $dh21 2>$null) -join "`n" }
+$body21 = "# 一、引言`n" + ("本文用双重差分和固定效应做回归，标准误聚类到户。" * 70) + "`n# 三、数据与变量`n"
+[IO.File]::WriteAllText($dd21, $body21 + "本文使用某调查数据，因变量为家庭消费支出的对数。`n# 四、结果`n缩尾后结果不变。`n", $enc)
+$dIn21 = @{hook_event_name="PostToolUse"; tool_name="Write"; cwd=$v21; tool_input=@{file_path=$dd21}}
+$d1 = DH21 $dIn21; $dRc21 = $LASTEXITCODE; $d2 = DH21 $dIn21
+Ok ($dRc21 -eq 0 -and $d1 -match '"systemMessage"' -and $d1 -match "异常值处理" -and $d1 -match "样本筛选的每一步" -and $d1 -match "依据哪篇文献" -and $d1 -match "平减" -and $d1 -match "data-description\.md" -and $d1 -notmatch '"decision"' -and $d2.Trim() -eq "") "data_description reminds researcher and Claude once about missing processing details and never blocks"
+[IO.File]::WriteAllText($dd21, $body21 + "本文使用某机构发布的调查数据，2014—2020年四轮，观测单位为户×年。剔除年龄缺失的408户次，余8214户次。参照张三（2018），家庭消费以八类支出之和衡量，单位为元，取值大于零；拒答记为缺失。以2014年为基期按价格指数平减，上下1%缩尾，取对数时零值加1。各轮问法一致。未使用抽样权重。描述性统计见表1。`n# 四、结果`n略。`n", $enc)
+Ok ((DH21 $dIn21).Trim() -eq "" -and (& $py -X utf8 (Join-Path $v21 ".claude\scripts\data_section.py") $dd21 --json | ConvertFrom-Json).missing.Count -eq 0) "data_description stays silent once the details are written"
+[IO.File]::WriteAllText($dd21, $body21 + "本文使用某调查数据。`n", $enc)
+$ds21 = DH21 @{hook_event_name="Stop"; cwd=$v21}
+Ok ($ds21 -match "datadraft21" -and $ds21 -notmatch '"decision"' -and (DH21 @{hook_event_name="Stop"; cwd=$v21}).Trim() -eq "") "data_description on Stop reports the newest manuscript once without holding the session"
+Remove-Item $dd21
+$ap21c = [IO.File]::ReadAllText((Join-Path $payload "Templates\analysis-plan.md"), $enc); $dt21c = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\data-description.md"), $enc); $cr21c = [IO.File]::ReadAllText((Join-Path $payload ".claude\rules\code-and-data.md"), $enc)
+Ok ($ap21c -match "文献依据（作者年份，页码或表号）" -and $dt21c -match "analysis-plan\.md" -and $dt21c -match "自创指标" -and $cr21c -match "变量处理当场记") "variable definitions carry their literature basis from the analysis plan through code to the data section"
 # 6. Anthropic harness: PreCompact -> CHECKPOINT.md -> SessionStart(compact) & doctor [--fix]
 $sc21 = Join-Path $v21 ".claude\hooks\session_context.py"
 $null = ((@{hook_event_name="PreCompact"; trigger="auto"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null)
@@ -2183,7 +2218,7 @@ $defFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\defensive.md"
 $defScan21 = ((& $py -X utf8 $pt21 --vault $v21 polish scan $defFile21 2>&1) -join "`n")
 $pwAg21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\paper-writer-agent.md"), $enc)
 $er21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\ECONOMICS-RESEARCH.md"), $enc)
-Ok ($defScan21 -notmatch "防御性辩护写作" -and $pwAg21 -match "正面推进" -and $pwAg21 -notmatch "禁止" -and $er21 -notmatch "禁止防御与辩护逻辑") "defensive-wording ban removed: polish scan no longer flags it, agent and core protocol keep positive framing only as advice"
+Ok ($defScan21 -notmatch "防御性辩护写作" -and $pwAg21 -match "正面辩护主线" -and $pwAg21 -notmatch "禁止" -and $er21 -notmatch "禁止防御与辩护逻辑") "defensive-wording ban removed: polish scan no longer flags it, agent and core protocol argue the main line"
 $phFile21 = Join-Path $v21 "01-Research-Projects\demo21\paper\posthoc.md"
 [IO.File]::WriteAllText($phFile21, "脚注：本检验系看过主要结果之后补充的分析，属事后设定，未预先登记。`n", $enc)
 $phHookOut = ((@{tool_name="Write"; tool_input=@{file_path=$phFile21}; cwd=$v21} | ConvertTo-Json -Depth 4 -Compress) | & $py -X utf8 $vp21 2>&1) -join "`n"; $phHookRc = $LASTEXITCODE
@@ -2281,7 +2316,7 @@ Ok ($LASTEXITCODE -eq 0 -and $upVer21 -match "claude-code-best-practice" -and $u
 $pd21 = Join-Path $v21 ".claude\skills\paper-draft\references"
 $in21 = [IO.File]::ReadAllText((Join-Path $pd21 "intro.md"), $enc); $ab21 = [IO.File]::ReadAllText((Join-Path $pd21 "abstract.md"), $enc)
 $po21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\SKILL.md"), $enc)
-Ok ($in21 -match "先定一种主张力" -and $in21 -match "主张索引" -and $in21 -match "最先想到的简单做法" -and $in21 -match "识别困难与本文的解决" -and [IO.File]::ReadAllText((Join-Path $v21 "Templates\intro-model-blueprint.md"), $enc) -match "\| 4 \| 本文如何解决" -and [IO.File]::ReadAllText((Join-Path $v21 "Templates\paper-outline.md"), $enc) -match "缺口与识别困难" -and $ab21 -match "先拆后写" -and $ab21 -match "不利或不显著的主结果同样算主数字" -and $po21 -match "别造出相反的毛病") "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
+Ok ($in21 -match "先定一种主张力" -and $in21 -match "主张索引" -and $in21 -match "最先想到的简单做法" -and $in21 -match "识别困难与本文的解决" -and [IO.File]::ReadAllText((Join-Path $v21 "Templates\intro-model-blueprint.md"), $enc) -match "\| 4 \| 本文如何解决" -and [IO.File]::ReadAllText((Join-Path $v21 "Templates\paper-outline.md"), $enc) -match "缺口与识别困难" -and $ab21 -match "先拆后写" -and $ab21 -match "不写与证据相反的结论" -and $po21 -match "别造出相反的毛病") "paper-draft and paper-polish carry the intro tension, claim index, abstract intake table and two-sided polish guidance"
 # research-paper-skills: per-exhibit audit, evidence visibility, staged pre-submission check; worked examples
 $rvEx21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\agents\academic-reviewer.md"), $enc); $prf21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-refine\SKILL.md"), $enc); $ceEx21 = [IO.File]::ReadAllText((Join-Path $v21 ".claude\skills\paper-polish\references\chinese-editing.md"), $enc)
 Ok ($rvEx21 -match "逐张核对表图" -and $rvEx21 -match "没有表图承载" -and $rvEx21 -match "问题写法正反例" -and $prf21 -match "投稿前分三步" -and $prf21 -match "已写对的出处不换" -and $ceEx21 -match "正反例（虚构）") "academic-reviewer, paper-refine and paper-polish carry the exhibit audit, staged pre-submission check and worked examples"

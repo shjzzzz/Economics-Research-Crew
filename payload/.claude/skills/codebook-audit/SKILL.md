@@ -25,7 +25,8 @@ task_type: open-ended
    - 按步骤记录每条筛选规则（缺失剔除、年龄/行业限定、合并未匹配、singleton 吸收）剔除了多少观测与多少个体，核对最终估计样本的精确分母。
 5. **变量构造与代理对应检查**：
    - 核对每个实证变量与理论概念的对应关系，标出可能的测量误差方向（经典衰减偏误或非经典相关误差）。
+   - 核对核心变量的测量有没有文献依据：读原文的变量定义部分，记作者年份、页码和与本项目的差别；没有先例的标“自创”并写理由。
 
 ## 3. 交付与协作
-- 输出 `01-Research-Projects/<项目>/data/codebook-audit.md`（变量字典表、口径漂移清单、样本筛选瀑布表）及可复现审计脚本（存入 `code/`，遵循 `DECISIONS LOG` 规范）。
+- 输出 `01-Research-Projects/<项目>/data/codebook-audit.md`（变量字典表含文献依据、口径漂移清单、样本筛选瀑布表；写论文数据节时直接取用，见 `paper-draft/references/data-description.md`）及可复现审计脚本（存入 `code/`，遵循 `DECISIONS LOG` 规范）。
 - 发现口径或清洗缺口可自适应衔接 `/econometric-analysis`（`econometrics-agent`）；涉及制度口径核实时衔接 `/policy-analysis`（`policy-analysis-agent`）。

@@ -8,7 +8,7 @@
 - **必装 Skill**（`.claude/skills/` / `.agents/skills/`，可按功能扩展）：覆盖 S1–S12 研究写作、数据体检、稳健性边界、端到端核验、答辩演练、知识库与出版级绘图，默认由自然语言意图自动触发，也可用 `/名称` 显式调用。
 - **单源项目规则**（`CLAUDE.local.md` + `.claude/ECONOMICS-RESEARCH.md`，同步生成多平台 `AGENTS.md`）：定义路由、四层知识架构与论证脊柱。
 - **规范与模板**（`Meta/`、`Templates/`）：研究方向（`purpose`）、目录（`index`）、决定记录（`decisions`）、机制库、风格指南、AI 套话库，以及大纲/分析计划/日志/数据卡/文献卡/R&R 返修矩阵模板，和引言八段与理论模型写作蓝图（`Templates/intro-model-blueprint.md`）。
-- **确定性脚本与 9 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料保护、研究者确认类命令的询问、改稿自动备份、草稿与 frontmatter 校验、意图路由提示、脚本自动归入 `09-Code/<语言>/<项目>/`。
+- **确定性脚本与 10 个 Hooks**（`.claude/scripts/`、`.claude/hooks/`）：`orchestrator.py`（状态机与关卡）、`paper_tools.py`（引文/结果/主张/精修/润色校验）、`wiki_lint.py`（体检与双地图）、`kb_search.py`（本地全文召回）、`evolve.py`（从运行记录生成 Skill / Agent 改进提案）；可选的会话/压缩状态恢复、原始材料保护、研究者确认类命令的询问、改稿自动备份、草稿与 frontmatter 校验、数据与变量说明缺项提醒（`data_description.py`，只提醒不拦截，也查脚本生成的 Word 稿；手动检查用 `python .claude/scripts/data_section.py <稿件>`）、意图路由提示、脚本自动归入 `09-Code/<语言>/<项目>/`。
 
 它不包含计量软件，也不会擅自运行回归；它确保每项研究遵循“识别先行、数字与引文机械可追溯、研究者把关”的纪律。
 
@@ -107,8 +107,10 @@ claude
 | `orchestrator_guard.py` | PreToolUse（Agent/Task/Bash/PowerShell/Write/Edit） | 派 Agent 不拦截，只记录到 run ledger；直接编辑 `citation-map.json`、`results-ledger.json`，以及 `cite confirm`、`results confirm|waive`、`cite zotero-note --yes`，弹窗由研究者放行或拒绝 |
 | `validate_frontmatter.py` | PostToolUse（Write/Edit） | 检查写入 `.md` 的 YAML frontmatter 是否闭合、有无 Tab（反馈修正，不撤回） |
 | `validate_paper.py` | PostToolUse（Write/Edit） | 写入 `01-Research-Projects/*/paper/*.md` 后立即告警未知 `[@key]` 与未知 `{{res:id}}` |
+| `data_description.py` | PostToolUse（Write/Edit）、Stop | 稿件（`paper/` 下的 `.md`、`.docx`）的数据、变量与样本小节缺少处理细节（匹配、逐步筛选数、变量公式、缺失值、异常值、平减、对数零值、跨轮口径、权重、变量定义与测量的文献依据等）时提醒研究者和 Claude；按关键词判断，只提醒不拦截，同样的缺项只提醒一次 |
 | `route_code.py` | PreToolUse（Write；仅 Claude Code） | 新建 `.do/.ado`、`.R/.Rmd`、`.py/.ipynb` 脚本时自动改写为 `09-Code/<stata\|R\|python>/<项目>/…`（项目取自 `01-Research-Projects/<项目>/` 路径，或唯一进行中的项目）并提示模型新路径；项目无法判断则弹窗询问；`.claude`/`.agents`/`_*`/`thesis`/`Meta`/`03-Data`/`<项目>/replication/` 与已存在文件不动；研究者可用 `ERC_ALLOW_ANY_CODE_PATH=1` 跳过；Edit 与 Bash 写文件不拦截 |
 | `require_outline.py` | PreToolUse（Write/Edit/MultiEdit；agy 同样生效） | 修改已有的 `paper/outline.md`、`draft*.md`、`polished.md`、`final.md` 前自动备份到 `paper/versions/` 并记 `change-log.md`；不提醒、不拦截；异常输入 fail-open |
+| `routing_hint.py`（`[step]` 行） | UserPromptSubmit、PostToolUse（Skill；仅 Claude Code） | 每一步写明同时调用哪些 Skill / Agent、做完接哪一步；只说“继续”“按建议推进”时按活跃项目的当前阶段给出；Skill 载入后再提示一次，由此逐步衔接。衔接表是 `routing-triggers.json` 的 `handoffs`，可自行增改；只提示，不拦截 |
 | `routing_hint.py` | UserPromptSubmit（agy 为 PreInvocation） | 按 `routing-triggers.json` 注入匹配 Skill 的确定性路由提示；研究类提问另按 `Meta/thinking-paradigms.md` 的触发词自动注入若干（通常不超过 3 个）不同领域的思维范式；`capabilities` 列表里的 MCP / CLI / 插件（如 `statspai`、`context7`、`playwright-cli`）只在提示词匹配且本机已装时提示可用，只读名称、不输出配置（不阻断） |
 | `orchestrator_record.py` | SubagentStart / SubagentStop | 将 Agent 派出起止追加记录至 `Meta/run-ledger.jsonl`（不存消息正文） |
 
