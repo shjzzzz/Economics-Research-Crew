@@ -157,7 +157,7 @@ $tplM = [IO.File]::ReadAllText((Join-Path $payload "CLAUDE.template.md"), $enc)
 $opusAgents = @("paper-writer-agent","academic-reviewer","causal-inference-agent","theory-agent","theory-verifier-agent","citation-auditor")
 Ok ($tplM -match "推理用 opus、执行用 sonnet，可调" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "模型分工（默认，可调）" -and [IO.File]::ReadAllText((Join-Path $payload "Meta\collaboration-protocol.md"), $enc) -match "核验" -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -notcontains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*sonnet" }).Count -eq 0 -and @(Get-ChildItem (Join-Path $payload ".claude\agents") -Filter *.md | Where-Object { ($opusAgents -contains $_.BaseName) -and [IO.File]::ReadAllText($_.FullName, $enc) -notmatch "(?m)^model:\s*opus" }).Count -eq 0) "model split is calibrated: reasoning/evaluator/writer agents use opus, execution agents use sonnet"
 $pwA = [IO.File]::ReadAllText((Join-Path $payload ".claude\agents\paper-writer-agent.md"), $enc)
-Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
+Ok ((Test-Path (Join-Path $payload ".claude\skills\paper-draft\references\results-tables-figures.md")) -and $pwA -match "results-tables-figures\.md" -and $pwA -match "管理学" -and $pwA -match "社会学" -and $pwA -match "法学" -and $pwA -match "expert-voice\.md" -and ([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\paper-draft\references\expert-voice.md"), $enc)) -match "## 1\. 经济学[\s\S]*## 2\. 管理学[\s\S]*## 3\. 社会学[\s\S]*## 4\. 法学") "paper-writer-agent adapts results, tables and figures to economics, management and sociology"
 $nms = [IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\assets\nature.mplstyle"), $enc)
 Ok ($nms -match "Microsoft YaHei" -and $nms -match "pdf.fonttype: 42" -and ([IO.File]::ReadAllText((Join-Path $payload ".claude\skills\scientific-visualization\SKILL.md"), $enc)) -match "经济学论文配图（默认 ``Templates/plot-style/``）") "plot-style templates are the default for paper figures; Nature style keeps CJK fallback and embedded fonts"
 $rl = Join-Path $pkg "tests\repo_lint.py"
@@ -1653,7 +1653,7 @@ Ok ((SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context stays s
 [IO.File]::WriteAllText((Join-Path $v17 "Meta\spec-ledger.json"), '{"entries":{"a.s1":{}}}', $enc)
 $scAsk = SC17 @{cwd=$v17; source="startup"}
 Ok ($scAsk -match "反向采访建档" -and (SC17 @{cwd=$v17; source="startup"}).Trim() -eq "") "session_context offers intake once when specs exist without an active project"
-Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "研究选择归研究者，唯一硬线是不造假" -and (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "识别有效性优先[\s\S]*结果优先用图") -and -not (Test-Path (Join-Path $payload ".claude\skills\econometric-analysis\references\code-review-before-run.md"))) "core protocol leaves research choices to the researcher and ships no pre-run review gate"
+Ok (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "研究选择归研究者，唯一硬线是不造假" -and (([IO.File]::ReadAllText((Join-Path $payload ".claude\ECONOMICS-RESEARCH.md"), $enc)) -match "用英语思考，用简体中文回复或作答[\s\S]*识别有效性优先[\s\S]*结果优先用图") -and -not (Test-Path (Join-Path $payload ".claude\skills\econometric-analysis\references\code-review-before-run.md"))) "core protocol leaves research choices to the researcher and ships no pre-run review gate"
 Remove-Item (Join-Path $v17 "Meta\spec-ledger.json")
 & $py -X utf8 (Join-Path $v17 ".claude\scripts\orchestrator.py") --vault $v17 init 01-Research-Projects\demo17 *> $null
 $scComp = SC17 @{cwd=$v17; source="compact"}
@@ -2481,6 +2481,14 @@ $relRc = $LASTEXITCODE
 $astroSt = ($relRes.entries | Where-Object { $_.key -eq "astro2024" }).status
 $taxSt = ($relRes.entries | Where-Object { $_.key -eq "tax2024" }).status
 Ok ($relRc -eq 0 -and $taxSt -eq "RELEVANCE_OK" -and $astroSt -eq "LOW_RELEVANCE") "cite relevance flags off-topic citations as advisory LOW_RELEVANCE without failing"
+# 7b) cite stance: align many papers claim by claim
+$stCsv = Join-Path $pdir22 "stance.csv"; $stOut = Join-Path $pdir22 "stance.md"
+[IO.File]::WriteAllText($stCsv, "topic,claim,key,stance,finding,design,condition,locator,source`n执法,执法提高遵从,tax2024,支持,上升,DID,大企业,表2,fulltext`n执法,执法提高遵从,astro2024,反对,下降,RDD,,,abstract`n", $enc)
+$stTxt = (& $py -X utf8 $pt22 --vault $v22 cite stance $stCsv -o $stOut 2>&1) -join "`n"; $stRc = $LASTEXITCODE
+$stMd = [IO.File]::ReadAllText($stOut, $enc)
+[IO.File]::WriteAllText($stCsv, "topic,claim,key,stance`n执法,执法提高遵从,tax2024,赞成`n", $enc)
+& $py -X utf8 $pt22 --vault $v22 cite stance $stCsv *> $null; $stBad = $LASTEXITCODE
+Ok ($stRc -eq 0 -and $stMd -match "C1 执法提高遵从 \| \*\*1\*\* @tax2024 \| \*\*1\*\* @astro2024† \| 0 \| 0 \|" -and $stMd -match "分歧来自" -and $stBad -eq 1) "cite stance shows supporters and opponents of each claim and rejects unknown stances"
 
 # 8) review triage parse + anchor validation + multi-reviewer escalation
 $revRaw = Join-Path $pdir22 "raw-reviews.txt"
