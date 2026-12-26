@@ -3072,6 +3072,9 @@ def format_problems(vault, files):
                     warns.append("%s:%d 此段写了“在X%%水平上显著”，但不是详细解释表格的段落；摘要、引言、结论和概括句改写效应方向与量级，如“显著提升了X%%”" % (rel, start))
             if h:
                 sec = h.group(2).strip()
+        import data_section
+        for no, _kind, want, got in data_section.cite_form_hits("\n".join(lines)):
+            warns.append("%s:%d 文内引文格式：%s（现为“%s”）" % (rel, no, want, got))
         if numcites:
             errors.append("%s:%d 正文用编号引文 %s（共 %d 处），作者和年份丢失；改成“Deaton和Paxson（1998）”“（陈卫等，2026）”或 [@key]；期刊要求编号制时在 frontmatter 写 citation_style: numeric" % (
                 rel, numcites[0][0], numcites[0][1], len(numcites)))

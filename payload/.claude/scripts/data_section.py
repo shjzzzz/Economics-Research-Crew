@@ -4,6 +4,7 @@
     python data_section.py <draft.md|draft.docx> [--json]
     python data_section.py <draft.md|draft.docx> --results     # do the results talk to the literature?
     python data_section.py <draft.md|draft.docx> --equations   # numbered equations; table and figure notes name them?
+    python data_section.py <draft.md|draft.docx> --cites       # Name（year） inside a sentence, （Name，year） at its end
     python data_section.py <draft.md|draft.docx> --iv          # first-stage F and instrument tests reported?
 
 Looks in the data / variable / sample sections, the appendix, table notes and footnotes for the details a reader needs
@@ -237,6 +238,49 @@ def equations(path):
     return {"section": True, "missing": out}
 
 
+_YR = r"(?:19|20)\d{2}[a-z]?"
+_WHO = r"[A-Z][A-Za-z'’\-]+(?:\s*(?:和|与|、|,|，|and|&)\s*[A-Z][A-Za-z'’\-]+)*(?:\s*(?:等|et al\.?))?|[一-鿿]{2,4}(?:(?:和|与|、)[一-鿿]{2,4})*等?"
+_SAYS = r"发现|认为|指出|表明|证明|提出|估计|考察|研究|利用|使用|分析|强调|显示|finds?|found|shows?|showed|argues?|argued|estimates?|estimated|documents?|documented|suggests?|suggested|uses?|used|provides?|provided|proposes?|proposed"
+CITE_SUBJECT = re.compile(r"[（(](?:%s)\s*[，,]\s*%s[)）]\s*(?=(?:还|也|则|进一步|首次|最早|further|also)?\s*(?:%s)(?![A-Za-z]))" % (_WHO, _YR, _SAYS))
+CITE_TAIL = re.compile(r"[，,]\s*(?:%s)\s*[（(]\s*%s\s*[)）]\s*(?=[。；]|\.(?:\s|$)|;)" % (_WHO, _YR))
+CITE_NOCOMMA = re.compile(r"[（(](?:[A-Z][A-Za-z'’\-]+(?:\s*(?:和|与|and|&)\s*[A-Z][A-Za-z'’\-]+)?(?:\s*(?:等|et al\.?))?|[一-鿿]{2,3}等?)\s*%s[)）]" % _YR)
+CITE_NESTED = re.compile(r"[（(](?:%s)\s*[（(]\s*%s\s*[)）]\s*[)）]" % (_WHO, _YR))
+REFS_HEAD = re.compile(r"^#{0,6}\s*\**(?:参考文献|References|Bibliography)\**\s*$", re.I)
+CITE_FORMS = (
+    ("subject", "作者是句子成分，括号只放年份，写成 Name（year）", CITE_SUBJECT),
+    ("tail", "句末标注出处，作者和年份都放进括号，写成（Name，year）", CITE_TAIL),
+    ("nested", "括号套括号，写成（Name，year）", CITE_NESTED),
+    ("comma", "括号里作者与年份之间要有逗号，写成（Name，year）", CITE_NOCOMMA),
+)
+
+
+def cite_form_hits(text):
+    """[(line number, kind, wanted form, text found)]; the reference list, tables, headings and code are skipped."""
+    out, code = [], False
+    for no, ln in enumerate(text.splitlines(), 1):
+        s = ln.strip()
+        if s.startswith("```"):
+            code = not code
+        if REFS_HEAD.match(s):
+            break
+        if code or s.startswith(("|", "#", "```")):
+            continue
+        for kind, want, rx in CITE_FORMS:
+            out += [(no, kind, want, m.group(0).strip("，, ")) for m in rx.finditer(s)]
+    return out
+
+
+def cite_forms(path):
+    """Same shape as audit(): in-text citations not in the standard form."""
+    hits = cite_form_hits(read(path))
+    out = []
+    for kind, want, _rx in CITE_FORMS:
+        got = [h[3] for h in hits if h[1] == kind]
+        if got:
+            out.append((kind + ":%d" % len(got), "%s：%s%s" % (want, "、".join(got[:3]), "等 %d 处" % len(got) if len(got) > 3 else "")))
+    return {"section": True, "missing": out}
+
+
 IV_USED = re.compile(r"工具变量|两阶段最小二乘|2SLS|instrumental variables?", re.I)
 IV_ITEMS = (
     ("F", "第一阶段 F 统计量的数值（KP rk Wald F 或有效 F）", re.compile(r"(?<![A-Za-z])F\s*(?:统计量|值|statistics?|[|=＝为是])?[^。\n]{0,25}\d", re.I)),
@@ -262,19 +306,21 @@ def main():
     ap.add_argument("--results", action="store_true", help="check the results sections instead of the data description")
     ap.add_argument("--equations", action="store_true", help="check equation numbers and the notes that should name them")
     ap.add_argument("--iv", action="store_true", help="check that the instrument tests are reported")
+    ap.add_argument("--cites", action="store_true", help="check the form of in-text citations")
     a = ap.parse_args()
     if not os.path.isfile(a.file):
         sys.exit("找不到：%s" % a.file)
-    r = iv_report(a.file) if a.iv else equations(a.file) if a.equations else dialogue(a.file) if a.results else audit(a.file)
+    r = cite_forms(a.file) if a.cites else iv_report(a.file) if a.iv else equations(a.file) if a.equations else dialogue(a.file) if a.results else audit(a.file)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return
     if a.iv and r is None:
         print("没有发现工具变量结果，不检查。")
         return
-    if (a.results or a.equations or a.iv) and r is not None:
+    if (a.results or a.equations or a.iv or a.cites) and r is not None:
         print("\n".join("- " + w for _k, w in r["missing"]) or (
-            "工具变量的各项检验都有提到；数值是否合格仍须对照标准判断。" if a.iv
+            "文内引文格式没有发现问题；文献是否真实、是否支持论断仍须核对。" if a.cites
+            else "工具变量的各项检验都有提到；数值是否合格仍须对照标准判断。" if a.iv
             else "公式都有编号，图表注释都写明了公式；公式与程序是否一致仍须核对。" if a.equations
             else "各结果小节都有引文；对话是否切题、可比仍须自己判断。"))
         return
