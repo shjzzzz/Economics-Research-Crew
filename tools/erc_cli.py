@@ -17,6 +17,8 @@ Usage:
   python3 tools/erc_cli.py check-upstreams [--repo NAME] [--out FILE] [--json] [--mock JSON]
 """
 import argparse
+import io
+import contextlib
 import hashlib
 import json
 import os
@@ -154,6 +156,54 @@ def merge_claude_md(cur, tpl_body, base, no_keep=False):
     if keep and not no_keep:
         body += "\n\n" + LOCAL_HEAD + "\n" + "\n".join(keep)
     return body + "\n", len(keep), keep
+
+
+def prune_retired(vault, dry_run=False):
+    """Remove program files (.claude/.agents) that an earlier release installed and this one no longer ships.
+    Only a file still identical to its install fingerprint is removed; an edited one is kept and returned second."""
+    state = load_state(vault)
+    if os.path.isdir(os.path.join(vault, "_vendor", "My-Brain-Is-Full-Crew")):
+        return [], []  # -WithUpstream files are fingerprinted too, but are not in this payload
+    roots = [os.path.join(PAYLOAD, ".claude"), os.path.join(PKG_ROOT, "payload-extras")]
+    gone = [r for r in sorted(state["files"])
+            if r.startswith((".claude/", ".agents/")) and ".." not in r.split("/")
+            and not any(os.path.isfile(os.path.join(d, *r.split("/")[1:])) for d in roots)]
+    if any(r.startswith(".agents/") for r in gone):  # some .agents files are generated, not copied
+        stage = tempfile.mkdtemp(prefix="erc-platform-")
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                bp.build(PAYLOAD, stage, {"agy", "codex", "gemini"}, "python")
+            gone = [r for r in gone if not os.path.isfile(os.path.join(stage, *r.split("/")))]
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+    removed, kept = [], []
+    for r in gone:
+        p = os.path.join(vault, *r.split("/"))
+        if os.path.isfile(p):
+            if sha256_file(p) != state["files"][r].lower():
+                kept.append(r)
+                continue
+            removed.append(r)
+            if not dry_run:
+                os.remove(p)
+                d = os.path.dirname(p)
+                while os.path.dirname(d) != vault and not os.listdir(d):
+                    os.rmdir(d)
+                    d = os.path.dirname(d)
+        if not dry_run:
+            del state["files"][r]
+    if gone and not dry_run:
+        save_state(vault, state)
+    return removed, kept
+
+
+def cmd_prune(a):
+    removed, kept = prune_retired(os.path.abspath(os.path.expanduser(a.vault)), a.dry_run)
+    if removed:
+        print("%s %d 个新版已撤下的文件：%s" % ("将清理" if a.dry_run else "已清理", len(removed), "、".join(removed)))
+    if kept:
+        print("新版已撤下、但你改过所以保留：%s" % "、".join(kept))
+    return 0
 
 
 STAGES = None  # update-all sets a dict: the generated tree depends only on (platforms, python command), so vaults share it
@@ -332,6 +382,8 @@ def cmd_install(a):
     if not a.dry_run:
         ctx["state"]["files"].update(ctx["seen"])
         save_state(vault, ctx["state"])
+    if a.update:
+        cmd_prune(a)
     for n in notes:
         print(n)
     if ctx["replaced"]:
@@ -539,6 +591,11 @@ def main(argv=None):
     pa.add_argument("--root", required=True, help="folder whose direct subfolders are vaults")
     pa.add_argument("--dry-run", action="store_true")
     pa.set_defaults(f=cmd_update_all)
+
+    pr = sub.add_parser("prune", help="remove unedited program files this release no longer ships")
+    pr.add_argument("--vault", required=True)
+    pr.add_argument("--dry-run", action="store_true")
+    pr.set_defaults(f=cmd_prune)
 
     pt = sub.add_parser("test")
     pt.add_argument("--vault", required=True)

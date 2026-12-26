@@ -341,6 +341,10 @@ if ($PSCmdlet.ShouldProcess($stateFile, "记录安装指纹")) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stateFile) | Out-Null
     [IO.File]::WriteAllText($stateFile, ($st | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 }
+if ($Update -and $hasPython -and $PSCmdlet.ShouldProcess($VaultPath, "清理新版已撤下且未改过的程序文件")) {
+    & python -X utf8 (Join-Path $packageRoot "tools\erc_cli.py") prune --vault $VaultPath
+    if ($LASTEXITCODE -ne 0) { $script:Notes += "已撤下文件的清理未完成，原因见上" }
+}
 $script:Notes | ForEach-Object { Write-Host $_ -ForegroundColor Cyan }
 if ($script:Replaced.Count -gt 0) { Write-Host "已就地更新 $($script:Replaced.Count) 个文件（未留备份）" -ForegroundColor Cyan }
 if ($script:Incoming.Count -gt 0) { Write-Host "以下文件你改过，未覆盖；新版见 ERC 仓库 payload，比对后自行采用：" -ForegroundColor Cyan; $script:Incoming | ForEach-Object { Write-Host "  $_" } }

@@ -9,6 +9,7 @@ Usage:
     python trails.py intake --vault . [--dry-run] [--all]
 """
 import argparse
+import csv
 import datetime
 import hashlib
 import json
@@ -395,6 +396,87 @@ def _ledger_protected_paths(vpath):
     return protected
 
 
+KEEP_VERSIONS = 3
+MILESTONE_RE = re.compile(r"(?i)投稿|返修|录用|里程碑|submi|r&r|revis|accepted|milestone")
+NEVER_ARCHIVE = {"合作者修改方案", "reviews", "replication", "change-log.md", "analysis-log.md"}
+
+
+def old_versions(vdir):
+    """Snapshots beyond the newest KEEP_VERSIONS of each document; milestones and files touched in the last 7 days stay."""
+    groups = {}
+    for p in vdir.iterdir():
+        if p.is_file() and p.name != "change-log.md":
+            key = re.sub(r"[-_.]?\d{8}[-_T]?\d{0,6}(?:-\d+)?(?=\.[^.]+$)", "", p.name)
+            groups.setdefault(key.lower(), []).append(p)
+    week_ago = datetime.datetime.now().timestamp() - 7 * 86400
+    return sorted(p for g in groups.values()
+                  for p in sorted(g, key=lambda x: (x.stat().st_mtime, x.name), reverse=True)[KEEP_VERSIONS:]
+                  if p.stat().st_mtime < week_ago and not MILESTONE_RE.search(p.name))
+
+
+def _sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def archive_paths(vault, paths):
+    """Move confirmed files to 11-Archive/<project>/<YYYYMMDD>/ with a manifest.csv. A versions/ folder means its old_versions().
+    Everything is checked before the first move; nothing is deleted."""
+    vpath = Path(vault).resolve()
+    proj_root = vpath / "01-Research-Projects"
+    protected = _ledger_protected_paths(vpath)
+    todo, seen = [], set()
+    for raw in paths:
+        src = (vpath / raw).resolve()
+        if proj_root not in src.parents or src.parent == proj_root:
+            raise ValueError("只归档 01-Research-Projects/<项目>/ 里的文件：%s" % raw)
+        if not src.exists():
+            raise ValueError("找不到：%s" % raw)
+        files = [src] if src.is_file() else (old_versions(src) if src.name == "versions" else [p for p in src.rglob("*") if p.is_file()])
+        for p in files:
+            rel = p.relative_to(vpath)
+            if rel.as_posix().lower() in protected or NEVER_ARCHIVE & set(rel.parts) or p.name.endswith("ledger.json"):
+                raise ValueError("受保护，不归档：%s" % rel.as_posix())
+            dst = vpath / "11-Archive" / rel.parts[1] / datetime.date.today().strftime("%Y%m%d") / Path(*rel.parts[2:])
+            if dst.exists():
+                raise ValueError("归档位置已有同名文件：%s" % dst.relative_to(vpath).as_posix())
+            if p not in seen:
+                seen.add(p)
+                todo.append((p, rel, dst))
+    for p, rel, dst in todo:
+        digest, size = _sha(p), p.stat().st_size
+        man = vpath / "11-Archive" / rel.parts[1] / datetime.date.today().strftime("%Y%m%d") / "manifest.csv"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        new = not man.exists()
+        with open(man, "a", encoding="utf-8-sig" if new else "utf-8", newline="") as fh:  # row first: an interrupted move stays traceable
+            w = csv.writer(fh)
+            if new:
+                w.writerow(["original", "archived", "sha256", "bytes"])
+            w.writerow([rel.as_posix(), dst.relative_to(vpath).as_posix(), digest, size])
+        shutil.move(str(p), str(dst))
+        if _sha(dst) != digest:
+            raise ValueError("归档后哈希不一致：%s" % dst)
+    return [(rel.as_posix(), dst.relative_to(vpath).as_posix()) for _p, rel, dst in todo]
+
+
+def restore_archive(vault, manifest):
+    """Move the files of one manifest.csv back; an occupied original path or a changed file is skipped and reported."""
+    vpath = Path(vault).resolve()
+    back, skipped = [], []
+    with open(vpath / manifest, encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    for r in rows:
+        src, dst = (vpath / r["archived"]).resolve(), (vpath / r["original"]).resolve()
+        if vpath / "11-Archive" not in src.parents or vpath / "01-Research-Projects" not in dst.parents:
+            skipped.append(r["original"])
+        elif src.is_file() and not dst.exists() and _sha(src) == r["sha256"]:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+            back.append(r["original"])
+        else:
+            skipped.append(r["original"])
+    return back, skipped
+
+
 def audit_redundant(vault):
     """Read-only scan for obsolete/redundant files to prompt user for deletion or archiving (never deletes)."""
     vpath = Path(vault)
@@ -457,10 +539,10 @@ def audit_redundant(vault):
                         sum(x.stat().st_size for x in files))
             vdir = paper / "versions"
             if vdir.is_dir():
-                vfiles = sorted([x for x in vdir.iterdir() if x.is_file() and x.name != "change-log.md"], key=lambda x: x.stat().st_mtime)
-                if len(vfiles) > 10:
+                vfiles = old_versions(vdir)
+                if vfiles:
                     add(vdir.relative_to(vpath).as_posix() + "/", "many-versions", "archive",
-                        "paper/versions/ 已累积 %d 个历史快照（建议仅留近期 10 份，其余打包归档）" % len(vfiles),
+                        "%d 个历史快照可归档（每份稿件留最近 %d 份，投稿等节点和近 7 天的不动）" % (len(vfiles), KEEP_VERSIONS),
                         sum(x.stat().st_size for x in vfiles))
 
     return {"count": len(items), "total_bytes": sum(i["bytes"] for i in items), "items": items}
@@ -491,8 +573,10 @@ def main(argv=None):
     p.add_argument("--all", action="store_true", help="also move top-level PDFs in 00-Inbox/")
     p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser("cleanup", help="read-only audit of obsolete/redundant files (prompts user; never deletes)")
+    p = sub.add_parser("cleanup", help="audit obsolete/redundant files (read-only unless --archive/--restore; never deletes)")
     p.add_argument("--vault", default=".")
+    p.add_argument("--archive", nargs="+", metavar="PATH", help="move researcher-confirmed files to 11-Archive/ with a manifest")
+    p.add_argument("--restore", metavar="MANIFEST", help="move the files of an archive manifest.csv back")
     p.add_argument("--json", action="store_true")
 
     a = ap.parse_args(argv)
@@ -526,6 +610,19 @@ def main(argv=None):
             prefix, len(res["moved"]), res["registered"], res["indexed"], res["logged"]))
         for m in res["moved"]:
             print("  %s -> %s (%s)" % (m["src"], m["dst"], m["kind"]))
+    elif a.cmd == "cleanup" and (a.archive or a.restore):
+        try:
+            if a.archive:
+                done = archive_paths(a.vault, a.archive)
+                print("已归档 %d 个文件（可用 cleanup --restore <manifest.csv> 移回）：" % len(done))
+                for src, dst in done:
+                    print("  %s -> %s" % (src, dst))
+            else:
+                back, skipped = restore_archive(a.vault, a.restore)
+                print("已移回 %d 个文件；跳过 %d 个（原位置已有文件、归档件缺失或被改过）%s" % (
+                    len(back), len(skipped), "：" + "、".join(skipped) if skipped else ""))
+        except (OSError, ValueError, KeyError) as e:
+            sys.exit("未完成：%s" % e)
     elif a.cmd == "cleanup":
         res = audit_redundant(a.vault)
         if a.json:
