@@ -164,6 +164,9 @@ def notes(vault):
         top = Path(root) == vault
         dirs[:] = sorted(d for d in dirs if not (d.startswith((".", "_erc")) or d in SKIP_DIRS
                                                   or (top and d in TOP_SKIP)))
+        if "manifest.csv" in files and Path(root).relative_to(vault).parts[:1] == ("11-Archive",):
+            dirs[:] = []  # superseded files moved by cleanup --archive; finished projects stay searchable
+            continue
         for f in sorted(files):
             p = Path(root) / f
             rel = p.relative_to(vault)

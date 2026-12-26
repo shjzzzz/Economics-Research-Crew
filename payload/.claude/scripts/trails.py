@@ -7,6 +7,8 @@ Usage:
     python trails.py trail --vault . <+|-|x|~|!> <target> <note> [--until YYYY-MM-DD] [--req COND]
     python trails.py smell --vault . [--target TARGET] [--date YYYY-MM-DD] [--json]
     python trails.py intake --vault . [--dry-run] [--all]
+    python trails.py cleanup --vault . [--json]       (drafts, temp files, unused and duplicated scripts; read-only)
+CURRENT.md (Templates/current-state.md) names what is live in a project; current_state() checks it.
 """
 import argparse
 import csv
@@ -477,6 +479,129 @@ def restore_archive(vault, manifest):
     return back, skipped
 
 
+CURRENT_MAX_LINES = 60
+CODE_EXT = {".py", ".r", ".do", ".ado", ".jl", ".m", ".ps1", ".sh"}
+TEXT_EXT = CODE_EXT | {".md", ".json", ".txt", ".bat", ".toml", ".yaml", ".yml", ".qmd", ".rmd", ".tex", ".ipynb"}
+OLD_DIR_RE = re.compile(r"(?i)^_?(?:bak|backup|old|legacy|archive|deprecated)(?:$|[-_.\d])|(?:[-_](?:bak|backup|old))$|备份|旧版")
+OLD_CODE_RE = re.compile(r"(?i)[-_](?:v\d+|old|bak|copy|backup|final|fix\d*)$")
+SKIP_SCAN = {".git", ".venv", "venv", "env", "node_modules", "__pycache__", "renv", "site-packages", "raw", "data", "versions"}
+DROPPED_RE = re.compile(r"^#+\s*(?:已放弃|已弃用|Abandoned)", re.I)
+
+
+def split_current(text):
+    """CURRENT.md without front matter and quotes -> (lines on what is live, lines under the abandoned heading)."""
+    text = re.sub(r"\A---\r?\n.*?\r?\n---\r?\n", "", text, flags=re.S)
+    live, dropped, into = [], [], None
+    for ln in text.splitlines():
+        if ln.startswith("#"):
+            into = dropped if DROPPED_RE.match(ln) else live
+        if ln.strip() and not ln.startswith(">"):
+            (live if into is None else into).append(ln.rstrip())
+    return live, dropped
+
+
+def _ticked_paths(lines):
+    out = []
+    for tok in re.findall(r"`([^`\n]+)`", "\n".join(lines)):
+        tok = tok.strip().replace("\\", "/")
+        if re.search(r"\.[A-Za-z][A-Za-z0-9]{0,4}$", tok) and not re.search(r"[\s*<>{}|:]", tok.split("/")[-1]):
+            out.append(tok)
+    return out
+
+
+def current_state(vault, proj):
+    """{"path", "text", "problems"} of <project>/CURRENT.md, or None when the project has none."""
+    vpath, proj = Path(vault).resolve(), Path(proj).resolve()
+    cp = proj / "CURRENT.md"
+    if not cp.is_file():
+        return None
+    live, dropped = split_current(cp.read_text(encoding="utf-8-sig", errors="replace"))
+    filled = [ln for ln in live + dropped if not ln.startswith("#") and not re.match(r"^\s*(?:[-*]|\d+\.)\s*(?:[^：:]*[：:])?\s*$", ln)]
+    problems = []
+    if not filled:
+        return {"path": cp, "text": "", "problems": ["还是空模板"]}
+    if len(live) + len(dropped) > CURRENT_MAX_LINES:
+        problems.append("%d 行，超过 %d 行；历史移到 Meta/log.md" % (len(live) + len(dropped), CURRENT_MAX_LINES))
+    stamp, missing, newer = cp.stat().st_mtime, [], []
+    for tok in dict.fromkeys(_ticked_paths(live)):
+        hit = next((b / tok for b in (proj, vpath) if (b / tok).exists()), None)
+        if hit is None:
+            missing.append(tok)
+    if missing:
+        problems.append("列出的文件不存在：" + "、".join(missing[:5]))
+    listed = "\n".join(live + dropped)
+    for p in _walk(proj / "code"):
+        rel = p.relative_to(proj)
+        if (p.suffix.lower() in CODE_EXT and p.name not in listed and p.stem not in listed
+                and p.stat().st_mtime > stamp + 86400):
+            newer.append(rel.as_posix())
+    if newer:
+        problems.append("清单更新后又有 %d 个未列入的程序：%s" % (len(newer), "、".join(sorted(newer)[:3])))
+    return {"path": cp, "text": "\n".join(live + dropped), "problems": problems}
+
+
+def _walk(top):
+    """Files under top, leaving out environments, data, snapshots and every old/backup/tmp folder."""
+    for root, dirs, files in os.walk(str(top)):
+        dirs[:] = sorted(d for d in dirs if d.lower() not in SKIP_SCAN and not d.startswith((".", "_erc"))
+                         and d.lower() != "tmp" and not OLD_DIR_RE.search(d))
+        for f in sorted(files):
+            yield Path(root) / f
+
+
+def code_candidates(vpath, proj):
+    """(path, category, reason, bytes) of scripts that look out of use. Name matching only: every row is a question, not a verdict."""
+    out, texts, scripts = [], [], []
+    recent = datetime.datetime.now().timestamp() - 7 * 86400
+    for root, dirs, _files in os.walk(str(proj)):
+        keep = []
+        for d in sorted(dirs):
+            if d.lower() in SKIP_SCAN or d.startswith((".", "_erc")) or d in NEVER_ARCHIVE:
+                continue
+            p = Path(root) / d
+            if OLD_DIR_RE.search(d):
+                files = [x for x in p.rglob("*") if x.is_file()]
+                n = sum(x.suffix.lower() in CODE_EXT for x in files)
+                if n:
+                    out.append((p, "old-code-dir", "旧程序目录（%d 个程序，共 %d 个文件%s）" % (
+                        n, len(files), "；近 7 天动过，先别归档" if max(p.stat().st_ctime, max(x.stat().st_mtime for x in files)) > recent else ""), sum(x.stat().st_size for x in files)))
+                continue
+            keep.append(d)
+        dirs[:] = keep
+    dropped = ""
+    meta = vpath / "Meta"
+    for p in list(_walk(proj)) + (list(_walk(meta)) if meta.is_dir() else []):
+        ext = p.suffix.lower()
+        if ext not in TEXT_EXT:
+            continue
+        try:
+            if p.stat().st_size > 2000000:
+                continue
+            body = p.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            continue
+        if p == proj / "CURRENT.md":
+            live, gone = split_current(body)
+            body, dropped = "\n".join(live), "\n".join(gone)
+        texts.append((p, body))
+        rel = p.relative_to(proj) if proj in p.parents else None
+        if rel and ext in CODE_EXT and rel.parts[0] == "code":
+            scripts.append(p)
+    names = {p.stem.lower() for p in scripts}
+    for p in scripts:
+        if p.stem.startswith("__"):
+            continue
+        base = OLD_CODE_RE.sub("", p.stem)
+        st = p.stat()
+        if p.name in dropped or re.search(r"(?<!\w)%s(?!\w)" % re.escape(p.stem), dropped):
+            out.append((p, "abandoned-code", "CURRENT.md 已列为放弃", st.st_size))
+        elif base != p.stem and base.lower() in names:
+            out.append((p, "versioned-code", "与 %s 并存，只留一个现行版" % base, st.st_size))
+        elif st.st_mtime < recent and not any(q != p and p.stem in body for q, body in texts):
+            out.append((p, "unreferenced-code", "项目内没有别的文件提到它；可能是手动运行的入口，先确认", st.st_size))
+    return out
+
+
 def audit_redundant(vault):
     """Read-only scan for obsolete/redundant files to prompt user for deletion or archiving (never deletes)."""
     vpath = Path(vault)
@@ -544,6 +669,12 @@ def audit_redundant(vault):
                     add(vdir.relative_to(vpath).as_posix() + "/", "many-versions", "archive",
                         "%d 个历史快照可归档（每份稿件留最近 %d 份，投稿等节点和近 7 天的不动）" % (len(vfiles), KEEP_VERSIONS),
                         sum(x.stat().st_size for x in vfiles))
+
+    # 5. Scripts that look out of use (name matching; the researcher decides)
+    if proj_root.is_dir():
+        for proj in sorted(p for p in proj_root.iterdir() if p.is_dir()):
+            for p, cat, why, size in code_candidates(vpath, proj):
+                add(p.relative_to(vpath).as_posix() + ("/" if p.is_dir() else ""), cat, "archive", why, size)
 
     return {"count": len(items), "total_bytes": sum(i["bytes"] for i in items), "items": items}
 

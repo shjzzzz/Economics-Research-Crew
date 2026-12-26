@@ -1,0 +1,33 @@
+{
+  "_comment": "Upstream design-pattern tracker for gsd-build/get-shit-done (MIT). Native rewrite only; no code or prompts copied.",
+  "name": "get-shit-done",
+  "label": "GSD (get-shit-done)",
+  "repo": "gsd-build/get-shit-done",
+  "url": "https://github.com/gsd-build/get-shit-done",
+  "license": "MIT",
+  "policy": "design-pattern-only; native rewrite; no code or prompt copying",
+  "last_audited_tag": "",
+  "last_audited_sha": "bdcaab2c752d9a33a1a1ca9acf3a3c81fb991815",
+  "last_audited_date": "2026-12-26",
+  "last_audit_note": "2026-12-26: reviewed per reviews/get-shit-done-2026-12-26.md; upstream repository is archived",
+  "adopted_patterns": [
+    {
+      "id": "state-digest-not-archive",
+      "adopted": "2026-12-26",
+      "note": "CURRENT.md: one short overwritten page on what is live, read first in every session; history stays in logs.",
+      "tests": [
+        "SessionStart injects CURRENT.md and warns about listed files that are gone",
+        "current --init copies the template and a blank CURRENT.md is not injected"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "phase-velocity-metrics",
+      "keywords": [
+        "Velocity"
+      ],
+      "reason": "software sprint metrics; ERC has its own S1-S12 stages"
+    }
+  ]
+}

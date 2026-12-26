@@ -1,0 +1,32 @@
+{
+  "_comment": "Upstream design-pattern tracker for OthmanAdi/planning-with-files (MIT). Native rewrite only; no code or prompts copied.",
+  "name": "planning-with-files",
+  "label": "Planning with Files",
+  "repo": "OthmanAdi/planning-with-files",
+  "url": "https://github.com/OthmanAdi/planning-with-files",
+  "license": "MIT",
+  "policy": "design-pattern-only; native rewrite; no code or prompt copying",
+  "last_audited_tag": "",
+  "last_audited_sha": "82adfce16fc17cafae3b4c1d6999208fe8645a7c",
+  "last_audited_date": "2026-12-26",
+  "last_audit_note": "2026-12-26: reviewed per reviews/planning-with-files-2026-12-26.md",
+  "adopted_patterns": [
+    {
+      "id": "never-restore-old-rule",
+      "adopted": "2026-12-26",
+      "note": "A later decision replaces the earlier one on the live page; abandoned plans and scripts sit in their own section and become cleanup candidates.",
+      "tests": [
+        "cleanup lists abandoned, duplicated, versioned and unreferenced scripts but not the live ones"
+      ]
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "id": "per-tool-reinjection",
+      "keywords": [
+        "skill-hook.sh"
+      ],
+      "reason": "re-injecting the plan on every tool call and prompt costs tokens; ERC injects once per session start"
+    }
+  ]
+}

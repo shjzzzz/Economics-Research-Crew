@@ -197,6 +197,43 @@ def prune_retired(vault, dry_run=False):
     return removed, kept
 
 
+IGNORE_BEGIN, IGNORE_END = "# ERC:BEGIN 旧文件不进全文搜索（rg / Claude Code Grep）；直接给路径仍可读", "# ERC:END"
+IGNORE_RULES = """/11-Archive/
+/_erc-tmp*/
+/_erc-trash/
+/_erc-backups/
+/01-Research-Projects/*/paper/versions/
+/01-Research-Projects/*/tmp/
+/01-Research-Projects/**/_archive/
+/01-Research-Projects/**/archive/
+/01-Research-Projects/**/legacy/
+/01-Research-Projects/**/_legacy/
+/01-Research-Projects/**/bak/
+/01-Research-Projects/**/bak_*/"""
+
+
+def write_ignore(vault):
+    """Add or refresh the ERC block of <vault>/.ignore; the researcher's own lines stay. True when the file changed."""
+    p = os.path.join(vault, ".ignore")
+    cur = ""
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8-sig") as fh:
+            cur = fh.read()
+    block = IGNORE_BEGIN + "\n" + IGNORE_RULES + "\n" + IGNORE_END
+    pat = re.compile(r"(?ms)^# ERC:BEGIN.*?^# ERC:END[^\n]*")
+    new = pat.sub(lambda _m: block, cur, count=1) if pat.search(cur) else (cur.rstrip() + "\n\n" + block + "\n").lstrip()
+    if new == cur:
+        return False
+    with open(p, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(new)
+    return True
+
+
+def cmd_ignore(a):
+    write_ignore(os.path.abspath(os.path.expanduser(a.vault)))
+    return 0
+
+
 def cmd_prune(a):
     removed, kept = prune_retired(os.path.abspath(os.path.expanduser(a.vault)), a.dry_run)
     if removed:
@@ -364,8 +401,9 @@ def cmd_install(a):
         if legacy:
             notes.append("发现旧版目录 %s，未新建对应的新目录。迁移（先看再执行）：python tools/migrate_layout.py <库路径> --rename-dirs，确认后加 --apply" % "、".join(legacy))
 
-    # 8. Refresh maps
+    # 8. Keep old files out of full-text search, then refresh maps
     if not a.dry_run:
+        write_ignore(vault)
         lint_py = os.path.join(vault, ".claude", "scripts", "wiki_lint.py")
         if not os.path.isfile(lint_py):
             lint_py = os.path.join(vault, ".agents", "scripts", "wiki_lint.py")
@@ -596,6 +634,10 @@ def main(argv=None):
     pr.add_argument("--vault", required=True)
     pr.add_argument("--dry-run", action="store_true")
     pr.set_defaults(f=cmd_prune)
+
+    pg = sub.add_parser("ignore", help="write the ERC block of the vault's .ignore")
+    pg.add_argument("--vault", required=True)
+    pg.set_defaults(f=cmd_ignore)
 
     pt = sub.add_parser("test")
     pt.add_argument("--vault", required=True)

@@ -120,6 +120,8 @@ claude
   - `python .claude/scripts/orchestrator.py next`（当前阶段缺口与上次失败原因）
   - `python .claude/scripts/orchestrator.py verify`（检查退出条件与机械检查项）
   - `python .claude/scripts/orchestrator.py log -n 20`（最近派出与关卡记录）
+  - `python .claude/scripts/orchestrator.py current`（显示并核对各项目的现行清单 `CURRENT.md`；`--init --project <项目>` 新建。会话开始时自动载入）
+  - `python .claude/scripts/orchestrator.py cleanup`（只读列出旧稿、临时文件，以及已放弃、重复、带版本后缀、没被引用的程序；确认后用 `--archive` 归档，`--restore` 移回）
   - `python .claude/scripts/orchestrator.py links`（跨阶段衔接：假说是否都有机制与检验行、计划的规格是否已登记、主张证据是否在结果登记簿、假说是否落到主张；只提示，`--strict` 有缺口退出 1）
 - **关卡由研究者决定**：`gate --decision pass|revise|return|stop --note "…"` 由研究者表态后记录；未满足的退出条件会列出并写入回执与账本，不拦截；S4、S7、S8、S12 通过时建议加 `--unchecked "本次检查没有覆盖的一件事"`，原则见 `Meta/collaboration-protocol.md`；Agent 失败用 `fail` 记录（`revise` 清零）；残留运行记录用 `recover` 清理；`enforce on|off` 为旧脚本保留，已无作用。
 

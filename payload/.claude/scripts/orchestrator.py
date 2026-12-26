@@ -976,6 +976,47 @@ def cmd_cleanup(a):
                 print("  " + line)
 
 
+def current_states(vault):
+    """[(project name, current_state)] for every project that has a CURRENT.md, newest first."""
+    import trails
+    root = os.path.join(vault, PROJECTS_DIR)
+    rows = []
+    for n in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        cs = trails.current_state(vault, os.path.join(root, n)) if os.path.isdir(os.path.join(root, n)) else None
+        if cs:
+            rows.append((n, cs))
+    return sorted(rows, key=lambda r: -r[1]["path"].stat().st_mtime)
+
+
+def cmd_current(a):
+    """Show and check CURRENT.md (what is live in a project); --init copies the blank template."""
+    vault = find_vault(a.vault) or os.getcwd()
+    root = os.path.join(vault, PROJECTS_DIR)
+    ap = active_project(vault)
+    name = a.project or (os.path.basename(os.path.dirname(ap[0])) if ap else None)
+    if a.init:
+        if not name or not os.path.isdir(os.path.join(root, name)):
+            sys.exit("用 --project <项目目录名> 指明项目。")
+        dst = os.path.join(root, name, "CURRENT.md")
+        if os.path.exists(dst):
+            sys.exit("已存在 %s，直接更新它。" % dst)
+        with open(os.path.join(vault, "Templates", "current-state.md"), encoding="utf-8-sig") as fh:
+            body = fh.read().replace("{{PROJECT}}", name).replace("YYYY-MM-DD", now()[:10])
+        with open(dst, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+        print("已建 %s；填写现行设计、文件、主程序、已放弃和下一步。" % dst)
+        return
+    rows = [r for r in current_states(vault) if not a.project or r[0] == a.project]
+    if a.json:
+        print(json.dumps([{"project": n, "problems": c["problems"]} for n, c in rows], ensure_ascii=False, indent=2))
+        return
+    if not rows:
+        print("还没有 CURRENT.md；用 orchestrator.py current --init --project <项目目录名> 新建。")
+    for n, c in rows:
+        print("== %s（%s）" % (n, "；".join(c["problems"]) or "与文件一致"))
+        print(c["text"])
+
+
 def _trail_alerts(vault):
     """Return concise active redline / cooldown alerts from Meta/trails.log (pure stdlib, fail-soft)."""
     try:
@@ -1564,6 +1605,9 @@ def main(argv=None):
     p = sub.add_parser("cleanup"); p.add_argument("--json", action="store_true")
     p.add_argument("--archive", nargs="+", metavar="PATH"); p.add_argument("--restore", metavar="MANIFEST")
     p.set_defaults(f=cmd_cleanup)
+    p = sub.add_parser("current"); p.add_argument("--init", action="store_true"); p.add_argument("--json", action="store_true")
+    p.add_argument("--project", default=argparse.SUPPRESS)
+    p.set_defaults(f=cmd_current)
     p = sub.add_parser("checkpoint"); p.add_argument("--write", action="store_true"); p.add_argument("--reason", default="manual"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_checkpoint)
     p = sub.add_parser("doctor"); p.add_argument("--fix", action="store_true"); p.add_argument("--json", action="store_true")
