@@ -1,6 +1,6 @@
 ---
 name: paper-draft
-description: "Draft an economics paper section by section from an approved outline using strictly constrained inputs (registered citations and registered results only), following top-journal section protocols; unsupported claims become researcher questions. Use for 起草论文、写初稿、成稿、分节写作、撰写全文、把大纲写成论文."
+description: "Draft an economics, management, sociology or law paper section by section from an approved outline using strictly constrained inputs (registered citations and registered results only), following top-journal section protocols; unsupported claims become researcher questions. Use for 起草论文、写初稿、成稿、分节写作、撰写全文、把大纲写成论文."
 argument-hint: "[project folder, sections to draft]"
 data_access_level: verified_only
 task_type: open-ended
@@ -20,10 +20,11 @@ task_type: open-ended
 
 ## 2. 怎么做
 - **先复述再动笔**：可简短复述需求，确认没跑偏再写；研究者要求直接做时直接做。
+- **按学科专家的方式想和写**：先定主学科，读 `references/expert-voice.md` §0 与对应一节（经济学、管理学、社会学、法学），想清问题、推理与最强反驳再动笔；写完过其 §6 两问。
 - **已有稿件时可直接改**：用结果表与作者—年份，不必先补登记，但每个数字要有出处。
 - **段落级 Agentic RAG 取证闭环**：需要库内证据时，按该段所属章节运行 `python .claude/scripts/kb_search.py context '<本段论点关键词>' --section background|literature|theory|empirical|results --vault .` 生成带 `ref`（路径#行号）、`cite_key`、`modalities` 与 `evidence_status` 的证据包（跨学科/双语概念自动走 `Meta/aliases.csv` 展开）。`evidence_status` 为 `missing` 或 `weak` 时可换词重查，仍不足则写 `⟦问：缺哪类证据⟧`，不脑补文献或制度细节。
 - **研究者口述稿或笔记**：先按“做了什么、发现了什么、哪里出错或改过主意”标出原话，再建议结构；保留研究者的用词、数字和拿不准之处，缺证据写 `⟦问：…⟧`，研究者的经历、判断或结果不编造。
-- **先出首句骨架再填血肉（两步写作法）**：每节动笔前可先列若干句 **Topic-Sentence Skeleton**（每句即一段的核心论点），确认无跨节重复（引言与文献不复述 3 遍）、有“承接→转折→推进”的弧线，再展开正文。
+- **先出首句骨架再填血肉（两步写作法）**：每节动笔前可先列若干句 **Topic-Sentence Skeleton**（每句即一段的核心论点），确认无跨节重复（引言与文献不复述 3 遍）、连起来读是一条推理，再展开正文；骨架用来理清思路，成文时首句不必都是论点句。
 - **信息预算表（Section Contract，参考）**：
   - **摘要（中文 320–400 字 / 英文 150–180 词）**：只放核心问题（1 句）+ 数据与主识别（1–2 句）+ 基准量级与机制/分配（3 句）+ 政策/理论含义（1 句）；摘要里堆稳健性系数（如替代样本、代答排除）、MDE 或“在 5%/10% 水平显著”会冲淡重点，稳健性收束为一句即可。
   - **文献述评**：比起“A（年）考察了……；B（年）考察了……”的报菜名，**“主题句概括共同点/局限 + 括号合并引用 + 然而……”**更好用。

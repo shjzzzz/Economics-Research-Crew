@@ -30,6 +30,8 @@ cite keys that exist in a verified citation table, and every number must trace t
   cite evidence DRAFT.md [--file E.json] [--strict]
                                               sentences whose citation carries a number, comparison or causal verb need a
                                               verbatim quote; checks each quote against its source text; advisory
+  cite stance STANCE.csv [-o OUT.md]          align many papers claim by claim: who supports, opposes, finds conditions
+                                              or nothing (columns topic,claim,key,stance,finding,design,condition,locator,source)
   cite list
   results register --id ID --value V [--label L --se S --n N --source FILE --script FILE --no-source-reason T --note T]
                    [--spec SPEC_ID]           --spec links the number to the specification it came from
@@ -4231,6 +4233,109 @@ def cmd_cite_relevance(a):
     sys.exit(0)
 
 
+# ------------------------------------------------------------------ who supports / opposes which claim, across many papers
+STANCES = {"支持": "🟢", "反对": "🔴", "有条件": "🟡", "未发现": "⚪"}
+STANCE_COLS = ("topic", "claim", "key", "stance", "finding", "design", "condition", "locator", "source")
+
+
+def paper_label(key, e):
+    """作者（年份） of a citation-map entry; the bare key when no author is registered."""
+    names = []
+    for n in e.get("authors") or []:
+        n = n.strip()
+        if n:
+            names.append(n if re.search(r"[一-鿿]", n) else n.split(",")[0] if "," in n else n.split()[-1])
+    if not names:
+        return "@" + key
+    who = names[0] if len(names) == 1 else "%s和%s" % tuple(names) if len(names) == 2 else names[0] + "等"
+    return "%s（%s）" % (who, e.get("year") or "年份未登记")
+
+
+def cmd_cite_stance(a):
+    """Align the views of many papers claim by claim. Reads what was extracted; never infers a stance itself."""
+    vault = vault_of(a)
+    entries = cmap(vault)[1]["entries"]
+    with open(a.csv, encoding="utf-8-sig", newline="") as fh:
+        rd = csv.DictReader(fh)
+        lack = [c for c in ("topic", "claim", "key", "stance") if c not in (rd.fieldnames or [])]
+        if lack:
+            sys.exit("缺少列：%s（全部列：%s）" % ("、".join(lack), ",".join(STANCE_COLS)))
+        rows = [{c: (r.get(c) or "").strip() for c in STANCE_COLS} for r in rd]
+    errs, warns, seen, topics = [], [], {}, {}
+    for i, r in enumerate(rows, 2):
+        if not any(r.values()):
+            continue
+        r["key"] = r["key"].lstrip("@")
+        tag = "第 %d 行 @%s" % (i, r["key"])
+        if not (r["topic"] and r["claim"] and r["key"]):
+            errs.append("第 %d 行：topic、claim、key 都要填" % i)
+            continue
+        if r["stance"] not in STANCES:
+            errs.append("%s：stance 只能是 %s（没谈到这个观点的文献不用列）" % (tag, "/".join(STANCES)))
+            continue
+        k = (r["topic"], r["claim"], r["key"])
+        if k in seen:
+            errs.append("%s：同一观点重复登记（第 %d 行）；结论随条件变化就合并成一行“有条件”" % (tag, seen[k]))
+            continue
+        seen[k] = i
+        if r["key"] not in entries:
+            warns.append("%s：不在引文表里，先 cite add" % tag)
+        if r["source"] not in ("fulltext", "abstract"):
+            warns.append("%s：source 未写 fulltext 或 abstract，按未读全文处理" % tag)
+        if r["source"] == "fulltext" and not r["locator"]:
+            warns.append("%s：缺 locator（页码或表号）" % tag)
+        if r["stance"] == "有条件" and not r["condition"]:
+            warns.append("%s：“有条件”要写明条件" % tag)
+        topics.setdefault(r["topic"], {}).setdefault(r["claim"], []).append(r)
+    if not errs and not topics:
+        errs.append("表里没有可用的行")
+    print_findings(errs, warns)
+    if errs:
+        sys.exit(1)
+
+    def cell(s):
+        return s.replace("|", "\\|").replace("\n", " ")
+
+    def name(r):
+        return cell(paper_label(r["key"], entries.get(r["key"], {}))) + ("" if r["source"] == "fulltext" else "†")
+
+    out = ["# 观点对齐表", "", "%s。空格表示该文没有谈到这个观点；† 表示未读全文，不宜单独作为依据。" % " ".join(
+        "%s %s" % (v, k) for k, v in STANCES.items()),
+        "“未发现”指估计不显著或未见证据，不等于反对。篇数只说明文献分布，不代表哪一方正确：先看设计与条件。"]
+    for topic, claims in topics.items():
+        out += ["", "## " + topic, "", "| 观点 | 🟢 支持 | 🔴 反对 | 🟡 有条件 | ⚪ 未发现 |", "|---|---|---|---|---|"]
+        for n, (claim, rs) in enumerate(claims.items(), 1):
+            out.append("| C%d %s | %s |" % (n, cell(claim), " | ".join(
+                "**%d** %s" % (len(g), "、".join(name(r) for r in g)) if g else "0"
+                for g in ([r for r in rs if r["stance"] == s] for s in STANCES))))
+        papers = {}
+        for claim, rs in claims.items():
+            for r in rs:
+                papers.setdefault(r["key"], {})[claim] = r
+        order = sorted(papers, key=lambda k: (str(entries.get(k, {}).get("year") or "9999"), k))
+        out += ["", "**逐篇对照**（按年份）", "", "| 文献 | %s |" % " | ".join("C%d" % (i + 1) for i in range(len(claims))),
+                "|---|" + ":-:|" * len(claims)]
+        for k in order:
+            read = {"source": "fulltext" if all(r["source"] == "fulltext" for r in papers[k].values()) else ""}
+            out.append("| %s | %s |" % (name(dict(read, key=k)), " | ".join(
+                STANCES[papers[k][c]["stance"]] if c in papers[k] else "" for c in claims)))
+        for n, (claim, rs) in enumerate(claims.items(), 1):
+            out += ["", "### C%d %s" % (n, claim), "", "| 立场 | 文献 | 具体发现 | 数据与设计 | 成立条件 | 出处 |", "|---|---|---|---|---|---|"]
+            for r in sorted(rs, key=lambda r: list(STANCES).index(r["stance"])):
+                out.append("| %s %s | %s | %s | %s | %s | %s |" % (STANCES[r["stance"]], r["stance"], name(r), *(
+                    cell(r[c]) or "未填" for c in ("finding", "design", "condition", "locator"))))
+            if len({r["stance"] for r in rs}) > 1:
+                out += ["", "分歧来自：⟦问：样本、制度、测量、识别还是概念不同？哪一方更可信，依据是什么？⟧"]
+    text = "\n".join(out) + "\n"
+    if a.output:
+        with open(a.output, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        print("已写入 %s：%d 个主题、%d 个观点、%d 篇文献。" % (
+            a.output, len(topics), sum(map(len, topics.values())), len({k[2] for k in seen})))
+    else:
+        print(text)
+
+
 # ------------------------------------------------------------------ double-blind anonymization & reversal manifest
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 ORCID_RE = re.compile(r"\b\d{4}-\d{4}-\d{4}-\d{3}[0-9X]\b")
@@ -5227,6 +5332,7 @@ def main(argv=None):
     p.add_argument("--core-key", action="append"); p.add_argument("--min-score", type=float, default=0.08)
     p.add_argument("--offline", action="store_true"); p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_cite_relevance)
+    p = c.add_parser("stance"); p.add_argument("csv"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_cite_stance)
     p = c.add_parser("bib"); p.add_argument("-o", "--output"); p.set_defaults(f=cmd_cite_bib)
     p = c.add_parser("list"); p.set_defaults(f=cmd_cite_list)
     p = c.add_parser("evidence"); p.add_argument("draft"); p.add_argument("--file", help="默认：稿件同目录的 citation-evidence.json")
