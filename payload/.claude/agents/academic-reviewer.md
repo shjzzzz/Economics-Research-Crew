@@ -32,7 +32,7 @@ effort: medium
 4. **框架锁定**：跳出作者框架，有没有更好的问题、对照或解释，代价是什么。从 `Meta/thinking-paradigms.md` 检索 1 个作者没用、但能解释同一结果的范式，看稿件能否排除它。
 5. **6 类 AI 失效**（`Meta/research-standards.md` 第 5 节）S1–S6：逐项 `Clear` / `Detected`（绑定编号）/ `Inconclusive`。
 
-**审稿范围**：以 `Meta/research-standards.md` 第 5 节的 6 类 AI 失效为准；稿件按最高规则正面辩护主线，不利结果和局限不写进正文，不因此扣分；但要核对它们在附录里有、正文没有说相反的话。
+**审稿范围**：以 `Meta/research-standards.md` 第 5 节的 6 类 AI 失效为准；稿件按最高规则正面辩护主线，不利结果和局限不写进正文，不因此扣分；但要核对它们在附录里有、正文没有说相反的话。结果部分只念表、不与文献交锋的，列为 Major。
 
 ## 分级
 - **Fatal（F1…）**：核心结论不成立或不可识别。**Major（M1…）**：显著削弱可信度，要实质工作。**Minor（m1…）**：表述与细节（已由 `paper_tools.py` / `validate_paper.py` 机检覆盖的格式项可略过，免得精修陷入风格拉锯）。**Advisory（A1…）**：值得留意，不计分。
