@@ -203,7 +203,6 @@ IGNORE_RULES = """/11-Archive/
 /_erc-trash/
 /_erc-backups/
 /01-Research-Projects/*/paper/versions/
-/01-Research-Projects/*/tmp/
 /01-Research-Projects/**/_archive/
 /01-Research-Projects/**/archive/
 /01-Research-Projects/**/legacy/

@@ -1,5 +1,29 @@
 {
-  "_comment": "Intent -> project Skill trigger table used by hooks/routing_hint.py. Ordered by priority: the first matching entry is the primary route. Patterns are Python regexes, matched case-insensitively against the user's prompt. capabilities: optional tools suggested only when a pattern matches and the tool is installed (kinds: mcp, cli, plugin; any one suffices).",
+  "_comment": "Intent -> project Skill trigger table used by hooks/routing_hint.py. Ordered by priority: the first matching entry is the primary route. Patterns are Python regexes, matched case-insensitively against the user's prompt. capabilities: optional tools suggested only when a pattern matches and the tool is installed (kinds: mcp, cli, plugin; any one suffices). handoffs: per Skill, what to call alongside it (with) and what follows once it is done (then); injected as a [step] line.",
+  "handoffs": {
+    "research-question": {"with": "读题与可行性判断同时查 `/query-wiki` 已有结论；涉及政策冲击另用 `/policy-analysis`", "then": "问题与 estimand 写清后接 `/literature-review`"},
+    "literature-review": {"with": "几十篇以上派 `literature-agent`；入库用 `/ingest-source`；引文归因用 `citation-auditor`", "then": "缺口核实后接 `/theory-modeling`，政策类同时接 `/policy-analysis`"},
+    "ingest-source": {"with": "扫描件与图中数字用 `/thu-digitizer`", "then": "卡片写好后回到引用它的那一步；成批入库后用 `/wiki-lint`"},
+    "theory-modeling": {"with": "推导派 `theory-agent`；写成命题前由 `theory-verifier-agent` 独立找反例", "then": "假说定下后接 `/causal-inference-audit`"},
+    "policy-analysis": {"with": "法源与时点核查派 `policy-analysis-agent`；大批文本转变量用 `/text-as-data`", "then": "政策时点与受影响对象明确后接 `/causal-inference-audit`"},
+    "causal-inference-audit": {"with": "识别威胁派 `causal-inference-agent`；变量表写进 `analysis-plan.md`（含文献依据）", "then": "设计写好后接 `/codebook-audit`，再接 `/econometric-analysis`"},
+    "codebook-audit": {"with": "变量测量的文献依据用 `/literature-review` 查；制度口径用 `/policy-analysis`", "then": "样本与变量过关后接 `/econometric-analysis`"},
+    "text-as-data": {"with": "标注口径涉及法规时用 `/policy-analysis`", "then": "文本变量验证后接 `/codebook-audit`"},
+    "econometric-analysis": {"with": "跑多组规格派 `econometrics-agent`；首次用某数据先 `/codebook-audit`；出图用 `/scientific-visualization`", "then": "基准结果登记后接 `/robustness-audit`；结果不支持设想就按 `redesign-when-unsupported.md` 重新设计并执行"},
+    "robustness-audit": {"with": "执行派 `econometrics-agent`；识别疑点交 `causal-inference-agent`", "then": "结果登记后接 `/academic-review`，再请研究者决定是否写作"},
+    "scientific-visualization": {"with": "取数只用已登记的结果", "then": "图更新后按 `figure-table-sync.md` 同步正文、图注与脚注"},
+    "academic-review": {"with": "独立意见派 `academic-reviewer`；引文归因派 `citation-auditor`；命题派 `theory-verifier-agent`", "then": "按问题类型分派：识别 `/causal-inference-audit`，补跑 `/econometric-analysis`，文字 `/paper-refine`"},
+    "paper-outline": {"with": "缺的文献用 `/literature-review` 补，缺的结果用 `/econometric-analysis` 补", "then": "研究者认可结构后接 `/paper-draft`"},
+    "paper-draft": {"with": "整节写作派 `paper-writer-agent`；数据节按 `data-description.md`；引文归因派 `citation-auditor`；图用 `/scientific-visualization`", "then": "一节写完用 `/verify` 核对引文与数字；全文写完接 `/paper-refine`"},
+    "paper-refine": {"with": "审稿派 `academic-reviewer`，改稿派 `paper-writer-agent`，要补的分析用 `/econometric-analysis`", "then": "没有重大问题后接 `/paper-polish`"},
+    "paper-polish": {"with": "论断与文献不符时派 `citation-auditor`", "then": "润色后用 `/verify`；准备投稿接 `/replication-package`"},
+    "replication-package": {"with": "重跑核对派 `econometrics-agent`", "then": "打包后用 `/verify`，再请研究者做投稿前终检"},
+    "rehearse-qa": {"with": "答不上的识别问题用 `/causal-inference-audit`", "then": "暴露的漏洞回到对应步骤修改"},
+    "query-wiki": {"with": "库内不足时用 `/literature-review` 补检索", "then": "新结论经研究者同意后写回知识库，并用 `/wiki-lint` 检查"},
+    "thu-digitizer": {"with": "提取后与原文表格核对", "then": "数据登记来源后接 `/codebook-audit`"},
+    "wiki-lint": {"with": "论断冲突时用 `/query-wiki` 对照原卡片", "then": "能安全修的直接修，其余列给研究者"},
+    "research-pipeline": {"with": "按 `orchestrator.py next` 的阶段调用对应 Skill 与 Agent", "then": "一步完成并核验后接下一步；S7 等决定由研究者作"}
+  },
   "routes": [
     {
       "skill": "research-pipeline",
@@ -78,6 +102,7 @@
       "skill": "codebook-audit",
       "patterns": [
         "数据字典(体检|审计|核查)?",
+        "变量(的)?(定义|测量|测度|口径)",
         "变量体检",
         "口径漂移",
         "跨波次口径",
@@ -155,6 +180,7 @@
       "skill": "paper-draft",
       "patterns": [
         "起草(论文|全文|初稿)",
+        "数据(与变量|和变量)?(说明|描述|介绍)(部分|一?节|小节|怎么写|要|写)|(写|补|改)[^，。；]{0,6}数据(与变量|和变量)?(说明|描述|介绍)",
         "写初稿",
         "论文初稿",
         "撰写(全文|论文)",

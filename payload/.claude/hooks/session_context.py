@@ -67,6 +67,7 @@ CURRENT_CAP = 2500  # chars injected from the project's CURRENT.md
 def current_block(vault, orc, active):
     """CURRENT.md of the active project (or of the only project that has one); otherwise just name the files."""
     rows = orc.current_states(vault)
+    everyone = rows
     if active:
         rows = [r for r in rows if r[0] == active] or rows
     rows = [r for r in rows if r[1]["text"]]
@@ -86,6 +87,9 @@ def current_block(vault, orc, active):
     head = "[ERC 现行清单 %s] 与旧记忆、旧日志、旧稿不一致时以此为准；研究者当次指令优先。" % rel(c)
     if c["problems"]:
         head += "\n  清单可能过时，先核对再用：" + "；".join(c["problems"])
+    others = ["`%s`" % rel(o) for n, o in everyone if n != name and o["text"]]
+    if others:
+        out.append("做其他项目时改读它自己的清单，不套用上面这份：" + "、".join(others[:8]))
     return head + "\n" + "\n".join(out)
 
 

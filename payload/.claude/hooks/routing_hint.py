@@ -16,6 +16,10 @@ context ("this request maps to /skill; invoke it first"). It never blocks.
   through `wiki_lint.py inspect --extract --out`, then in segments. A bare word such as "PDF" does not trigger it.
 - "capabilities" in routing-triggers.json: a [capability] line names an MCP server, CLI or plugin that fits the prompt,
   only when it is installed for this host (config files are read for names only).
+- "handoffs" in routing-triggers.json: a [step] line names what to call alongside the matched Skill and what follows it.
+  A bare "continue / go ahead" uses the active project's current stage (pipeline-stages.json) instead of trigger words.
+- Also a PostToolUse hook on the Skill tool: the same [step] line each time a project Skill is loaded, so one step
+  leads to the next without the researcher naming it.
 - Fails open (exit 0, no output) on any error.
 
 Also runs as an Antigravity (agy) PreInvocation hook: input has
@@ -216,6 +220,48 @@ def econ_refs(prompt):
     paths = ["%s/skills/econometric-analysis/references/%s" % (base, f) for f in picked[:3]]
     return ("[econ] 按需加载计量参考：%s。研究者指定的直接执行；脚本头写 DECISIONS LOG（推断项标 [HUMAN: please confirm]），断言主键唯一并声明合并基数。"
             % "、".join(paths))
+
+
+ADVANCE_CUE = re.compile(
+    r"^\s*(?:(?:好的?|可以|行|嗯|是的?|那就?|请)[，,。\s]*)*(?:你?(?:先|就)?)(?:继续|接着|往下|下一步|推进|全部推进|开始(?:吧|做|执行)"
+    r"|(?:都|全部|所有)?(?:都)?按.{0,8}(?:建议|计划|方案|设计).{0,6}(?:推进|处理|做|执行|来)|一次性?(?:做完|推进)|continue\b|go\s+(?:on|ahead)\b|next\s+step)"
+    r"|(?:推进|继续)(?:做|写)?(?:这个|该|本|我的)?(?:项目|研究|论文)|做到哪", re.I)
+
+
+def step_line(skill):
+    """[step] what to call with a Skill and what follows it, or ''."""
+    h = _json(os.path.join(_base_dir(), "routing-triggers.json")).get("handoffs", {}).get(skill)
+    if not h:
+        return ""
+    return ("[step] `/%s` 这一步：%s。做完并核验后：%s。实质性工作自动调用，不等研究者点名；小改动直接做，不派 Agent；关卡与研究取舍由研究者定。"
+            % (skill, h["with"], h["then"]))
+
+
+def step_hint(prompt, cwd=None):
+    """[step] for a typed or matched Skill; for a bare "continue", the active project's current stage."""
+    cmd = re.match(r"/([\w-]+)", prompt)
+    if cmd:
+        return step_line(cmd.group(1))
+    hits = match(prompt, load_routes())
+    if hits and hits[0][0] != "research-pipeline":
+        return step_line(hits[0][0])
+    active = _active_state(cwd) if cwd and (hits or ADVANCE_CUE.search(prompt)) else None
+    if not active:
+        return step_line(hits[0][0]) if hits else ""
+    proj, prof, sid = active
+    st = next((s for s in _json(os.path.join(_base_dir(), "pipeline-stages.json")).get("stages", []) if s["id"] == sid), None)
+    if not st:
+        return ""
+    skills = re.findall(r"/([a-z][a-z-]+)", st["owner"])
+    out = "[step] 推进项目 %s（%s %s）：" % (proj, sid, st["name"])
+    if skills:
+        out += "先用 Skill 工具调用 %s" % "、".join("`/%s`" % s for s in skills)
+        if st.get("agents"):
+            out += "，工作量大时派 %s" % "、".join("`%s`" % a for a in st["agents"])
+    else:
+        out += "这一步由研究者决定，先列出结论、未决问题和建议"
+    out += "。本步要回答：%s做完用 `orchestrator.py verify` 核验，再按 `orchestrator.py next` 接下一步，不等研究者点名。" % st["gate"]
+    return out + "正在做的若是别的项目或别的步骤，以 `CURRENT.md` 和当前对话为准，按那一步调用。"
 
 
 def documents(prompt):
@@ -470,7 +516,7 @@ def hint(prompt, cwd=None):
         elif primary in ("causal-inference-audit", "econometric-analysis") and prof in ("theory", "policy-review"):
             adapt_note = "（注：当前轨道为 %s，默认跳过实证阶段；若转为实证可运行 orchestrator.py profile 切轨）" % prof
         adapt_note += "当前活跃项目：%s（轨道 %s · 阶段 %s）。" % (proj, prof, sid)
-    msg = ("[routing] 本请求可能适合项目 Skill `/%s`（触发词：%s）。%s可先调用它；小改动或短问题可直接做。" % (primary, trigger, adapt_note))
+    msg = ("[routing] 本请求对应项目 Skill `/%s`（触发词：%s）。%s实质性工作先用 Skill 工具调用它，不等研究者点名；小改动、短问题或触发词不切题时直接做。" % (primary, trigger, adapt_note))
     if others:
         msg += "该 Skill 执行中可能还涉及：%s（可在流程内按需调用）。" % "、".join("/" + o for o in others)
     agents = _suggest_agents(prompt, [primary] + others)
@@ -484,6 +530,10 @@ def hint(prompt, cwd=None):
 
 def full_hint(prompt, cwd=None):
     parts = [hint(prompt, cwd=cwd)]
+    try:
+        parts.append(step_hint(prompt, cwd=cwd))
+    except Exception:
+        pass
     try:
         parts.append(design_hint(prompt, cwd=cwd))
     except Exception:
@@ -533,6 +583,11 @@ def main():
     try:
         data = json.loads(raw)
         cwd = data.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+        if data.get("hook_event_name") == "PostToolUse":  # a project Skill was just loaded
+            line = step_line(((data.get("tool_input") or {}).get("skill") or "").lstrip("/")) if data.get("tool_name") == "Skill" else ""
+            if line:
+                sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": line}}, ensure_ascii=False) + "\n")
+            return 0
         if data.get("hookEventName") == "PreInvocation":  # Antigravity
             msg = full_hint((data.get("lastUserInput") or "").strip(), cwd=cwd) if data.get("invocationNum", 0) == 0 else ""
             out = {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]} if msg else {}

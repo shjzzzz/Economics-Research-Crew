@@ -88,7 +88,7 @@ S12 结项后，关键发现经研究者同意写回 `08-Research-Notes/`（`typ
 | `tools/check_upstreams.py` | `list`、`check [--repo NAME] [--out FILE] [--json]`、`verify`、`mark-audited --repo NAME --sha S [--tag T]` | **零 LLM 额度**一次检测全部上游（`academic-research-skills`、`paper-orchestra`、`obsidian-second-brain`、`research-superpowers`、`Auto-Empirical-Research-Skills`、`agy-wiki`、`SuperARIS`、`agentero`、`opendockit`），按各自清单映射受影响模块并输出原生适配简报；**上游演进层**全在 `tools/upstreams/`：每个上游一份清单（`<名>.json`，加第 4、5 个上游只需加一份清单），每次审计一份评估记录（`reviews/<名>-<日期>.md`，ADOPT/ADAPT/INSPIRE/REJECT 表；没有记录 `mark-audited` 拒绝前移基线），每个已采纳设计挂上测试锚点（`verify` 离线核对，锚点失效即报错）；GitHub Actions 每周一自动运行，有更新时开 issue，**只检测，不自动改库** |
 | `tools/check_ars_updates.py` | `check [--out FILE] [--json]`、`mark-audited --tag T --sha S` | ARS 单上游检测（`check_upstreams.py` 的底层，保持兼容） |
 | `tools/erc_cli.py` + `install.sh` | `install / update-all / test / sync / check-ars / check-upstreams` | Windows 11 与 macOS / Linux 跨平台安装、校验与同步，自动适配 `python` / `python3` hook 命令 |
-| 9 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据、确认引文/结果、手改机读账本或写 Zotero 云端时弹窗由研究者决定（派发 Agent 不拦截，只记录）；草稿未知引文/结果即时告警；改稿前自动备份到 `paper/versions/`；新建 Stata/R/Python 脚本自动归入 `09-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
+| 10 个可选 Hooks（`-WithHooks`） | `session_context`、`protect_raw`、`orchestrator_guard`、`validate_frontmatter`、`validate_paper`、`routing_hint`、`orchestrator_record`、`require_outline`、`route_code` | 会话启动/压缩后自动恢复项目阶段状态；改写原始数据、确认引文/结果、手改机读账本或写 Zotero 云端时弹窗由研究者决定（派发 Agent 不拦截，只记录）；草稿未知引文/结果即时告警；改稿前自动备份到 `paper/versions/`；新建 Stata/R/Python 脚本自动归入 `09-Code/<语言>/<项目>/`；确定性路由提示与派出记录（均设 `timeout: 10`） |
 
 ---
 
