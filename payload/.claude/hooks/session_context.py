@@ -5,7 +5,7 @@
   `01-Research-Projects/<project>/CHECKPOINT.md` and appends a `compact_checkpoint` event to
   `Meta/run-ledger.jsonl` so long-running sessions survive context compaction cleanly.
 - SessionStart: injects concise project stage, top exit gaps (on compact), checkpoint pointer,
-  unfilled purpose warning, and L0 Meta/memory lines.
+  the project's CURRENT.md (what is live) with its staleness problems, unfilled purpose warning, and L0 Meta/memory lines.
 Also runs as an Antigravity (agy) SessionStart hook: input has camelCase `hookEventName`, `cwd`, `workspacePaths`;
 the same text goes out as an injected system message, and the output is always JSON (`{}` when there is nothing to add).
 Pure Python standard library, zero LLM calls, zero child processes. Fails open (exit 0) on any error.
@@ -59,6 +59,34 @@ def memory_block(vault):
         out.append("…（已截断：未注入 %d 行，见 %s）" % (sum(omitted.values()),
                                                  "、".join("Meta/memory/" + n for n in omitted)))
     return "\n".join(out)
+
+
+CURRENT_CAP = 2500  # chars injected from the project's CURRENT.md
+
+
+def current_block(vault, orc, active):
+    """CURRENT.md of the active project (or of the only project that has one); otherwise just name the files."""
+    rows = orc.current_states(vault)
+    if active:
+        rows = [r for r in rows if r[0] == active] or rows
+    rows = [r for r in rows if r[1]["text"]]
+    if not rows:
+        return ""
+    rel = lambda c: os.path.relpath(str(c["path"]), vault).replace("\\", "/")
+    if len(rows) > 1:
+        return "[ERC 现行清单] 动手前先读所做项目的一份：" + "、".join("`%s`" % rel(c) for _n, c in rows[:8])
+    name, c = rows[0]
+    out, used = [], 0
+    for ln in c["text"].splitlines():
+        if used + len(ln) + 1 > CURRENT_CAP:
+            out.append("…（已截断，全文见 %s）" % rel(c))
+            break
+        out.append(ln)
+        used += len(ln) + 1
+    head = "[ERC 现行清单 %s] 与旧记忆、旧日志、旧稿不一致时以此为准；研究者当次指令优先。" % rel(c)
+    if c["problems"]:
+        head += "\n  清单可能过时，先核对再用：" + "；".join(c["problems"])
+    return head + "\n" + "\n".join(out)
 
 
 def context(raw, agy):
@@ -129,6 +157,13 @@ def context(raw, agy):
         if agy:
             lines = [ln.replace(".claude/", ".agents/") for ln in lines]
         # resume 时旧对话里已有上次注入的记忆块，不再重复；startup/clear/compact 照常注入
+        if src != "resume":
+            try:
+                cur = current_block(vault, orc, os.path.basename(os.path.dirname(ap[0])) if ap else None)
+            except Exception:
+                cur = ""  # a broken CURRENT.md must not cost the rest of the context
+            if cur:
+                lines.append(cur.replace(".claude/", ".agents/") if agy else cur)
         mem = memory_block(vault) if src != "resume" else ""
         if mem:
             lines.append(mem)

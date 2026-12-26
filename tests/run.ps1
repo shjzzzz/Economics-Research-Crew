@@ -2074,6 +2074,31 @@ Ok ($arRc21 -eq 0 -and @(Get-ChildItem $vd21 -Filter "draft-2026*.md").Count -eq
 & $py -X utf8 $orc21 --vault $v21 cleanup --restore ($man21.FullName.Substring($v21.Length + 1)) *> $null
 $eap21 = $ErrorActionPreference; $ErrorActionPreference = "Continue"; & $py -X utf8 $orc21 --vault $v21 cleanup --archive 01-Research-Projects/demo21/paper/protected_v2.md *> $null; $prRc21 = $LASTEXITCODE; $ErrorActionPreference = $eap21
 Ok (@(Get-ChildItem $vd21 -Filter "draft-2026*.md").Count -eq 5 -and $prRc21 -ne 0 -and (Test-Path (Join-Path $v21 "01-Research-Projects\demo21\paper\protected_v2.md"))) "cleanup --restore moves files back; a ledger-protected file is refused"
+# 5b. context rot: CURRENT.md, out-of-use scripts, .ignore, archived files leave the index
+$pd21 = Join-Path $v21 "01-Research-Projects\demo21"; $cd21 = Join-Path $pd21 "code\python"; $bd21 = Join-Path $pd21 "tmp\bak_0101\py"
+New-Item -ItemType Directory -Force $cd21, $bd21 | Out-Null
+foreach ($n21 in "main21", "clean21", "clean21_v2", "orphan21", "dropped21") { $f21 = Join-Path $cd21 "$n21.py"; [IO.File]::WriteAllText($f21, "x = 1`n", $enc); (Get-Item $f21).LastWriteTime = [datetime]"2026-01-01" }
+[IO.File]::WriteAllText((Join-Path $cd21 "main21.py"), "import clean21, clean21_v2`n", $enc); (Get-Item (Join-Path $cd21 "main21.py")).LastWriteTime = [datetime]"2026-01-01"
+[IO.File]::WriteAllText((Join-Path $bd21 "main21.py"), "x = 1`n", $enc)
+& $py -X utf8 $orc21 --vault $v21 --project demo21 current --init *> $null
+$cu21 = Join-Path $pd21 "CURRENT.md"
+$blank21 = (@{hook_event_name="SessionStart"; source="startup"; cwd=$v21} | ConvertTo-Json -Compress | & $py -X utf8 (Join-Path $v21 ".claude\hooks\session_context.py") 2>$null) -join "`n"
+Ok ((Test-Path $cu21) -and $blank21 -notmatch "ERC 现行清单") "current --init copies the template and a blank CURRENT.md is not injected"
+[IO.File]::WriteAllText($cu21, "---`ntype: current-state`n---`n# 现行清单`n## 主程序`n1. ``code/python/main21.py```n2. ``code/python/gone21.py```n## 已放弃`n- 旧口径：``code/python/dropped21.py```n## 下一步`n- 重跑标记21`n", $enc)
+$inj21 = (@{hook_event_name="SessionStart"; source="startup"; cwd=$v21} | ConvertTo-Json -Compress | & $py -X utf8 (Join-Path $v21 ".claude\hooks\session_context.py") 2>$null) -join "`n"
+Ok ($inj21 -match "重跑标记21" -and $inj21 -match "以此为准" -and $inj21 -match "列出的文件不存在：code/python/gone21\.py" -and $inj21 -notmatch "不存在：[^\\]*dropped21") "SessionStart injects CURRENT.md and warns about listed files that are gone"
+$cc21 = @((((& $py -X utf8 $orc21 --vault $v21 cleanup --json) -join "`n") | ConvertFrom-Json).items | Where-Object { $_.category -like "*code*" } | ForEach-Object { $_.category + "=" + (Split-Path $_.path -Leaf) })
+Ok (($cc21 | Sort-Object) -join "," -eq "abandoned-code=dropped21.py,old-code-dir=bak_0101,unreferenced-code=orphan21.py,versioned-code=clean21_v2.py") "cleanup lists abandoned, duplicated, versioned and unreferenced scripts but not the live ones (got $($cc21 -join ','))"
+$ig21 = Join-Path $v21 ".ignore"; [IO.File]::WriteAllText($ig21, "mine21/`n", $enc)
+1..2 | ForEach-Object { & $py -X utf8 (Join-Path $pkg "tools\erc_cli.py") ignore --vault $v21 *> $null }
+$it21 = [IO.File]::ReadAllText($ig21, $enc)
+Ok ($it21 -match "mine21/" -and ([regex]::Matches($it21, "ERC:BEGIN")).Count -eq 1 -and $it21 -match "/11-Archive/") "installer adds one ERC block to .ignore and keeps the researcher's lines"
+[IO.File]::WriteAllText((Join-Path $pd21 "oldnote21.md"), "---`ntype: note`n---`n# 旧口径`n`n旧结论 zqarchive21 的说明。`n", $enc)
+$kb21 = Join-Path $v21 ".claude\scripts\kb_search.py"
+$b421 = (& $py -X utf8 $kb21 search zqarchive21 --scope all --vault $v21 2>&1) -join "`n"
+& $py -X utf8 $orc21 --vault $v21 cleanup --archive 01-Research-Projects/demo21/oldnote21.md *> $null
+$af21 = (& $py -X utf8 $kb21 search zqarchive21 --scope all --vault $v21 2>&1) -join "`n"
+Ok ($b421 -match "oldnote21" -and $af21 -notmatch "oldnote21") "a file moved by cleanup --archive leaves the search index"
 # 6. Anthropic harness: PreCompact -> CHECKPOINT.md -> SessionStart(compact) & doctor [--fix]
 $sc21 = Join-Path $v21 ".claude\hooks\session_context.py"
 $null = ((@{hook_event_name="PreCompact"; trigger="auto"; cwd=$v21} | ConvertTo-Json -Compress) | & $py -X utf8 $sc21 2>$null)

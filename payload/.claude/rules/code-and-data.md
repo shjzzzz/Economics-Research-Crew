@@ -13,4 +13,5 @@ paths:
 - **结果优先用图**：程序输出能用图说清的就画图（趋势、分布、事件研究、系数与置信区间、异质性、稳健性对比、机制、规格曲线），不适合画图的（描述统计、多列回归主表、需要逐个查数的）用三线表；同一结果不图表重复。图的底层数字照样导出 CSV 以便登记核对，样式用默认绘图模板。
 - **默认自动调用绘图模板**：未指定语言时用 Python，`erc.mplstyle` 是基准样式，R 主题向它对齐。凡用 Python（matplotlib/seaborn）或 R（ggplot2）画图，默认先加载 `Templates/plot-style/erc.mplstyle` 或 `Templates/plot-style/erc_theme.R` 并遵循 `/scientific-visualization`（封闭四面黑框+朝内刻度、无网格、Times New Roman+宋体、10.5pt/9.5pt 五号对齐、蓝/红/绿/紫实线+实心几何形、图题置图下）。
 - **规格与结果入账**：估计记入 `spec-ledger.json`，报告数值记入 `results-ledger.json`（含输出文件、脚本与输入数据 SHA256），便于复现与核对。
-- 脚本文件名不带 `_v2`/`_final` 之类版本后缀，版本交给 git；不使用 `cd` 硬编码路径。
+- **一件事只留一份程序**：改程序就改原文件，不另存 `_v2`/`_new`/`_final`；旧版靠 git 或 `11-Archive/` 找回。新建脚本前先查 `CURRENT.md` 和 `code/` 里有没有做同一件事的。不使用 `cd` 硬编码路径。
+- **换设计时同一轮收尾**：更新项目的 `CURRENT.md`（现行设计、主程序、结果），旧方案和旧程序写进“已放弃”一节，再跑 `orchestrator.py cleanup` 把候选列给研究者，确认后归档。“已放弃”只记录现状，研究者随时可以重开。

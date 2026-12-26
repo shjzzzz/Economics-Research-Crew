@@ -321,6 +321,11 @@ foreach ($d in @($manifest.research_dirs | ForEach-Object { $_ -replace '/', '\'
     if (-not (Test-Path $p) -and $PSCmdlet.ShouldProcess($p, "创建目录")) { New-Item -ItemType Directory -Force -Path $p | Out-Null }
 }
 if ($legacyHit.Count -gt 0) { Write-Host ("  注意：发现旧版目录 {0}，未新建对应的新目录。迁移（先看再执行）：python tools\migrate_layout.py <库路径> --rename-dirs，确认后加 --apply" -f ($legacyHit -join "、")) -ForegroundColor Yellow }
+# 5a. 旧文件不进全文搜索：写库根 .ignore 的 ERC 区块，研究者自己的行保留
+if ($hasPython -and $PSCmdlet.ShouldProcess((Join-Path $VaultPath ".ignore"), "写入 ERC 区块")) {
+    & python -X utf8 (Join-Path $packageRoot "tools\erc_cli.py") ignore --vault $VaultPath
+    if ($LASTEXITCODE -ne 0) { $script:Notes += ".ignore 未写入，原因见上" }
+}
 # 5b. 生成两张地图（文件夹地图、双链地图），并刷新 CLAUDE.local.md / AGENTS.md 中带标记的精简版
 $lintPy = Join-Path $VaultPath ".claude\scripts\wiki_lint.py"
 if (-not (Test-Path $lintPy)) { $lintPy = Join-Path $VaultPath ".agents\scripts\wiki_lint.py" }

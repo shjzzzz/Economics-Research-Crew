@@ -65,4 +65,6 @@ Skill 与 Agent 数量不写死，可按功能自由增配（`.claude/skills/`�
 ## 3. 上下文纪律
 查库用 `kb_search.py search/context`，查台账用 `paper_tools.py results|cite|spec`，读文档正文可先 `wiki_lint.py inspect <文件> --extract --out _erc-tmp/<名>.md` 再分段读，大台账、PDF 或大表不必整份读；子代理传路径、回摘要最省上下文。
 
+**现行清单**：项目根的 `CURRENT.md`（模板 `Templates/current-state.md`，不超过 60 行）写明现行设计、文件、主程序、已放弃的方案和下一步，会话开始时自动载入。它与旧记忆、日志、旧稿不一致时以它为准。换设计、换主程序、定稿或收工时整页覆盖更新；没有就用 `orchestrator.py current --init --project <项目>` 建一份，由你按实际文件填写，拿不准的写“待确认”。旧程序、旧稿默认不进搜索（库根 `.ignore`），要查时直接给路径。
+
 长会话里每次调用都要重读全部上下文。换任务或换大节时，先用 `paper_tools.py handoff <稿件> --section <节> --next <下一节> --write` 写交接，再清空会话或新开会话；中途不换模型，要换就在新会话里换；搁置一小时以上的长会话，从交接文件重开比接着聊省。
