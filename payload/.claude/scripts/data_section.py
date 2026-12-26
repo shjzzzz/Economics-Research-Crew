@@ -3,6 +3,8 @@
 
     python data_section.py <draft.md|draft.docx> [--json]
     python data_section.py <draft.md|draft.docx> --results     # do the results talk to the literature?
+    python data_section.py <draft.md|draft.docx> --equations   # numbered equations; table and figure notes name them?
+    python data_section.py <draft.md|draft.docx> --iv          # first-stage F and instrument tests reported?
 
 Looks in the data / variable / sample sections, the appendix, table notes and footnotes for the details a reader needs
 (references/data-description.md of the paper-draft skill). Keyword matching only: an item listed as missing is a
@@ -66,7 +68,8 @@ ITEMS = (
 )
 
 
-def read(path):
+def read(path, mark=False):
+    """Manuscript text; mark=True wraps the display formulas of a Word file in $$ like Markdown."""
     if not str(path).lower().endswith(".docx"):
         with open(path, encoding="utf-8-sig", errors="replace") as fh:
             return re.sub(r"<!--.*?-->|\A---\n.*?\n---\n", "", fh.read(), flags=re.S)
@@ -79,7 +82,12 @@ def read(path):
                 out.append("# 附录：脚注")
             xml = re.sub(r"<w:(?:del|moveFrom)\b[^>]*[^/]>.*?</w:(?:del|moveFrom)>", "", z.read(name).decode("utf-8", "replace"), flags=re.S)
             for p in re.findall(r"<w:p\b(?:[^>]*[^/])?>(.*?)</w:p>", xml, re.S):
-                out.append(html.unescape("".join(re.findall(r"<(?:w|m):t(?:\s[^>]*)?>([^<]*)</(?:w|m):t>", p))).strip())
+                line = html.unescape("".join(re.findall(r"<(?:w|m):t(?:\s[^>]*)?>([^<]*)</(?:w|m):t>", p))).strip()
+                if mark and "<m:oMath" in p:
+                    words = html.unescape("".join(re.findall(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", p))).strip()
+                    if len(re.sub(r"[\W\d_]", "", words)) <= 4:  # a formula on its own line, perhaps with its number
+                        line = "$$%s$$ %s" % (html.unescape("".join(re.findall(r"<m:t(?:\s[^>]*)?>([^<]*)</m:t>", p))), words)
+                out.append(line)
     return "\n".join(out)
 
 
@@ -164,20 +172,111 @@ def dialogue(path):
     return {"section": True, "missing": out}
 
 
+DESIGN_HEAD = re.compile(r"设计|策略|计量模型|模型设定|回归模型|估计方法|识别|empirical (?:strategy|design|model)|specification|identification", re.I)
+EQ_NO = r"[（(]\s*([A-Z]?\d+(?:[.\-—]\d+)?[a-z]?)\s*[）)]"
+DISPLAY = re.compile(r"\$\$(.+?)\$\$[ \t]*([^\n]*)(?:\n\s*" + EQ_NO + r"[ \t]*(?=\n|$))?", re.S)
+EQ_REF = re.compile(r"(?:公式|方程式?|(?<![形方模样公格正范程])式|\bEquations?|\bEqs?\.?)\s*" + EQ_NO, re.I)
+NOTE = re.compile(r"\s*(?:注|Notes?)\s*[:：]", re.I)
+ESTIMATED = re.compile(r"标准误|固定效应|控制变量|聚类|置信区间|估计|回归|standard errors?|fixed effects?|clustered|confidence interval|estimat", re.I)
+CAPTION = re.compile(r"\s*(?:\*\*)?((?:附?表|附?图|Table|Figure)\s*[A-Z]?\d+(?:[.\-—]\d+)?)", re.I)
+
+
+def equations(path):
+    """Same shape as audit(): design equations carry a number, and the note of every estimated table or figure names its equation."""
+    text = read(path, mark=True)
+    if len(text) < 1500 or len(EMPIRICAL.findall(text)) < 3:
+        return None
+    nums, plain, tagged, spans, on, pos = [], 0, 0, [], 0, 0
+    for ln in text.splitlines(True):  # the design sections, as character spans
+        h = _head(ln.rstrip("\n"))
+        if h:
+            if on and h[0] <= on:
+                on = 0
+            if not on and DESIGN_HEAD.search(h[1]) and not re.search(r"理论|theor", h[1], re.I):
+                on = h[0]
+        if on:
+            spans.append((pos, pos + len(ln)))
+        pos += len(ln)
+    for m in DISPLAY.finditer(text):
+        tag = re.search(r"\\tag\*?\{([^}]+)\}", m.group(1))
+        no = tag or re.match(EQ_NO, m.group(2).strip()) or re.search(r"\\q?quad\s*(?:\\text\{)?" + EQ_NO + r"\}?\s*$", m.group(1))
+        n = no.group(1).strip("（）() ") if no else m.group(3)
+        tagged += bool(tag)
+        if n:
+            nums.append(n)
+        elif any(a <= m.start() < b for a, b in spans):
+            plain += 1
+    out = []
+    if spans and not nums:
+        out.append(("noeq", "研究设计里没有找到带编号的估计方程"))
+    elif plain:
+        out.append(("plain:%d" % plain, "研究设计里有 %d 个独立公式没有编号" % plain))
+    dup = sorted({n for n in nums if nums.count(n) > 1})
+    if dup:
+        out.append(("dup:" + ",".join(dup), "公式编号重复：" + "、".join(dup)))
+    if tagged:
+        out.append(("tag", "%d 个公式用 \\tag 编号，导出 Word 时会丢失，改写成 $$…$$ （1）" % tagged))
+    bad = sorted({n for n in EQ_REF.findall(text) if nums and n not in nums})
+    if bad:
+        out.append(("ref:" + ",".join(bad), "引用了不存在的公式：" + "、".join("（%s）" % n for n in bad[:6])))
+    cap, dyn, lack, nolevel = "", False, [], []
+    for ln in text.splitlines():
+        c = CAPTION.match(ln)
+        if c and len(ln) <= 80:
+            cap = re.sub(r"\s+", "", c.group(1))
+            dyn = bool(re.search(r"图|Figure", cap, re.I) and re.search(r"事件研究|动态效应|平行趋势|event.?study|dynamic|parallel", ln, re.I))
+        elif NOTE.match(ln):
+            if ESTIMATED.search(ln) and not EQ_REF.search(ln):
+                lack.append(cap or "未编号的表图")
+            if dyn and not re.search(r"9\d\s*[%％]", ln):
+                nolevel.append(cap)
+    if lack:
+        out.append(("note:" + ",".join(lack), "这些图表的注释没有写明估计的是哪个公式：" + "、".join(lack[:8]) + ("等 %d 个" % len(lack) if len(lack) > 8 else "")))
+    if nolevel:
+        out.append(("level:" + ",".join(nolevel), "事件研究图没有写明置信区间水平（95%% 或 90%%）：%s" % "、".join(nolevel)))
+    return {"section": True, "missing": out}
+
+
+IV_USED = re.compile(r"工具变量|两阶段最小二乘|2SLS|instrumental variables?", re.I)
+IV_ITEMS = (
+    ("F", "第一阶段 F 统计量的数值（KP rk Wald F 或有效 F）", re.compile(r"(?<![A-Za-z])F\s*(?:统计量|值|statistics?|[|=＝为是])?[^。\n]{0,25}\d", re.I)),
+    ("weak", "弱工具检验：有效 F 与临界值，或 Anderson-Rubin 区间", re.compile(r"弱工具|有效\s*F|Stock.?Yogo|Anderson.?Rubin|AR\s*(?:检验|置信|区间)|weak instrument|effective F|临界值", re.I)),
+    ("under", "识别不足检验（KP rk LM）", re.compile(r"识别不足|不可识别|rk\s*LM|under.?identif", re.I)),
+    ("over", "过度识别检验（Hansen J），或写明恰好识别、无法检验", re.compile(r"Hansen|Sargan|过度识别|恰好识别|over.?identif|just.?identified|exactly identified", re.I)),
+    ("excl", "排他性的论证与证伪检验", re.compile(r"排他性|排除性约束|exclusion", re.I)),
+)
+
+
+def iv_report(path):
+    """Same shape as audit(): instrument tests an IV manuscript has not reported; None when it has no IV results."""
+    text = read(path)
+    if len(text) < 1500 or len(IV_USED.findall(text)) < 3 or not re.search(r"第一阶段|2SLS|两阶段|first.?stage", text, re.I):
+        return None
+    return {"section": True, "missing": [(k, w) for k, w, rx in IV_ITEMS if not rx.search(text)]}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--results", action="store_true", help="check the results sections instead of the data description")
+    ap.add_argument("--equations", action="store_true", help="check equation numbers and the notes that should name them")
+    ap.add_argument("--iv", action="store_true", help="check that the instrument tests are reported")
     a = ap.parse_args()
     if not os.path.isfile(a.file):
         sys.exit("找不到：%s" % a.file)
-    r = dialogue(a.file) if a.results else audit(a.file)
+    r = iv_report(a.file) if a.iv else equations(a.file) if a.equations else dialogue(a.file) if a.results else audit(a.file)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return
-    if a.results and r is not None:
-        print("\n".join("- " + w for _k, w in r["missing"]) or "各结果小节都有引文；对话是否切题、可比仍须自己判断。")
+    if a.iv and r is None:
+        print("没有发现工具变量结果，不检查。")
+        return
+    if (a.results or a.equations or a.iv) and r is not None:
+        print("\n".join("- " + w for _k, w in r["missing"]) or (
+            "工具变量的各项检验都有提到；数值是否合格仍须对照标准判断。" if a.iv
+            else "公式都有编号，图表注释都写明了公式；公式与程序是否一致仍须核对。" if a.equations
+            else "各结果小节都有引文；对话是否切题、可比仍须自己判断。"))
         return
     if r is None:
         print("不像实证稿（篇幅短或没有回归内容），不检查数据说明。")

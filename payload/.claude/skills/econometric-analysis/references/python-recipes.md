@@ -5,7 +5,7 @@
 ## 1. 库选型速查
 | 场景 | 推荐库 | 说明 |
 |---|---|---|
-| 高维 FE、TWFE、Sun-Abraham 事件研究、面板 IV | `pyfixest` | 速度最快，语法对齐 R `fixest`（`feols`、`fepois`、`sunab`、`etable`、`iplot`） |
+| 高维 FE、TWFE、Sun-Abraham 事件研究、面板 IV | `pyfixest` | 速度最快，语法对齐 R `fixest`（`feols`、`fepois`、`sunab`、`etable`、`iplot`；90% 置信区间用 `iplot(..., alpha=0.10)`） |
 | 经典面板（PanelOLS、RE、FD、Between）与截面 IV2SLS/GMM | `linearmodels` | 需先 `df.set_index(["unit", "year"])` |
 | 截面 OLS / Logit / Probit / GLM | `statsmodels` | 标准通用模型 |
 | 少量聚类（`G < 30`） | `wildboottest`（配合 `pyfixest`）或切 Stata `boottest` / R `fwildclusterboot` | 不在 `G < 30` 时裸用 CRV1 |

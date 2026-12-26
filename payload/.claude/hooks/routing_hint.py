@@ -148,6 +148,32 @@ def redesign_hint(prompt):
     return ("[redesign] 结果不支持设想时不停在“不支持”：按 `%s/skills/econometric-analysis/references/redesign-when-unsupported.md` 诊断、重设实证与识别思路和估计策略，执行并评估；全部规格如实登记。" % base)
 
 
+NEED_CUE = re.compile(r"(?:补|加|再|新增|增加|多)(?:充|做|跑|加|上|几个|一个|些|点)*[^，。；\s]{0,10}(?:回归|检验|稳健性|异质性|安慰剂|实验)"
+                      r"|还(?:要|需要|该|可以)[^，。；]{0,8}(?:回归|检验)", re.I)
+
+
+def need_hint(prompt):
+    """[need] more regressions are argued for before they are run."""
+    if not NEED_CUE.search(prompt):
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    return ("[need] 加回归前先论证必要性：按 `%s/skills/econometric-analysis/references/evidence-necessity.md` 答五问，"
+            "动手前用一两句告诉研究者值得做还是可以不做、依据哪一问；研究者指定要做的直接做并入账。" % base)
+
+
+IV_FAIL_CUE = re.compile(r"弱工具|识别不足|F\s*(?:值|统计量)?.{0,6}(?:太小|过小|偏低|太低|过低|不够|小于|不到|低于)"
+                         r"|(?:工具变量|(?<![A-Za-z])IV(?![A-Za-z])|过度识别|排他性|Hansen|第一阶段).{0,14}(?:没有?通过|未通过|不通过|通不过|不过关|不合格|不显著|太弱|偏弱|很弱|无效|失败|被?拒绝)", re.I)
+
+
+def iv_fail_hint(prompt):
+    """[iv] a failed instrument test starts the remedies, it does not end the work."""
+    if not IV_FAIL_CUE.search(prompt) or DESIGN_CONCEPT.search(prompt):
+        return ""
+    base = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # .claude or .agents
+    return ("[iv] 工具变量检验没通过：按 `%s/skills/causal-inference-audit/references/iv-remedies.md` 从查错开始逐项试（测量、函数形式、变异、样本、组合、换或造工具变量、"
+            "AR/CLR 推断、Heckman 或内生转换模型、换设计），直接执行不必逐步请示；全部入账，交办法与结果对照表，不以“弱工具”收尾。" % base)
+
+
 def lit_sources_hint(prompt):
     """[lit-sources] preferred literature retrieval stack (Local/Zotero -> arXiv -> Google Scholar -> ScienceDirect -> CNKI)."""
     cmd = re.match(r"/([\w-]+)", prompt)
@@ -160,7 +186,7 @@ def lit_sources_hint(prompt):
 
 
 DESIGN_CUE = re.compile(
-    r"研究设计|识别策略|因果识别|工具变量|内生性|2SLS|ivreg|份额移动|[Bb]artik|(?<![A-Za-z])IV(?![A-Za-z])|实证(?:分析|设计|部分|回归|研究)|回归|双重差分|倍差|事件研究|断点|合成控制|平行趋势"
+    r"研究设计|识别策略|因果识别|工具变量|内生性|2SLS|ivreg|份额移动|[Bb]artik|(?<![A-Za-z])IV(?![A-Za-z])|实证(?:分析|设计|部分|回归|研究)|回归|双重差分|倍差|事件研究|断点|合成控制|平行趋势|自选择|内生转换|[Hh]eckman|movestay|etregress"
     r"|(?<![A-Za-z])(?:DID|DiD|did_|RDD?|SDID|SCM)(?![A-Za-z&])|reghdfe|feols|csdid|rdrobust|sdid")
 DESIGN_CONCEPT = re.compile(r"^\s*(?:什么是|何为|解释一下|what is)", re.I)
 DESIGN_RESUME = re.compile(r"继续|下一步|接着|开始跑|跑一下")
@@ -168,6 +194,8 @@ DESIGN_KINDS = [  # (pattern, template stem); the plain DID row applies only whe
     (r"连续(?:型)?\s*(?:DID|双重差分|处理)|处理剂量|剂量.?反应|contdid", "did_continuous"),
     (r"强度\s*(?:DID|双重差分)|处理强度|暴露(?:强度|程度)|intensity", "did_intensity"),
     (r"分批|交错|渐进(?:式)?\s*(?:DID|双重差分|政策|试点)|多期\s*(?:DID|双重差分)|异质性(?:处理效应|稳健|\s*DID|\s*双重差分)|staggered|csdid", "did_staggered"),
+    (r"工具变量|2SLS|ivreg|份额移动|bartik|(?<![A-Za-z])IV(?![A-Za-z])", "iv"),
+    (r"heckman|自选择|样本选择(?:模型|偏差|偏误)|内生转换|转换回归|switching regression|movestay|etregress|逆米尔斯", "selection"),
     (r"断点|(?<![A-Za-z])RDD?(?![A-Za-z&])|rdrobust", "rd"),
     (r"合成控制|合成双重差分|(?<![A-Za-z])(?:SDID|SCM)(?![A-Za-z])|synth", "synth"),
 ]
@@ -197,7 +225,7 @@ def design_hint(prompt, cwd=None):
     tpl = "、".join("`%s`" % f for f in files) if files else "`Templates/causal/` 中与设计对应的模板（选型见手册第 1 节）"
     iv = ""
     if re.search(r"工具变量|内生性|2SLS|ivreg|份额移动|bartik|(?<![A-Za-z])IV(?![A-Za-z])", prompt, re.I):
-        iv = "工具变量另读 `%s/skills/causal-inference-audit/references/iv-design.md`（找文献 IV、筛选、不合适则构造）。" % base
+        iv = "工具变量另读 `%s/skills/causal-inference-audit/references/iv-design.md`（找文献 IV、筛选、不合适则构造）；结果必须给出第一阶段 F、有效 F、识别不足、过度识别与 AR 检验，并告诉研究者是否合格。" % base
     return ("[design] 研究设计与实证回归必须先参考：`%s/skills/causal-inference-audit/references/design-playbook.md`，以及 %s。"
             "动手前读取（本会话已读过的不重读），并在回复开头用一句话告诉研究者参考了哪些文件；不适用时说明原因。"
             "回归默认含文献出处的控制变量（可按问题增删）和二维及以上固定效应，坏控制除外（手册第 0 节）。研究者指定了设计、样本或规格时按研究者的来。" % (base, tpl) + iv)
@@ -556,6 +584,14 @@ def full_hint(prompt, cwd=None):
         pass
     try:
         parts.append(redesign_hint(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(iv_fail_hint(prompt))
+    except Exception:
+        pass
+    try:
+        parts.append(need_hint(prompt))
     except Exception:
         pass
     try:

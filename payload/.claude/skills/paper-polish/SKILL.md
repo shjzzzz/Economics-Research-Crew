@@ -27,4 +27,5 @@ task_type: open-ended
 6. **精简时次要发现不另立结论**：压缩或聚焦一段时，附带发现可支撑主论点、作为其限定、用半句标为次要，或在不需要时删去；必要的结果、证据与适用条件保留，并告诉研究者降级或删去了哪些。
 7. **并列短句**：相邻两句之间试填“因为”“虽然”“所以”；填不进或只能填“同时”的，写明两者关系，不暗示因果。
 8. **翻译（中译英、英译中）**：先列术语表（每行“中文<Tab>英文”，变量名、机构名、方法名固定译法），有歧义的一次问完；逐段译，段落数与原文一致，保留 `[@key]`、`{{res:id}}`、公式和编号；译文存为 `<原名>.en.md` 或 `<原名>.zh.md`。译完运行 `python .claude/scripts/paper_tools.py translate check --source <原稿> --target <译稿> --terms <术语表>`，逐条看：是错就改，合理差异说明原因。它只比对数字、引文、公式、编号、否定和术语，译得是否准确仍要通读。
-9. **防御性表达**：自贬、免责声明和叠加的保留词，按 §4 的分类表处理（`.claude/skills/paper-draft/references/top-journal-writing.md`）。扫描只提示“自贬套话”“免责声明”“层叠限定”，具体的局限不在其内。改后 `polish check` 若提示限定语变少，逐条确认结论没有因此变强。
+9. **三件交付**：正式稿润色交付润色稿、修改对照表、事实一致性审计报告，不覆盖原稿；`paper_tools.py polish report --before <原稿> --after <润色稿>`（.md 或 .docx）生成后两件。研究者要用 `aigc-reduce` 时，先按 `references/polish-delivery.md` 用测试文本验证，再处理论文。
+10. **防御性表达**：自贬、免责声明和叠加的保留词，按 §4 的分类表处理（`.claude/skills/paper-draft/references/top-journal-writing.md`）。扫描只提示“自贬套话”“免责声明”“层叠限定”，具体的局限不在其内。改后 `polish check` 若提示限定语变少，逐条确认结论没有因此变强。

@@ -14,6 +14,7 @@ effort: medium
 - 阶段：S4
 - 实现 Skill：`/causal-inference-audit`（分方法诊断见其第 3 节）
 - 输入：`PROJECT.md`（`H#`/`M#`）、S3 产物、数据卡 `03-Data/metadata/`
+- 工具变量检验未通过时，按 `references/iv-remedies.md` 给出逐项补救方案，不只下结论。
 - 输出：识别审查；`analysis-plan.md` 的威胁—检验矩阵（检验对象｜威胁｜检验｜证伪标准｜规格 id）
 - 写入：项目的 `analysis-plan.md`
 
